@@ -14,13 +14,10 @@ import {
   X,
   Sparkles,
   Coffee,
-  Droplets,
-  Utensils,
 } from "lucide-react";
 import { MasterAudioSection } from "@/components/rpg/MasterAudioSection";
 import { BackupSection } from "@/components/rpg/BackupSection";
 import { NpcGenerator } from "@/components/rpg/NpcGenerator";
-import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -52,13 +49,7 @@ import {
 } from "@/lib/custom-attacks";
 import { skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
-import {
-  gmNotesQuery,
-  groupQuery,
-  rollsQuery,
-  type Character,
-  type GroupData,
-} from "@/lib/rpg-queries";
+import { gmNotesQuery, groupQuery, rollsQuery, type GroupData } from "@/lib/rpg-queries";
 import { loadDiscordWebhookUrl, saveDiscordWebhookUrl } from "@/lib/discord-webhook";
 import {
   ALL_SKILLS,
@@ -77,8 +68,6 @@ import {
 } from "@/lib/difficulty";
 import { cn } from "@/lib/utils";
 import { passiveScore, ROLEPLAY_PASSIVES } from "@/lib/passives";
-import { maxEnergyFor } from "@/lib/survival";
-import type { SurvivalState } from "@/lib/survival";
 
 export const Route = createFileRoute("/mestre")({
   head: () => ({
@@ -169,19 +158,8 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
       {/* Controle de Áudio, Clima e Trilhas da Mesa */}
       <MasterAudioSection />
 
-      <section id="mapa-do-mundo" className="space-y-3">
-        <div>
-          <h2 className="font-display text-2xl font-bold uppercase">Mapa do Mundo</h2>
-          <p className="text-sm text-muted-foreground">
-            Configure o mapa da campanha e marque locais; jogadores veem apenas os pontos revelados.
-          </p>
-        </div>
-        <RegionalMapViewer isMaster />
-      </section>
-
       <DiscordWebhookSettings />
       <DifficultyControl group={group} />
-      <PartySurvivalControls group={group} />
 
       {/* Ataques pendentes — seção de aprovação */}
       <PendingAttacks group={group} />
@@ -203,193 +181,25 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
   );
 }
 
-function PartySurvivalControls({ group }: { group: GroupData }) {
-  const qc = useQueryClient();
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [applying, setApplying] = useState<"hunger" | "thirst" | null>(null);
-
-  const advanceSurvival = async (kind: "hunger" | "thirst") => {
-    const selected = group.characters.filter((character) => selectedIds.includes(character.id));
-    if (!selected.length) {
-      toast.error("Selecione ao menos um personagem.");
-      return;
-    }
-
-    setApplying(kind);
-    type SurvivalPatch = Pick<Character, "energia_atual" | "energia_maxima"> &
-      Partial<Pick<Character, "hunger_state" | "thirst_state">>;
-    const patches = new Map<string, { ids: string[]; values: SurvivalPatch }>();
-    for (const character of selected) {
-      const stateKey = kind === "hunger" ? "hunger_state" : "thirst_state";
-      const current = character[stateKey] ?? "satisfeito";
-      const states: SurvivalState[] = ["satisfeito", "amarelo", "vermelho"];
-      const currentState = states.find((state) => state === current) ?? "satisfeito";
-      const currentIndex = states.indexOf(currentState);
-      if (currentIndex >= states.length - 1) continue;
-      const nextState = states[currentIndex + 1]!;
-
-      const vigorBonus =
-        group.skills.find(
-          (skill) => skill.character_id === character.id && skill.skill_key === "vigor",
-        )
-          ?.bonus ?? 0;
-      const willBonus =
-        group.skills.find(
-          (skill) => skill.character_id === character.id && skill.skill_key === "vontade",
-        )
-          ?.bonus ?? 0;
-      const nextVitals = { ...character, [stateKey]: nextState };
-      const energyMax = maxEnergyFor(nextVitals, vigorBonus, willBonus);
-      const values: SurvivalPatch =
-        kind === "hunger"
-          ? {
-              hunger_state: nextState,
-              energia_maxima: energyMax,
-              energia_atual: Math.min(character.energia_atual, energyMax),
-            }
-          : {
-              thirst_state: nextState,
-              energia_maxima: energyMax,
-              energia_atual: Math.min(character.energia_atual, energyMax),
-            };
-      const key = JSON.stringify(values);
-      const patch = patches.get(key) ?? { ids: [], values };
-      patch.ids.push(character.id);
-      patches.set(key, patch);
-    }
-
-    if (!patches.size) {
-      toast("Os personagens selecionados já estão no nível máximo.");
-      setApplying(null);
-      return;
-    }
-
-    try {
-      const results = await Promise.all(
-        [...patches.values()].map(({ ids, values }) =>
-          supabase.from("characters").update(values).in("id", ids),
-        ),
-      );
-      const errors = results.flatMap((result) => (result.error ? [result.error.message] : []));
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["group"] }),
-        qc.invalidateQueries({ queryKey: ["characters"] }),
-        qc.invalidateQueries({ queryKey: ["combat_group"] }),
-        qc.invalidateQueries({ queryKey: ["sheet"] }),
-      ]);
-      setSelectedIds([]);
-      if (errors.length) {
-        toast.error(`Alguns personagens não foram atualizados: ${errors.join("; ")}`);
-      } else {
-        toast.success(
-          kind === "hunger"
-            ? "Fome avançada para os selecionados."
-            : "Sede avançada para os selecionados.",
-        );
-      }
-    } catch (error) {
-      toast.error(
-        `Não foi possível aplicar a alteração: ${error instanceof Error ? error.message : "erro desconhecido"}`,
-      );
-    } finally {
-      setApplying(null);
-    }
-  };
-
-  return (
-    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-      <div>
-        <h2 className="font-display text-xl font-bold uppercase">Sobrevivência do grupo</h2>
-        <p className="text-sm text-muted-foreground">
-          Selecione personagens para avançar a fome ou a sede em um nível.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {group.characters.map((character) => {
-          const checked = selectedIds.includes(character.id);
-          return (
-            <label
-              key={character.id}
-              className="flex cursor-pointer items-center gap-2 rounded border border-border px-2 py-1.5 text-sm"
-            >
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={() =>
-                  setSelectedIds((ids) =>
-                    checked
-                      ? ids.filter((id) => id !== character.id)
-                      : [...ids, character.id],
-                  )
-                }
-              />
-              {character.name}
-            </label>
-          );
-        })}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() =>
-            setSelectedIds((ids) =>
-              ids.length === group.characters.length ? [] : group.characters.map((c) => c.id),
-            )
-          }
-        >
-          {selectedIds.length === group.characters.length ? "Desmarcar todos" : "Selecionar todos"}
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!selectedIds.length || applying !== null}
-          onClick={() => void advanceSurvival("hunger")}
-        >
-          <Utensils /> Dar Fome
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!selectedIds.length || applying !== null}
-          onClick={() => void advanceSurvival("thirst")}
-        >
-          <Droplets /> Dar Sede
-        </Button>
-      </div>
-    </section>
-  );
-}
-
 function PartyRestButton({ group }: { group: GroupData }) {
   const qc = useQueryClient();
   const restMutation = useMutation({
     mutationFn: async () => {
       // 1. Restaura energia e dá +2 PV de fôlego para cada personagem
       for (const ch of group.characters) {
-        const vigorBonus =
-          group.skills.find((skill) => skill.character_id === ch.id && skill.skill_key === "vigor")
-            ?.bonus ?? 0;
-        const willBonus =
-          group.skills.find((skill) => skill.character_id === ch.id && skill.skill_key === "vontade")
-            ?.bonus ?? 0;
-        const energyMax = maxEnergyFor(ch, vigorBonus, willBonus);
-        const { error } = await supabase
+        const energyMax = ch.energia_maxima ?? 10;
+        await supabase
           .from("characters")
           .update({
             energia_atual: energyMax,
-            energia_maxima: energyMax,
           })
           .eq("id", ch.id);
-        if (error) throw error;
       }
       // 2. Limpa condições temporárias dos combatentes
-      const { error } = await supabase
+      await supabase
         .from("combatants")
         .update({ conditions: [] })
         .neq("id", "00000000-0000-0000-0000-000000000000");
-      if (error) throw error;
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["characters"] });
@@ -463,9 +273,23 @@ function DiscordWebhookSettings() {
   );
 }
 
+/** Busca todas as armas do grupo para encontrar ataques pendentes. */
+const allWeaponsQueryKey = ["all_weapons"] as const;
+const allWeaponsQuery = {
+  queryKey: allWeaponsQueryKey,
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("weapons")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    return data ?? [];
+  },
+};
+
 function PendingAttacks({ group }: { group: GroupData }) {
   const qc = useQueryClient();
-  const allWeapons = group.weapons;
+  const { data: allWeapons = [] } = useQuery(allWeaponsQuery);
 
   const pending = allWeapons
     .filter(isCustomAttack)
@@ -503,7 +327,7 @@ function PendingAttacks({ group }: { group: GroupData }) {
     },
     onSuccess: (_, { status }) => {
       toast.success(status === "approved" ? "Ataque aprovado!" : "Ataque recusado.");
-      void qc.invalidateQueries({ queryKey: ["group"] });
+      void qc.invalidateQueries({ queryKey: allWeaponsQueryKey });
     },
     onError: () => toast.error("Erro ao atualizar ataque."),
   });
@@ -868,6 +692,11 @@ function VoiceRequestListener() {
     characterName: string;
     skillKey: string;
     skillLabel: string;
+    question?: string;
+    rollTotal?: number;
+    rollOutcome?: string;
+    dice?: [number, number];
+    modifier?: number;
   } | null>(null);
   const [replyText, setReplyText] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -876,7 +705,7 @@ function VoiceRequestListener() {
     const channel = supabase
       .channel("game-voices-gm")
       .on("broadcast", { event: "VOICE_REQUEST" }, (payload) => {
-        const data = payload["payload"] as {
+        const data = payload.payload as {
           characterId: string;
           characterName: string;
           skillKey: string;
@@ -886,6 +715,36 @@ function VoiceRequestListener() {
         toast.info(`🧠 ${data.characterName} chamou a voz de ${data.skillLabel}!`, {
           duration: 9000,
         });
+      })
+      .on("broadcast", { event: "VOICE_CONSULT" }, (payload) => {
+        const data = payload["payload"] as {
+          characterId: string;
+          characterName: string;
+          skillKey: string;
+          skillLabel: string;
+          question: string;
+          dice: [number, number];
+          modifier: number;
+          total: number;
+          outcome: string;
+        };
+        setActiveRequest({
+          characterId: data.characterId,
+          characterName: data.characterName,
+          skillKey: data.skillKey,
+          skillLabel: data.skillLabel,
+          question: data.question,
+          rollTotal: data.total,
+          rollOutcome: data.outcome,
+          dice: data.dice,
+          modifier: data.modifier,
+        });
+        toast.info(
+          `🧠 ${data.characterName} consultou a voz de ${data.skillLabel} (Rolou ${data.total} • ${data.outcome})!`,
+          {
+            duration: 12000,
+          },
+        );
       })
       .subscribe();
     return () => {
@@ -899,20 +758,17 @@ function VoiceRequestListener() {
     if (!replyText.trim()) return;
     setIsSending(true);
     try {
-      const { error } = await supabase.from("sanity_whispers").insert({
+      await supabase.from("sanity_whispers").insert({
         character_id: activeRequest.characterId,
         skill_key: activeRequest.skillKey,
         skill_name: activeRequest.skillLabel,
         message: replyText.trim(),
       });
-      if (error) throw error;
       toast.success(`Monólogo de ${activeRequest.skillLabel} sussurrado para ${activeRequest.characterName}!`);
       setActiveRequest(null);
       setReplyText("");
-    } catch (error) {
-      toast.error(
-        `Não foi possível enviar a resposta da voz: ${error instanceof Error ? error.message : "erro desconhecido"}`,
-      );
+    } catch {
+      toast.error("Erro ao enviar resposta da voz.");
     } finally {
       setIsSending(false);
     }
@@ -922,7 +778,7 @@ function VoiceRequestListener() {
     <div className="rounded-lg border-2 border-primary/80 bg-primary/10 p-4 shadow-lg animate-in fade-in">
       <div className="mb-2 flex items-center justify-between">
         <span className="flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wider text-primary">
-          🧠 Monólogo sob demanda: {activeRequest.skillLabel}
+          🧠 {activeRequest.question ? "Consulta à Subskill:" : "Monólogo sob demanda:"} {activeRequest.skillLabel}
         </span>
         <button
           type="button"
@@ -932,10 +788,40 @@ function VoiceRequestListener() {
           <X className="size-4" />
         </button>
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">
-        <strong>{activeRequest.characterName}</strong> quer ouvir o monólogo interior de{" "}
-        <strong>{activeRequest.skillLabel}</strong> (estilo Disco Elysium):
-      </p>
+
+      <div className="mb-3 space-y-1.5 text-xs text-muted-foreground">
+        <p>
+          <strong>{activeRequest.characterName}</strong> consultou a voz de{" "}
+          <strong className="text-foreground">{activeRequest.skillLabel}</strong>:
+        </p>
+        {activeRequest.question && (
+          <div className="rounded border border-primary/30 bg-background/50 p-2 text-foreground">
+            <span className="text-[10px] font-bold uppercase text-primary tracking-wide block mb-0.5">
+              Pergunta / Contexto:
+            </span>
+            <p className="italic">"{activeRequest.question}"</p>
+          </div>
+        )}
+        {typeof activeRequest.rollTotal === "number" && (
+          <div className="flex items-center gap-2 text-[11px]">
+            <span className="font-semibold text-foreground">
+              Resultado da Rolagem: {activeRequest.rollTotal}
+            </span>
+            {activeRequest.dice && (
+              <span className="text-muted-foreground">
+                (Dados: {activeRequest.dice[0]}+{activeRequest.dice[1]}
+                {typeof activeRequest.modifier === "number" ? ` + ${activeRequest.modifier}` : ""})
+              </span>
+            )}
+            {activeRequest.rollOutcome && (
+              <span className="rounded bg-primary/20 px-1.5 py-0.5 font-bold text-primary">
+                {activeRequest.rollOutcome}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="flex gap-2">
         <Input
           value={replyText}
@@ -944,7 +830,7 @@ function VoiceRequestListener() {
           className="text-sm italic"
         />
         <Button onClick={handleSend} disabled={isSending || !replyText.trim()} size="sm" variant="paint">
-          Sussurrar
+          Sussurrar Resposta
         </Button>
       </div>
     </div>
@@ -956,39 +842,16 @@ function PartyOverview({ group }: { group: GroupData }) {
 
   const concederAlivio = async (char: GroupData["characters"][number]) => {
     const cur = char.energia_atual ?? 0;
-    const vigorBonus =
-      group.skills.find((skill) => skill.character_id === char.id && skill.skill_key === "vigor")
-        ?.bonus ?? 0;
-    const willBonus =
-      group.skills.find((skill) => skill.character_id === char.id && skill.skill_key === "vontade")
-        ?.bonus ?? 0;
-    const max = maxEnergyFor(char, vigorBonus, willBonus);
+    const max = char.energia_maxima ?? 10;
     const next = Math.min(cur + 2, max);
-    try {
-      const { error } = await supabase
-        .from("characters")
-        .update({ energia_atual: next, energia_maxima: max })
-        .eq("id", char.id);
-      if (error) throw error;
-
-      const { error: eventError } = await supabase.from("combat_events").insert({
-        character_id: char.id,
-        character_name: char.name,
-        description: `${char.name} encontrou alívio em seu vício/conforto (+2 Energia: ${next}/${max}).`,
-      });
-      if (eventError) throw eventError;
-
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["group"] }),
-        qc.invalidateQueries({ queryKey: ["sheet", char.id] }),
-      ]);
-      toast.success(`Alívio concedido a ${char.name}! Energia: ${next}/${max}`);
-    } catch (error) {
-      console.error("Não foi possível conceder alívio.", error);
-      toast.error(
-        `Não foi possível conceder alívio: ${error instanceof Error ? error.message : "erro desconhecido"}`,
-      );
-    }
+    await supabase.from("characters").update({ energia_atual: next }).eq("id", char.id);
+    await supabase.from("combat_events").insert({
+      character_id: char.id,
+      character_name: char.name,
+      description: `${char.name} encontrou alívio em seu vício/conforto (+2 Energia: ${next}/${max}).`,
+    });
+    await qc.invalidateQueries({ queryKey: ["group"] });
+    toast.success(`Alívio concedido a ${char.name}! Energia: ${next}/${max}`);
   };
 
   return (
@@ -1073,6 +936,7 @@ function PartyOverview({ group }: { group: GroupData }) {
       )}
     </section>
   );
+}
 }
 
 function CharacterProgression({
@@ -1201,8 +1065,8 @@ function DifficultyControl({ group }: { group: GroupData }) {
       const next = clear
         ? {}
         : parseDifficultyModifiers(
-            currentSettings?.difficulty_modifiers ?? settings?.difficulty_modifiers,
-          );
+          currentSettings?.difficulty_modifiers ?? settings?.difficulty_modifiers,
+        );
       if (key) {
         if (value === undefined || value === 0) delete next[key];
         else next[key] = value;

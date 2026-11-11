@@ -176,6 +176,13 @@
       "when": 1793930000003,
       "tag": "0024_theater_background",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793930000004,
+      "tag": "0025_seed_catalog_starter_kit",
+      "breakpoints": true
     }
   ]
 }

@@ -11,9 +11,13 @@ import {
   Grid,
   ImagePlus,
   Lock,
+  Map,
+  MessageSquareQuote,
   Minus,
   PackageOpen,
   Plus,
+  Send,
+  Sparkles,
   Tag,
   Trash2,
   X,
@@ -39,6 +43,9 @@ import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
 import { ConvinceDialog } from "@/components/rpg/ConvinceDialog";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
 import { QuickRollPanel } from "@/components/rpg/QuickRollPanel";
+import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
+import { ALL_SKILLS, type AttributeKey } from "@/lib/skills";
+import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -218,6 +225,7 @@ function CombatPage() {
 
   // Módulo 3 & 4: Teatro da Mente, Condições Post-it, Presença Perturbadora
   const [viewMode, setViewMode] = useState<"grid" | "theater">("grid");
+  const [combatMapTab, setCombatMapTab] = useState<"tactical" | "regional">("tactical");
   const [theaterBackgroundDialogOpen, setTheaterBackgroundDialogOpen] = useState(false);
   const [theaterBackgroundDraft, setTheaterBackgroundDraft] = useState("");
   const theaterBackgroundFileRef = useRef<HTMLInputElement>(null);
@@ -310,8 +318,8 @@ function CombatPage() {
           if (!event.success) {
             const conditions = Array.isArray(combatant.custom_conditions)
               ? combatant.custom_conditions.filter(
-                  (condition): condition is string => typeof condition === "string",
-                )
+                (condition): condition is string => typeof condition === "string",
+              )
               : [];
             const shaken = "Abalado (-1 atk 1ª rodada)";
             if (!conditions.includes(shaken)) {
@@ -1009,10 +1017,10 @@ function CombatPage() {
         characterId: attacker.character_id,
         characterName: attacker.name,
         label: `${option.name} em ${target.name}${!hit
-            ? " — errou"
-            : dodged
-              ? " — esquivado"
-              : ` — ${damage} de dano${passiveText}${effectsText}`
+          ? " — errou"
+          : dodged
+            ? " — esquivado"
+            : ` — ${damage} de dano${passiveText}${effectsText}`
           }`,
         result: r,
         ...(masterBonus !== 0 ? { masterBonus } : {}),
@@ -1992,1036 +2000,1241 @@ function CombatPage() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="overflow-auto rounded-lg border border-border bg-card p-2">
-          {viewMode === "theater" ? (
-            <div className="relative min-h-[560px] overflow-hidden rounded-lg bg-zinc-950 p-6 flex flex-col justify-between">
-              {map.theater_background_url ? (
-                <div
-                  className="absolute inset-0 bg-cover bg-center opacity-60 pointer-events-none"
-                  style={{ backgroundImage: `url(${map.theater_background_url})` }}
-                />
-              ) : (
-                <div className="absolute inset-0 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black opacity-90 pointer-events-none" />
-              )}
-              {map.theater_background_url && (
-                <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80 pointer-events-none" />
-              )}
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-                <div>
-                  <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-400">
-                    🎭 Teatro da Mente
-                  </span>
-                  <h2 className="font-display text-2xl font-bold uppercase text-white drop-shadow">
-                    Cena de Combate — Rodada {state.round}
-                  </h2>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {isMaster && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="gap-1 text-xs border-white/20 text-white hover:bg-white/10"
-                      onClick={() => {
-                        setTheaterBackgroundDraft(map.theater_background_url ?? "");
-                        setTheaterBackgroundDialogOpen(true);
-                      }}
-                    >
-                      <ImagePlus className="size-3.5" /> Trocar Fundo da Cena
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="gap-1 text-xs border-white/20 text-white hover:bg-white/10"
-                    onClick={() => setViewMode("grid")}
-                  >
-                    <Grid className="size-3.5" /> Grade Tática
-                  </Button>
-                </div>
+          <div className="space-y-3 overflow-auto rounded-lg border border-border bg-card p-2">
+            {/* Alternador de visualização de mapas */}
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={combatMapTab === "tactical" ? "secondary" : "ghost"}
+                  className="h-8 gap-1.5 text-xs font-semibold"
+                  onClick={() => setCombatMapTab("tactical")}
+                >
+                  <Grid className="size-3.5" /> Grid Tático
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={combatMapTab === "regional" ? "secondary" : "ghost"}
+                  className="h-8 gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+                  onClick={() => setCombatMapTab("regional")}
+                >
+                  <Map className="size-3.5" /> Mapa Atual / Cidade
+                </Button>
               </div>
-              <Dialog
-                open={theaterBackgroundDialogOpen}
-                onOpenChange={setTheaterBackgroundDialogOpen}
-              >
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Trocar Fundo da Cena</DialogTitle>
-                    <DialogDescription>
-                      Cole uma URL de imagem ou carregue um arquivo. Esse fundo não altera o mapa tático.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-3">
-                    <Input
-                      placeholder="https://..."
-                      value={theaterBackgroundDraft}
-                      onChange={(event) => setTheaterBackgroundDraft(event.target.value)}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => theaterBackgroundFileRef.current?.click()}
-                    >
-                      <ImagePlus /> Selecionar imagem do computador
-                    </Button>
-                    <input
-                      ref={theaterBackgroundFileRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (!file) return;
-                        try {
-                          setTheaterBackgroundDraft(await fileToSmallImage(file, 1600, 0.8));
-                        } catch {
-                          toast.error("Não consegui abrir essa imagem.");
-                        }
-                      }}
-                    />
-                  </div>
-                  <DialogFooter>
-                    {map.theater_background_url && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={saveMap.isPending}
-                        onClick={() =>
-                          saveMap.mutate(
-                            { theater_background_url: "" },
-                            {
-                              onSuccess: () => {
-                                toast.success("Fundo da cena removido.");
-                                setTheaterBackgroundDialogOpen(false);
-                              },
-                            },
-                          )
-                        }
-                      >
-                        Remover fundo
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="paint"
-                      disabled={saveMap.isPending || !theaterBackgroundDraft.trim()}
-                      onClick={() =>
-                        saveMap.mutate(
-                          { theater_background_url: theaterBackgroundDraft.trim() },
-                          {
-                            onSuccess: () => {
-                              toast.success("Fundo da cena atualizado.");
-                              setTheaterBackgroundDialogOpen(false);
-                            },
-                          },
-                        )
-                      }
-                    >
-                      Salvar fundo
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-
-              {/* Combatentes na Cena */}
-              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 my-6">
-                {order.map((x) => (
-                  <div
-                    key={x.id}
-                    className={cn(
-                      "flex flex-col items-center rounded-xl border p-3 text-center backdrop-blur-md transition-all",
-                      x.id === state.current_combatant_id
-                        ? "border-primary bg-primary/20 ring-2 ring-primary shadow-[0_0_20px_rgba(234,179,8,0.3)] scale-105"
-                        : "border-white/10 bg-black/60",
-                      x.hp_current <= 0 && "opacity-40 grayscale",
-                    )}
-                  >
-                    <Avatar
-                      src={avatarOf(x)}
-                      name={x.name}
-                      tone={x.kind === "monster" ? "monster" : "player"}
-                      className="size-14 text-sm mb-2 shadow-lg"
-                    />
-                    <span className="font-display text-sm font-bold uppercase truncate max-w-full text-white">
-                      {x.name}
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-400">
-                      HP {x.hp_current}/{x.hp_max}
-                    </span>
-                    {x.kind === "character" &&
-                      x.character_id &&
-                      (() => {
-                        const character = group.characters.find(
-                          (entry) => entry.id === x.character_id,
-                        );
-                        if (!character) return null;
-                        const maximum = maxEnergy(character.id);
-                        return (
-                          <span className="text-[11px] font-semibold text-sky-300">
-                            Energia {Math.min(maximum, character.energia_atual)}/{maximum}
-                          </span>
-                        );
-                      })()}
-                    {renderCustomConditions(x)}
-                  </div>
-                ))}
-              </div>
-
-              <div className="relative z-10 border-t border-white/10 pt-3 text-xs text-white/60">
-                Visualização narrativa focada na imaginação e descrição. Realize ataques e ações no painel lateral.
-              </div>
-            </div>
-          ) : (
-            <BattleMap
-              map={map}
-              tokens={tokens}
-              combatActive={state.active}
-              currentCombatantId={state.current_combatant_id}
-              onMove={moveCombatant}
-              items={mapItemsWithIcons}
-              onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
-              onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}
-              onOpenChest={openChest}
-              placement={
-                isMaster && placing
-                  ? {
-                    label: placing.label,
-                    onCancel: () => setPlacing(null),
-                    onPlace: (x, y) => {
-                      const cell = { x, y };
-                      if (placing.kind === "character") addCharacter(placing.id, cell);
-                      else if (placing.kind === "monster") addMonster(placing.id, cell);
-                      else if (placing.kind === "chest") void placeChest(cell);
-                      else void placeCatalogItem(placing.id, cell);
-                      setPlacing(null);
-                    },
-                  }
-                  : null
-              }
-            />
-          )}
-          {myId && !isMaster && (
-            <CombatCharacterPanel
-              character={group.characters.find((entry) => entry.id === myId) ?? null}
-              combatant={myCombatant}
-              backpack={group.backpack.filter((item) => item.character_id === myId)}
-              body={myBodyParts}
-              group={group}
-              canUseItems={canUseQuickItems}
-              onUseItem={(combatant, item) => void consumeItemInCombat(combatant, item)}
-            />
-          )}
-        </div>
-
-        <aside className="space-y-2">
-          {isMaster && (
-            <div className="flex gap-2 rounded border border-border bg-card p-2">
-              <select
-                className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
-                value={selectedCatalogItemId}
-                onChange={(event) => setSelectedCatalogItemId(event.target.value)}
-                aria-label="Item para colocar no mapa"
-              >
-                <option value="">Escolha um item do catálogo</option>
-                {catalogItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!selectedCatalogItemId}
-                onClick={() => {
-                  const item = catalogItems.find((entry) => entry.id === selectedCatalogItemId);
-                  if (item) setPlacing({ kind: "item", id: item.id, label: item.name });
-                }}
-              >
-                Adicionar item
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setPlacing({ kind: "chest", id: "", label: "o baú" })}
-              >
-                <PackageOpen /> Baú
-              </Button>
-            </div>
-          )}
-          <Collapsible open={quickRollOpen} onOpenChange={setQuickRollOpen}>
-            <CollapsibleTrigger asChild>
-              <Button variant="outline" size="sm" className="w-full justify-between">
-                <span className="flex items-center gap-2">
-                  <Dices /> Testes rápidos de skill
+              {combatMapTab === "regional" && (
+                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                  {isMaster
+                    ? "Visão do Mestre (Pins secretos visíveis)"
+                    : "Visão de Jogador (Apenas pins revelados)"}
                 </span>
-                <ChevronDown
-                  className={cn("transition-transform", quickRollOpen && "rotate-180")}
-                />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="pt-2">
-              <QuickRollPanel group={group} />
-            </CollapsibleContent>
-          </Collapsible>
-          <section className="space-y-2 rounded-lg border border-border bg-card p-3">
-            <h2 className="label-caps text-primary">Registro de combate</h2>
-            {combatEvents.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Nenhuma ação especial registrada.</p>
-            ) : (
-              <ol className="max-h-48 space-y-2 overflow-y-auto">
-                {combatEvents.map((event) => (
-                  <li key={event.id} className="border-l-2 border-primary/40 pl-2 text-xs">
-                    <p className="font-semibold">{event.character_name}</p>
-                    <p className="text-muted-foreground">{event.description}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-          {isMaster && (
-            <div className="flex items-center gap-2 text-sm">
-              <span className="label-caps">Dano/cura:</span>
-              <Button
-                size="icon"
-                variant="outline"
-                className="size-7"
-                onClick={() => setHpDelta((d) => Math.max(1, d - 1))}
-              >
-                <Minus />
-              </Button>
-              <span className="w-6 text-center font-bold">{hpDelta}</span>
-              <Button
-                size="icon"
-                variant="outline"
-                className="size-7"
-                onClick={() => setHpDelta((d) => d + 1)}
-              >
-                <Plus />
-              </Button>
-            </div>
-          )}
-          {order.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              Adicione jogadores e monstros para começar.
-            </p>
-          )}
-          {(state.active ? rotateQueue(order, state.current_combatant_id) : order).map((x, i) => (
-            <div
-              key={x.id}
-              className={cn(
-                "rounded-lg border border-border bg-card p-3",
-                x.id === state.current_combatant_id && "border-primary ring-2 ring-primary",
-                x.hp_current <= 0 && "opacity-50",
               )}
-            >
-              <div className="flex items-center gap-2">
-                <Avatar
-                  src={avatarOf(x)}
-                  name={x.name}
-                  tone={x.kind === "monster" ? "monster" : "player"}
-                  className="size-10"
-                />
-                <div className="min-w-0 flex-1">
-                  {state.active && (
-                    <p className="label-caps text-[10px] text-muted-foreground">
-                      {i === 0 ? "Agindo agora" : i === 1 ? "Próximo" : `${i + 1}º na fila`}
-                    </p>
-                  )}
-                  <p className="truncate font-bold">
-                    {x.name}{" "}
-                    {x.conditions.map((cd) => (
-                      <span
-                        key={cd}
-                        title={
-                          cd === "Amedrontado"
-                            ? `${cd}: −2 em rolagens de combate`
-                            : cd === "Hesitante"
-                              ? `${cd}: −2 no próximo ataque e sem reações`
-                              : cd === "Hostilidade Quebrada"
-                                ? `${cd}: não age hostilmente até sofrer dano`
-                                : cd === "Atordoado" || cd === "Caído"
-                                  ? `${cd}: −2 em ataque e defesa`
-                                  : cd
-                        }
-                      >
-                        {conditionEmoji(cd)}
-                      </span>
-                    ))}
-                    {x.kind === "character" &&
-                      group.characters.find((character) => character.id === x.character_id)
-                        ?.energia_atual === 0 && (
-                        <span title="Exausto: −2 em testes e −1 quadrado de movimento">⚡</span>
-                      )}
-                    {x.defending && (
-                      <span title={`Defendendo: +${DEFEND_BONUS} em defesa e esquiva`}>🛡️</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Inic. {x.initiative ?? "—"} · Def {x.defense}
-                    {x.defending && ` (+${DEFEND_BONUS})`}
-                    {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
-                    {" · "}Atq +{x.attack_bonus}
-                    {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
-                  </p>
-                  {renderCustomConditions(x)}
-                </div>
-                {mine(x) && (
-                  <>
-                    <AttackDialog
-                      attackerName={x.name}
-                      options={attackOptionsOf(x)}
-                      targets={attackTargetsOf(x)}
-                      canIgnoreRange={isMaster}
-                      disabledReason={attackBlockedReason(x)}
-                      getSkillValue={(skillKey) =>
-                        x.character_id
-                          ? skillValueFor(group, x.character_id, skillKey)
-                          : x.attack_bonus
-                      }
-                      onAttack={(option, targetId, bodyTarget) =>
-                        resolveAttack(x, option, targetId, bodyTarget)
-                      }
-                      onDefend={() => defend(x)}
-                    />
-                    {x.kind === "character" && x.character_id && (
-                      <>
-                        <IntimidateDialog
-                          attackerName={x.name}
-                          targets={intimidationTargetsOf(x)}
-                          disabled={!!attackBlockedReason(x)}
-                          onIntimidate={(targetId) => resolveIntimidation(x, targetId)}
-                        />
-                        <ConvinceDialog
-                          attackerName={x.name}
-                          targets={intimidationTargetsOf(x)}
-                          disabled={!!attackBlockedReason(x)}
-                          onConvince={(targetId) => resolveConvince(x, targetId)}
-                        />
-                      </>
-                    )}
-                  </>
-                )}
-                {isMaster && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    onClick={() => c.remove.mutate(x.id)}
-                    aria-label="Remover"
-                  >
-                    <Trash2 />
-                  </Button>
-                )}
+            </div>
+
+            {combatMapTab === "regional" ? (
+              <div className="rounded-lg border border-border bg-background p-2">
+                <RegionalMapViewer isMaster={isMaster} />
               </div>
-              {x.kind === "character" &&
-                x.character_id &&
-                (() => {
-                  const character = group.characters.find((entry) => entry.id === x.character_id);
-                  if (!character) return null;
-                  const maximum = maxEnergy(character.id);
-                  const current = Math.min(maximum, character.energia_atual);
-                  const consumables = group.backpack.filter(
-                    (item) =>
-                      item.character_id === character.id &&
-                      item.category === "consumable" &&
-                      item.quantity > 0,
-                  );
-                  return (
-                    <div className="mt-2 space-y-2 rounded border border-sky-400/30 bg-sky-950/10 p-2">
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="w-16 text-xs font-bold uppercase text-sky-300">
-                          Energia
+            ) : (
+              <>
+                {viewMode === "theater" ? (
+                  <div className="relative min-h-[560px] overflow-hidden rounded-lg bg-zinc-950 p-6 flex flex-col justify-between">
+                    {map.theater_background_url ? (
+                      <div
+                        className="absolute inset-0 bg-cover bg-center opacity-60 pointer-events-none"
+                        style={{ backgroundImage: `url(${map.theater_background_url})` }}
+                      />
+                    ) : (
+                      <div className="absolute inset-0 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black opacity-90 pointer-events-none" />
+                    )}
+                    {map.theater_background_url && (
+                      <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80 pointer-events-none" />
+                    )}
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                      <div>
+                        <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-400">
+                          🎭 Teatro da Mente
                         </span>
-                        <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
-                          <div
-                            className="h-full bg-sky-400"
-                            style={{ width: `${(current / maximum) * 100}%` }}
+                        <h2 className="font-display text-2xl font-bold uppercase text-white drop-shadow">
+                          Cena de Combate — Rodada {state.round}
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {isMaster && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="gap-1 text-xs border-white/20 text-white hover:bg-white/10"
+                            onClick={() => {
+                              setTheaterBackgroundDraft(map.theater_background_url ?? "");
+                              setTheaterBackgroundDialogOpen(true);
+                            }}
+                          >
+                            <ImagePlus className="size-3.5" /> Trocar Fundo da Cena
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1 text-xs border-white/20 text-white hover:bg-white/10"
+                          onClick={() => setViewMode("grid")}
+                        >
+                          <Grid className="size-3.5" /> Grade Tática
+                        </Button>
+                      </div>
+                    </div>
+                    <Dialog
+                      open={theaterBackgroundDialogOpen}
+                      onOpenChange={setTheaterBackgroundDialogOpen}
+                    >
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Trocar Fundo da Cena</DialogTitle>
+                          <DialogDescription>
+                            Cole uma URL de imagem ou carregue um arquivo. Esse fundo não altera o mapa tático.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-3">
+                          <Input
+                            placeholder="https://..."
+                            value={theaterBackgroundDraft}
+                            onChange={(event) => setTheaterBackgroundDraft(event.target.value)}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => theaterBackgroundFileRef.current?.click()}
+                          >
+                            <ImagePlus /> Selecionar imagem do computador
+                          </Button>
+                          <input
+                            ref={theaterBackgroundFileRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = "";
+                              if (!file) return;
+                              try {
+                                setTheaterBackgroundDraft(await fileToSmallImage(file, 1600, 0.8));
+                              } catch {
+                                toast.error("Não consegui abrir essa imagem.");
+                              }
+                            }}
                           />
                         </div>
-                        <span className="w-16 text-right font-bold text-sky-200">
-                          {current}/{maximum}
-                        </span>
-                      </div>
-                      {mine(x) && (
-                        <div className="flex flex-wrap gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 border-sky-400/30 text-xs"
-                            disabled={!!attackBlockedReason(x)}
-                            onClick={() => void recoverBreath(x)}
-                          >
-                            Recuperar Fôlego (+{3 + energyValue(character.id, "vigor")})
-                          </Button>
-                          {consumables.map((item) => (
+                        <DialogFooter>
+                          {map.theater_background_url && (
                             <Button
-                              key={item.id}
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-xs"
-                              disabled={!!attackBlockedReason(x)}
-                              onClick={() => void consumeItemInCombat(x, item)}
+                              type="button"
+                              variant="ghost"
+                              disabled={saveMap.isPending}
+                              onClick={() =>
+                                saveMap.mutate(
+                                  { theater_background_url: "" },
+                                  {
+                                    onSuccess: () => {
+                                      toast.success("Fundo da cena removido.");
+                                      setTheaterBackgroundDialogOpen(false);
+                                    },
+                                  },
+                                )
+                              }
                             >
-                              Usar {item.name} ×{item.quantity}
+                              Remover fundo
                             </Button>
-                          ))}
+                          )}
+                          <Button
+                            type="button"
+                            variant="paint"
+                            disabled={saveMap.isPending || !theaterBackgroundDraft.trim()}
+                            onClick={() =>
+                              saveMap.mutate(
+                                { theater_background_url: theaterBackgroundDraft.trim() },
+                                {
+                                  onSuccess: () => {
+                                    toast.success("Fundo da cena atualizado.");
+                                    setTheaterBackgroundDialogOpen(false);
+                                  },
+                                },
+                              )
+                            }
+                          >
+                            Salvar fundo
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+
+                    {/* Combatentes na Cena */}
+                    <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 my-6">
+                      {order.map((x) => (
+                        <div
+                          key={x.id}
+                          className={cn(
+                            "flex flex-col items-center rounded-xl border p-3 text-center backdrop-blur-md transition-all",
+                            x.id === state.current_combatant_id
+                              ? "border-primary bg-primary/20 ring-2 ring-primary shadow-[0_0_20px_rgba(234,179,8,0.3)] scale-105"
+                              : "border-white/10 bg-black/60",
+                            x.hp_current <= 0 && "opacity-40 grayscale",
+                          )}
+                        >
+                          <Avatar
+                            src={avatarOf(x)}
+                            name={x.name}
+                            tone={x.kind === "monster" ? "monster" : "player"}
+                            className="size-14 text-sm mb-2 shadow-lg"
+                          />
+                          <span className="font-display text-sm font-bold uppercase truncate max-w-full text-white">
+                            {x.name}
+                          </span>
+                          <span className="text-[11px] font-semibold text-emerald-400">
+                            HP {x.hp_current}/{x.hp_max}
+                          </span>
+                          {x.kind === "character" &&
+                            x.character_id &&
+                            (() => {
+                              const character = group.characters.find(
+                                (entry) => entry.id === x.character_id,
+                              );
+                              if (!character) return null;
+                              const maximum = maxEnergy(character.id);
+                              return (
+                                <span className="text-[11px] font-semibold text-sky-300">
+                                  Energia {Math.min(maximum, character.energia_atual)}/{maximum}
+                                </span>
+                              );
+                            })()}
+                          {renderCustomConditions(x)}
                         </div>
-                      )}
+                      ))}
                     </div>
-                  );
-                })()}
-              {isMaster && (
-                <PositionEditor
-                  key={`${x.pos_x ?? "none"}-${x.pos_y ?? "none"}`}
-                  x={x.pos_x}
-                  y={x.pos_y}
-                  cols={map.cols}
-                  rows={map.rows}
-                  onSave={(posX, posY) => moveCombatant(x.id, posX, posY)}
-                />
-              )}
-              {/* PV e condições à mão: só o mestre. Jogador só vê; o PV muda pelos ataques e esquivas. */}
-              {!isMaster ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
-                    <div
-                      className="h-full bg-destructive"
-                      style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
-                    />
+
+                    <div className="relative z-10 border-t border-white/10 pt-3 text-xs text-white/60">
+                      Visualização narrativa focada na imaginação e descrição. Realize ataques e ações no painel lateral.
+                    </div>
                   </div>
-                  {x.kind === "character" && (
-                    <span className="w-14 text-right text-sm font-bold">
-                      {x.hp_current}/{x.hp_max}
-                    </span>
+                ) : (
+                  <BattleMap
+                    map={map}
+                    tokens={tokens}
+                    combatActive={state.active}
+                    currentCombatantId={state.current_combatant_id}
+                    onMove={moveCombatant}
+                    items={mapItemsWithIcons}
+                    onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
+                    onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}
+                    onOpenChest={openChest}
+                    placement={
+                      isMaster && placing
+                        ? {
+                          label: placing.label,
+                          onCancel: () => setPlacing(null),
+                          onPlace: (x, y) => {
+                            const cell = { x, y };
+                            if (placing.kind === "character") addCharacter(placing.id, cell);
+                            else if (placing.kind === "monster") addMonster(placing.id, cell);
+                            else if (placing.kind === "chest") void placeChest(cell);
+                            else void placeCatalogItem(placing.id, cell);
+                            setPlacing(null);
+                          },
+                        }
+                        : null
+                    }
+                  />
+                )}
+              </>
+            )}
+            {myId && !isMaster && (
+              <CombatCharacterPanel
+                character={group.characters.find((entry) => entry.id === myId) ?? null}
+                combatant={myCombatant}
+                backpack={group.backpack.filter((item) => item.character_id === myId)}
+                body={myBodyParts}
+                group={group}
+                canUseItems={canUseQuickItems}
+                onUseItem={(combatant, item) => void consumeItemInCombat(combatant, item)}
+              />
+            )}
+          </div>
+
+          <aside className="space-y-2">
+            {isMaster && (
+              <div className="flex gap-2 rounded border border-border bg-card p-2">
+                <select
+                  className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+                  value={selectedCatalogItemId}
+                  onChange={(event) => setSelectedCatalogItemId(event.target.value)}
+                  aria-label="Item para colocar no mapa"
+                >
+                  <option value="">Escolha um item do catálogo</option>
+                  {catalogItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedCatalogItemId}
+                  onClick={() => {
+                    const item = catalogItems.find((entry) => entry.id === selectedCatalogItemId);
+                    if (item) setPlacing({ kind: "item", id: item.id, label: item.name });
+                  }}
+                >
+                  Adicionar item
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPlacing({ kind: "chest", id: "", label: "o baú" })}
+                >
+                  <PackageOpen /> Baú
+                </Button>
+              </div>
+            )}
+            <Collapsible open={quickRollOpen} onOpenChange={setQuickRollOpen}>
+              <CollapsibleTrigger asChild>
+                <Button variant="outline" size="sm" className="w-full justify-between">
+                  <span className="flex items-center gap-2">
+                    <Dices /> Testes rápidos de skill
+                  </span>
+                  <ChevronDown
+                    className={cn("transition-transform", quickRollOpen && "rotate-180")}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-2">
+                <QuickRollPanel group={group} />
+              </CollapsibleContent>
+            </Collapsible>
+            <section className="space-y-2 rounded-lg border border-border bg-card p-3">
+              <h2 className="label-caps text-primary">Registro de combate</h2>
+              {combatEvents.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Nenhuma ação especial registrada.</p>
+              ) : (
+                <ol className="max-h-48 space-y-2 overflow-y-auto">
+                  {combatEvents.map((event) => (
+                    <li key={event.id} className="border-l-2 border-primary/40 pl-2 text-xs">
+                      <p className="font-semibold">{event.character_name}</p>
+                      <p className="text-muted-foreground">{event.description}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+            {isMaster && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="label-caps">Dano/cura:</span>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  onClick={() => setHpDelta((d) => Math.max(1, d - 1))}
+                >
+                  <Minus />
+                </Button>
+                <span className="w-6 text-center font-bold">{hpDelta}</span>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  onClick={() => setHpDelta((d) => d + 1)}
+                >
+                  <Plus />
+                </Button>
+              </div>
+            )}
+            {order.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Adicione jogadores e monstros para começar.
+              </p>
+            )}
+            {(state.active ? rotateQueue(order, state.current_combatant_id) : order).map((x, i) => (
+              <div
+                key={x.id}
+                className={cn(
+                  "rounded-lg border border-border bg-card p-3",
+                  x.id === state.current_combatant_id && "border-primary ring-2 ring-primary",
+                  x.hp_current <= 0 && "opacity-50",
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Avatar
+                    src={avatarOf(x)}
+                    name={x.name}
+                    tone={x.kind === "monster" ? "monster" : "player"}
+                    className="size-10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    {state.active && (
+                      <p className="label-caps text-[10px] text-muted-foreground">
+                        {i === 0 ? "Agindo agora" : i === 1 ? "Próximo" : `${i + 1}º na fila`}
+                      </p>
+                    )}
+                    <p className="truncate font-bold">
+                      {x.name}{" "}
+                      {x.conditions.map((cd) => (
+                        <span
+                          key={cd}
+                          title={
+                            cd === "Amedrontado"
+                              ? `${cd}: −2 em rolagens de combate`
+                              : cd === "Hesitante"
+                                ? `${cd}: −2 no próximo ataque e sem reações`
+                                : cd === "Hostilidade Quebrada"
+                                  ? `${cd}: não age hostilmente até sofrer dano`
+                                  : cd === "Atordoado" || cd === "Caído"
+                                    ? `${cd}: −2 em ataque e defesa`
+                                    : cd
+                          }
+                        >
+                          {conditionEmoji(cd)}
+                        </span>
+                      ))}
+                      {x.kind === "character" &&
+                        group.characters.find((character) => character.id === x.character_id)
+                          ?.energia_atual === 0 && (
+                          <span title="Exausto: −2 em testes e −1 quadrado de movimento">⚡</span>
+                        )}
+                      {x.defending && (
+                        <span title={`Defendendo: +${DEFEND_BONUS} em defesa e esquiva`}>🛡️</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Inic. {x.initiative ?? "—"} · Def {x.defense}
+                      {x.defending && ` (+${DEFEND_BONUS})`}
+                      {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
+                      {" · "}Atq +{x.attack_bonus}
+                      {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
+                    </p>
+                    {renderCustomConditions(x)}
+                  </div>
+                  {mine(x) && (
+                    <>
+                      <AttackDialog
+                        attackerName={x.name}
+                        options={attackOptionsOf(x)}
+                        targets={attackTargetsOf(x)}
+                        canIgnoreRange={isMaster}
+                        disabledReason={attackBlockedReason(x)}
+                        getSkillValue={(skillKey) =>
+                          x.character_id
+                            ? skillValueFor(group, x.character_id, skillKey)
+                            : x.attack_bonus
+                        }
+                        onAttack={(option, targetId, bodyTarget) =>
+                          resolveAttack(x, option, targetId, bodyTarget)
+                        }
+                        onDefend={() => defend(x)}
+                      />
+                      {x.kind === "character" && x.character_id && (
+                        <>
+                          <IntimidateDialog
+                            attackerName={x.name}
+                            targets={intimidationTargetsOf(x)}
+                            disabled={!!attackBlockedReason(x)}
+                            onIntimidate={(targetId) => resolveIntimidation(x, targetId)}
+                          />
+                          <ConvinceDialog
+                            attackerName={x.name}
+                            targets={intimidationTargetsOf(x)}
+                            disabled={!!attackBlockedReason(x)}
+                            onConvince={(targetId) => resolveConvince(x, targetId)}
+                          />
+                        </>
+                      )}
+                    </>
+                  )}
+                  {isMaster && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-8"
+                      onClick={() => c.remove.mutate(x.id)}
+                      aria-label="Remover"
+                    >
+                      <Trash2 />
+                    </Button>
                   )}
                 </div>
-              ) : (
-                <>
+                {x.kind === "character" &&
+                  x.character_id &&
+                  (() => {
+                    const character = group.characters.find((entry) => entry.id === x.character_id);
+                    if (!character) return null;
+                    const maximum = maxEnergy(character.id);
+                    const current = Math.min(maximum, character.energia_atual);
+                    const consumables = group.backpack.filter(
+                      (item) =>
+                        item.character_id === character.id &&
+                        item.category === "consumable" &&
+                        item.quantity > 0,
+                    );
+                    return (
+                      <div className="mt-2 space-y-2 rounded border border-sky-400/30 bg-sky-950/10 p-2">
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="w-16 text-xs font-bold uppercase text-sky-300">
+                            Energia
+                          </span>
+                          <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
+                            <div
+                              className="h-full bg-sky-400"
+                              style={{ width: `${(current / maximum) * 100}%` }}
+                            />
+                          </div>
+                          <span className="w-16 text-right font-bold text-sky-200">
+                            {current}/{maximum}
+                          </span>
+                        </div>
+                        {mine(x) && (
+                          <div className="flex flex-wrap gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 border-sky-400/30 text-xs"
+                              disabled={!!attackBlockedReason(x)}
+                              onClick={() => void recoverBreath(x)}
+                            >
+                              Recuperar Fôlego (+{3 + energyValue(character.id, "vigor")})
+                            </Button>
+                            {consumables.map((item) => (
+                              <Button
+                                key={item.id}
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                disabled={!!attackBlockedReason(x)}
+                                onClick={() => void consumeItemInCombat(x, item)}
+                              >
+                                Usar {item.name} ×{item.quantity}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                {isMaster && (
+                  <PositionEditor
+                    key={`${x.pos_x ?? "none"}-${x.pos_y ?? "none"}`}
+                    x={x.pos_x}
+                    y={x.pos_y}
+                    cols={map.cols}
+                    rows={map.rows}
+                    onSave={(posX, posY) => moveCombatant(x.id, posX, posY)}
+                  />
+                )}
+                {/* PV e condições à mão: só o mestre. Jogador só vê; o PV muda pelos ataques e esquivas. */}
+                {!isMaster ? (
                   <div className="mt-2 flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7"
-                      onClick={() =>
-                        c.update.mutate([
-                          {
-                            id: x.id,
-                            patch: { hp_current: changeHp(x.hp_current, -hpDelta, x.hp_max) },
-                          },
-                        ])
-                      }
-                    >
-                      −{hpDelta}
-                    </Button>
                     <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
                       <div
                         className="h-full bg-destructive"
                         style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
                       />
                     </div>
-                    <span className="w-14 text-right text-sm font-bold">
-                      {x.hp_current}/{x.hp_max}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7"
-                      onClick={() =>
-                        c.update.mutate([
-                          {
-                            id: x.id,
-                            patch: { hp_current: changeHp(x.hp_current, hpDelta, x.hp_max) },
-                          },
-                        ])
-                      }
-                    >
-                      +{hpDelta}
-                    </Button>
+                    {x.kind === "character" && (
+                      <span className="w-14 text-right text-sm font-bold">
+                        {x.hp_current}/{x.hp_max}
+                      </span>
+                    )}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {CONDITIONS.map((cond) => {
-                      const on = x.conditions.includes(cond);
-                      return (
-                        <button
-                          key={cond}
-                          type="button"
-                          onClick={() =>
-                            c.update.mutate([
-                              {
-                                id: x.id,
-                                patch: {
-                                  conditions: on
-                                    ? x.conditions.filter((k) => k !== cond)
-                                    : [...x.conditions, cond],
+                ) : (
+                  <>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() =>
+                          c.update.mutate([
+                            {
+                              id: x.id,
+                              patch: { hp_current: changeHp(x.hp_current, -hpDelta, x.hp_max) },
+                            },
+                          ])
+                        }
+                      >
+                        −{hpDelta}
+                      </Button>
+                      <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
+                        <div
+                          className="h-full bg-destructive"
+                          style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
+                        />
+                      </div>
+                      <span className="w-14 text-right text-sm font-bold">
+                        {x.hp_current}/{x.hp_max}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() =>
+                          c.update.mutate([
+                            {
+                              id: x.id,
+                              patch: { hp_current: changeHp(x.hp_current, hpDelta, x.hp_max) },
+                            },
+                          ])
+                        }
+                      >
+                        +{hpDelta}
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {CONDITIONS.map((cond) => {
+                        const on = x.conditions.includes(cond);
+                        return (
+                          <button
+                            key={cond}
+                            type="button"
+                            onClick={() =>
+                              c.update.mutate([
+                                {
+                                  id: x.id,
+                                  patch: {
+                                    conditions: on
+                                      ? x.conditions.filter((k) => k !== cond)
+                                      : [...x.conditions, cond],
+                                  },
                                 },
-                              },
-                            ])
-                          }
-                          className={cn(
-                            "rounded-full border px-2 py-0.5 text-[11px]",
-                            on
-                              ? "border-destructive bg-destructive/20 text-destructive"
-                              : "border-border text-muted-foreground",
-                          )}
-                        >
-                          {conditionEmoji(cond)} {cond}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
-        </aside>
-      </div>
-      <Dialog
-        open={Boolean(presencePrompt)}
-        onOpenChange={(open) => {
-          if (!open) setPresencePrompt(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Presença Perturbadora</DialogTitle>
-            <DialogDescription>
-              Escolha Vigor ou Compostura e faça o teste contra CD {presencePrompt?.dc}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-2">
-            {(["vigor", "compostura"] as const).map((skill) => (
-              <Button
-                key={skill}
-                type="button"
-                variant={presenceSkill === skill ? "default" : "outline"}
-                onClick={() => setPresenceSkill(skill)}
-              >
-                {skill === "vigor" ? "Vigor" : "Compostura"}
-                {myId && ` (+${skillValueFor(group, myId, skill)})`}
-              </Button>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPresencePrompt(null)}>
-              Ignorar
-            </Button>
-            <Button type="button" onClick={() => void respondToPresencePrompt()}>
-              <Dices className="mr-1 size-4" /> Rolar teste
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {customConditionModal && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="custom-condition-title"
-            className="w-full max-w-sm space-y-4 rounded-xl border border-amber-400/40 bg-card p-5 shadow-paint"
-          >
-            <div>
-              <p className="label-caps text-amber-300">Post-it no avatar</p>
-              <h2
-                id="custom-condition-title"
-                className="font-display text-2xl font-bold uppercase"
-              >
-                Adicionar Condição
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Escreva uma condição para {customConditionModal.name}.
-              </p>
-            </div>
-            <form
-              className="space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void addCustomCondition(customConditionModal.combatantId, newConditionText);
-              }}
-            >
-              <input
-                autoFocus
-                className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                value={newConditionText}
-                onChange={(event) => setNewConditionText(event.target.value)}
-                placeholder="Ex.: Braço Quebrado -2"
-                aria-label="Texto da condição"
-                maxLength={120}
-              />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setCustomConditionModal(null)}
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit" variant="paint" disabled={!newConditionText.trim()}>
-                  Adicionar
-                </Button>
+                              ])
+                            }
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-[11px]",
+                              on
+                                ? "border-destructive bg-destructive/20 text-destructive"
+                                : "border-border text-muted-foreground",
+                            )}
+                          >
+                            {conditionEmoji(cond)} {cond}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
-            </form>
-          </section>
+            ))}
+          </aside>
         </div>
-      )}
-      {reaction &&
-        (() => {
-          const defender = combat.combatants.find((x) => x.id === reaction.defenderId);
-          const foe = combat.combatants.find((x) => x.id === reaction.attackerId);
-          if (!defender || !foe || !mine(defender)) return null;
-          const dist = distanceBetween(defender, foe);
-          const options = attackOptionsOf(defender).filter(
-            (o) => o.reach !== "area" && (dist === null || dist <= o.range),
-          );
-          const retreat =
-            defender.pos_x != null && defender.pos_y != null && foe.pos_x != null && foe.pos_y != null
-              ? (() => {
-                const occ = occupied();
-                for (const mapItem of mapItems) occ.add(cellKey(mapItem.x, mapItem.y));
-                return intimidationRetreatCell(
-                  { x: foe.pos_x, y: foe.pos_y },
-                  { x: defender.pos_x, y: defender.pos_y },
-                  map.cols,
-                  map.rows,
-                  terrain,
-                  occ,
-                );
-              })()
-              : null;
-          return (
-            <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4" role="presentation">
-              <section
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="reaction-title"
-                className="w-full max-w-sm space-y-3 rounded-xl border border-primary/50 bg-card p-5 shadow-paint"
-              >
-                <p className="label-caps text-primary">Reação</p>
-                <h2 id="reaction-title" className="font-display text-2xl font-bold uppercase">
-                  {defender.name} esquivou!
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Escolha uma reação contra {foe.name}: contra-atacar ou recuar 1 casa.
-                </p>
-                <div className="space-y-2">
-                  {options.map((o) => (
-                    <Button
-                      key={o.id}
-                      variant="outline"
-                      className="w-full justify-start"
-                      onClick={() => {
-                        setReaction(null);
-                        void resolveAttack(defender, o, foe.id, "general", false, false, false);
-                      }}
-                    >
-                      Contra-atacar: {o.name}
-                    </Button>
-                  ))}
-                  {options.length === 0 && (
-                    <p className="text-xs text-muted-foreground">Nenhum ataque alcança {foe.name}.</p>
-                  )}
-                  <Button
-                    variant="outline"
-                    className="w-full justify-start"
-                    disabled={!retreat}
-                    onClick={() => {
-                      if (!retreat) return;
-                      setReaction(null);
-                      c.update.mutate([
-                        { id: defender.id, patch: { pos_x: retreat.x, pos_y: retreat.y } },
-                      ]);
-                      toast(`${defender.name} recuou 1 casa.`);
-                    }}
-                  >
-                    Recuar 1 casa{retreat ? "" : " (sem espaço)"}
-                  </Button>
-                  <Button variant="ghost" className="w-full" onClick={() => setReaction(null)}>
-                    Não reagir
-                  </Button>
-                </div>
-              </section>
-            </div>
-          );
-        })()}
-      {turnEffect && (
-        <div
-          className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4"
-          role="presentation"
+        <Dialog
+          open={Boolean(presencePrompt)}
+          onOpenChange={(open) => {
+            if (!open) setPresencePrompt(null);
+          }}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="turn-effect-title"
-            className="w-full max-w-sm space-y-4 rounded-xl border border-destructive/50 bg-card p-5 shadow-paint"
-          >
-            <div>
-              <p className="label-caps text-destructive">Início do turno</p>
-              <h2 id="turn-effect-title" className="font-display text-2xl font-bold uppercase">
-                Dano de condição: {turnEffect.name}
-              </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {turnEffect.conditions.join(" + ")} ·{" "}
-                {turnEffect.damageRolls.map((roll) => `1d6 (${roll})`).join(" + ")}
-              </p>
-              <p className="mt-2 font-bold">
-                Aplicar {turnEffect.damageRolls.reduce((sum, roll) => sum + roll, 0)} de dano?
-              </p>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Presença Perturbadora</DialogTitle>
+              <DialogDescription>
+                Escolha Vigor ou Compostura e faça o teste contra CD {presencePrompt?.dc}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-2">
+              {(["vigor", "compostura"] as const).map((skill) => (
+                <Button
+                  key={skill}
+                  type="button"
+                  variant={presenceSkill === skill ? "default" : "outline"}
+                  onClick={() => setPresenceSkill(skill)}
+                >
+                  {skill === "vigor" ? "Vigor" : "Compostura"}
+                  {myId && ` (+${skillValueFor(group, myId, skill)})`}
+                </Button>
+              ))}
             </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setTurnEffect(null)}>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPresencePrompt(null)}>
                 Ignorar
               </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  const combatant = combat.combatants.find(
-                    (item) => item.id === turnEffect.combatantId,
-                  );
-                  if (combatant) {
-                    const damage = turnEffect.damageRolls.reduce((sum, roll) => sum + roll, 0);
-                    c.update.mutate([
-                      {
-                        id: combatant.id,
-                        patch: {
-                          hp_current: changeHp(combatant.hp_current, -damage, combatant.hp_max),
-                        },
-                      },
-                    ]);
-                  }
-                  setTurnEffect(null);
+              <Button type="button" onClick={() => void respondToPresencePrompt()}>
+                <Dices className="mr-1 size-4" /> Rolar teste
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {customConditionModal && (
+          <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="custom-condition-title"
+              className="w-full max-w-sm space-y-4 rounded-xl border border-amber-400/40 bg-card p-5 shadow-paint"
+            >
+              <div>
+                <p className="label-caps text-amber-300">Post-it no avatar</p>
+                <h2
+                  id="custom-condition-title"
+                  className="font-display text-2xl font-bold uppercase"
+                >
+                  Adicionar Condição
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Escreva uma condição para {customConditionModal.name}.
+                </p>
+              </div>
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void addCustomCondition(customConditionModal.combatantId, newConditionText);
                 }}
               >
-                Aplicar dano
-              </Button>
-            </div>
-          </section>
-        </div>
-      )}
-      {(() => {
-        const chest = chestView ? (mapItemsWithIcons.find((x) => x.id === chestView.itemId) ?? null) : null;
-        const tokenCharacterId =
-          combat.combatants.find((x) => x.id === chestView?.tokenId)?.character_id ?? null;
-        const takers = group.characters
-          .filter((ch) => ch.id === tokenCharacterId)
-          .map((ch) => ({ id: ch.id, name: ch.name }));
-        return (
-          <ChestDialog
-            key={chestView?.itemId ?? "none"}
-            chest={chest}
-            entries={chest ? parseChestItems(chest.chest_items) : []}
-            open={!!chest}
-            onOpenChange={(open) => !open && setChestView(null)}
-            isMaster={isMaster}
-            catalogItems={catalogItems}
-            takers={takers}
-            onTake={(entry, characterId) =>
-              chest && void takeFromChest(chest.id, entry, characterId)
-            }
-            onAdd={(catalogItemId) => chest && void addToChest(chest.id, catalogItemId)}
-            onRemove={(uid) =>
-              chest &&
-              void saveChestItems(
-                chest.id,
-                removeChestEntry(parseChestItems(chest.chest_items), uid),
-              ).catch((error: Error) => toast.error(error.message))
-            }
-            onUpdate={async (patch) => {
-              if (!chest) return;
-              const { error } = await supabase
-                .from("battle_map_items")
-                .update(patch)
-                .eq("id", chest.id);
-              if (error) toast.error(`Não foi possível salvar o baú: ${error.message}`);
-              void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
-            }}
-            onDelete={async () => {
-              if (!chest) return;
-              const { error } = await supabase.from("battle_map_items").delete().eq("id", chest.id);
-              if (error) toast.error(`Não foi possível remover o baú: ${error.message}`);
-              setChestView(null);
-              void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
-            }}
-          />
-        );
-      })()}
-    </div>
-  );
+                <input
+                  autoFocus
+                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  value={newConditionText}
+                  onChange={(event) => setNewConditionText(event.target.value)}
+                  placeholder="Ex.: Braço Quebrado -2"
+                  aria-label="Texto da condição"
+                  maxLength={120}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setCustomConditionModal(null)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" variant="paint" disabled={!newConditionText.trim()}>
+                    Adicionar
+                  </Button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+        {reaction &&
+          (() => {
+            const defender = combat.combatants.find((x) => x.id === reaction.defenderId);
+            const foe = combat.combatants.find((x) => x.id === reaction.attackerId);
+            if (!defender || !foe || !mine(defender)) return null;
+            const dist = distanceBetween(defender, foe);
+            const options = attackOptionsOf(defender).filter(
+              (o) => o.reach !== "area" && (dist === null || dist <= o.range),
+            );
+            const retreat =
+              defender.pos_x != null && defender.pos_y != null && foe.pos_x != null && foe.pos_y != null
+                ? (() => {
+                  const occ = occupied();
+                  for (const mapItem of mapItems) occ.add(cellKey(mapItem.x, mapItem.y));
+                  return intimidationRetreatCell(
+                    { x: foe.pos_x, y: foe.pos_y },
+                    { x: defender.pos_x, y: defender.pos_y },
+                    map.cols,
+                    map.rows,
+                    terrain,
+                    occ,
+                  );
+                })()
+                : null;
+            return (
+              <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4" role="presentation">
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="reaction-title"
+                  className="w-full max-w-sm space-y-3 rounded-xl border border-primary/50 bg-card p-5 shadow-paint"
+                >
+                  <p className="label-caps text-primary">Reação</p>
+                  <h2 id="reaction-title" className="font-display text-2xl font-bold uppercase">
+                    {defender.name} esquivou!
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Escolha uma reação contra {foe.name}: contra-atacar ou recuar 1 casa.
+                  </p>
+                  <div className="space-y-2">
+                    {options.map((o) => (
+                      <Button
+                        key={o.id}
+                        variant="outline"
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setReaction(null);
+                          void resolveAttack(defender, o, foe.id, "general", false, false, false);
+                        }}
+                      >
+                        Contra-atacar: {o.name}
+                      </Button>
+                    ))}
+                    {options.length === 0 && (
+                      <p className="text-xs text-muted-foreground">Nenhum ataque alcança {foe.name}.</p>
+                    )}
+                    <Button
+                      variant="outline"
+                      className="w-full justify-start"
+                      disabled={!retreat}
+                      onClick={() => {
+                        if (!retreat) return;
+                        setReaction(null);
+                        c.update.mutate([
+                          { id: defender.id, patch: { pos_x: retreat.x, pos_y: retreat.y } },
+                        ]);
+                        toast(`${defender.name} recuou 1 casa.`);
+                      }}
+                    >
+                      Recuar 1 casa{retreat ? "" : " (sem espaço)"}
+                    </Button>
+                    <Button variant="ghost" className="w-full" onClick={() => setReaction(null)}>
+                      Não reagir
+                    </Button>
+                  </div>
+                </section>
+              </div>
+            );
+          })()}
+        {turnEffect && (
+          <div
+            className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4"
+            role="presentation"
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="turn-effect-title"
+              className="w-full max-w-sm space-y-4 rounded-xl border border-destructive/50 bg-card p-5 shadow-paint"
+            >
+              <div>
+                <p className="label-caps text-destructive">Início do turno</p>
+                <h2 id="turn-effect-title" className="font-display text-2xl font-bold uppercase">
+                  Dano de condição: {turnEffect.name}
+                </h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {turnEffect.conditions.join(" + ")} ·{" "}
+                  {turnEffect.damageRolls.map((roll) => `1d6 (${roll})`).join(" + ")}
+                </p>
+                <p className="mt-2 font-bold">
+                  Aplicar {turnEffect.damageRolls.reduce((sum, roll) => sum + roll, 0)} de dano?
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setTurnEffect(null)}>
+                  Ignorar
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    const combatant = combat.combatants.find(
+                      (item) => item.id === turnEffect.combatantId,
+                    );
+                    if (combatant) {
+                      const damage = turnEffect.damageRolls.reduce((sum, roll) => sum + roll, 0);
+                      c.update.mutate([
+                        {
+                          id: combatant.id,
+                          patch: {
+                            hp_current: changeHp(combatant.hp_current, -damage, combatant.hp_max),
+                          },
+                        },
+                      ]);
+                    }
+                    setTurnEffect(null);
+                  }}
+                >
+                  Aplicar dano
+                </Button>
+              </div>
+            </section>
+          </div>
+        )}
+        {(() => {
+          const chest = chestView ? (mapItemsWithIcons.find((x) => x.id === chestView.itemId) ?? null) : null;
+          const tokenCharacterId =
+            combat.combatants.find((x) => x.id === chestView?.tokenId)?.character_id ?? null;
+          const takers = group.characters
+            .filter((ch) => ch.id === tokenCharacterId)
+            .map((ch) => ({ id: ch.id, name: ch.name }));
+          return (
+            <ChestDialog
+              key={chestView?.itemId ?? "none"}
+              chest={chest}
+              entries={chest ? parseChestItems(chest.chest_items) : []}
+              open={!!chest}
+              onOpenChange={(open) => !open && setChestView(null)}
+              isMaster={isMaster}
+              catalogItems={catalogItems}
+              takers={takers}
+              onTake={(entry, characterId) =>
+                chest && void takeFromChest(chest.id, entry, characterId)
+              }
+              onAdd={(catalogItemId) => chest && void addToChest(chest.id, catalogItemId)}
+              onRemove={(uid) =>
+                chest &&
+                void saveChestItems(
+                  chest.id,
+                  removeChestEntry(parseChestItems(chest.chest_items), uid),
+                ).catch((error: Error) => toast.error(error.message))
+              }
+              onUpdate={async (patch) => {
+                if (!chest) return;
+                const { error } = await supabase
+                  .from("battle_map_items")
+                  .update(patch)
+                  .eq("id", chest.id);
+                if (error) toast.error(`Não foi possível salvar o baú: ${error.message}`);
+                void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+              }}
+              onDelete={async () => {
+                if (!chest) return;
+                const { error } = await supabase.from("battle_map_items").delete().eq("id", chest.id);
+                if (error) toast.error(`Não foi possível remover o baú: ${error.message}`);
+                setChestView(null);
+                void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+              }}
+            />
+          );
+        })()}
+      </div>
+      );
 }
 
-function CombatCharacterPanel({
-  character,
-  combatant,
-  backpack,
-  body,
-  group,
-  canUseItems,
-  onUseItem,
+      function CombatCharacterPanel({
+        character,
+        combatant,
+        backpack,
+        body,
+        group,
+        canUseItems,
+        onUseItem,
 }: {
-  character: Character | null;
-  combatant: Combatant | null;
-  backpack: BackpackItem[];
-  body: BodyPart[];
-  group: CombatGroupData;
-  canUseItems: boolean;
+        character: Character | null;
+      combatant: Combatant | null;
+      backpack: BackpackItem[];
+      body: BodyPart[];
+      group: CombatGroupData;
+      canUseItems: boolean;
   onUseItem: (combatant: Combatant, item: BackpackItem) => void;
 }) {
   if (!character) return null;
 
-  const maxEnergy = character.energia_maxima;
-  const consumables = backpack.filter(
+      const maxEnergy = character.energia_maxima;
+      const consumables = backpack.filter(
     (item) =>
       item.quantity > 0 &&
       ((item.heal_hp ?? 0) > 0 ||
         (item.restore_energy ?? 0) > 0 ||
         (item.temp_shield ?? 0) > 0 ||
-        item.survival_tag === "Ração" ||
-        item.survival_tag === "Hidratação"),
-  );
-  const hunger =
-    character.hunger_state === "amarelo"
+      item.survival_tag === "Ração" ||
+      item.survival_tag === "Hidratação"),
+      );
+      const hunger =
+      character.hunger_state === "amarelo"
       ? HUNGER_LABELS.amarelo
       : character.hunger_state === "vermelho"
-        ? HUNGER_LABELS.vermelho
-        : HUNGER_LABELS.satisfeito;
-  const thirst =
-    character.thirst_state === "amarelo"
+      ? HUNGER_LABELS.vermelho
+      : HUNGER_LABELS.satisfeito;
+      const thirst =
+      character.thirst_state === "amarelo"
       ? THIRST_LABELS.amarelo
       : character.thirst_state === "vermelho"
-        ? THIRST_LABELS.vermelho
-        : THIRST_LABELS.satisfeito;
+      ? THIRST_LABELS.vermelho
+      : THIRST_LABELS.satisfeito;
 
-  return (
-    <section className="mt-3 space-y-3 rounded-lg border border-border bg-card p-3">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border pb-3">
-        <Avatar src={character.avatar_url} name={character.name} className="size-12" />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-xl font-bold uppercase">{character.name}</h2>
-          <p className="text-xs text-muted-foreground">
-            {combatant
-              ? `PV ${combatant.hp_current}/${combatant.hp_max}`
-              : "Fora do combate — PV indisponíveis"}
-          </p>
-        </div>
-        <div className="min-w-32 flex-1">
-          <div className="mb-1 flex justify-between text-xs">
-            <span className="text-sky-300">Energia</span>
-            <span>{character.energia_atual}/{maxEnergy}</span>
+      return (
+      <section className="mt-3 space-y-3 rounded-lg border border-border bg-card p-3">
+        <header className="flex flex-wrap items-center gap-3 border-b border-border pb-3">
+          <Avatar src={character.avatar_url} name={character.name} className="size-12" />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-display text-xl font-bold uppercase">{character.name}</h2>
+            <p className="text-xs text-muted-foreground">
+              {combatant
+                ? `PV ${combatant.hp_current}/${combatant.hp_max}`
+                : "Fora do combate — PV indisponíveis"}
+            </p>
           </div>
-          <div className="h-2 overflow-hidden rounded bg-muted">
-            <div
-              className="h-full bg-sky-400"
-              style={{ width: `${Math.min(100, (character.energia_atual / Math.max(1, maxEnergy)) * 100)}%` }}
-            />
+          <div className="min-w-32 flex-1">
+            <div className="mb-1 flex justify-between text-xs">
+              <span className="text-sky-300">Energia</span>
+              <span>{character.energia_atual}/{maxEnergy}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded bg-muted">
+              <div
+                className="h-full bg-sky-400"
+                style={{ width: `${Math.min(100, (character.energia_atual / Math.max(1, maxEnergy)) * 100)}%` }}
+              />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="flex flex-wrap gap-2 text-xs">
-        <span className={cn("rounded border px-2 py-1", hunger.color)}>
-          Fome: {hunger.label}
-        </span>
-        <span className={cn("rounded border px-2 py-1", thirst.color)}>
-          Sede: {thirst.label}
-        </span>
-        <span className="rounded border border-border px-2 py-1 text-muted-foreground">
-          Fadiga: {character.energia_atual <= 0 ? "Exausto" : "Energia disponível"}
-        </span>
-      </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className={cn("rounded border px-2 py-1", hunger.color)}>
+            Fome: {hunger.label}
+          </span>
+          <span className={cn("rounded border px-2 py-1", thirst.color)}>
+            Sede: {thirst.label}
+          </span>
+          <span className="rounded border border-border px-2 py-1 text-muted-foreground">
+            Fadiga: {character.energia_atual <= 0 ? "Exausto" : "Energia disponível"}
+          </span>
+        </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-        <div className="rounded border border-border p-2">
-          <h3 className="mb-1 label-caps text-muted-foreground">Condição corporal</h3>
-          <BodyMap characterId={character.id} body={body} compact readOnly />
-        </div>
-        <div className="space-y-3">
-          <div className="space-y-2 rounded border border-border p-2">
-            <h3 className="label-caps text-muted-foreground">Consumíveis rápidos</h3>
-            {consumables.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {consumables.map((item) => (
-                  <Button
-                    key={item.id}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
-                    disabled={!combatant || !canUseItems}
-                    title={
-                      !combatant
-                        ? "Coloque seu personagem no combate para usar itens."
-                        : !canUseItems
-                          ? "Aguarde sua vez para usar itens."
-                          : undefined
-                    }
-                    onClick={() => combatant && onUseItem(combatant, item)}
-                  >
-                    Usar {item.name} ×{item.quantity}
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Nenhum consumível disponível.</p>
-            )}
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          <div className="rounded border border-border p-2">
+            <h3 className="mb-1 label-caps text-muted-foreground">Condição corporal</h3>
+            <BodyMap characterId={character.id} body={body} compact readOnly />
           </div>
-          <QuickRollPanel group={group} characterId={character.id} />
+          <div className="space-y-3">
+            <div className="space-y-2 rounded border border-border p-2">
+              <h3 className="label-caps text-muted-foreground">Consumíveis rápidos</h3>
+              {consumables.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {consumables.map((item) => (
+                    <Button
+                      key={item.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      disabled={!combatant || !canUseItems}
+                      title={
+                        !combatant
+                          ? "Coloque seu personagem no combate para usar itens."
+                          : !canUseItems
+                            ? "Aguarde sua vez para usar itens."
+                            : undefined
+                      }
+                      onClick={() => combatant && onUseItem(combatant, item)}
+                    >
+                      Usar {item.name} ×{item.quantity}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Nenhum consumível disponível.</p>
+              )}
+            </div>
+            <QuickRollPanel group={group} characterId={character.id} />
+            <AskSkillVoicePanel character={character} group={group} />
+          </div>
         </div>
-      </div>
-    </section>
-  );
+      </section>
+      );
 }
 
-function PositionEditor({
-  x,
-  y,
-  cols,
-  rows,
-  onSave,
+      function AskSkillVoicePanel({
+        character,
+        group,
 }: {
-  x: number | null;
-  y: number | null;
-  cols: number;
-  rows: number;
+        character: Character;
+      group: CombatGroupData;
+}) {
+  const [selectedSkillKey, setSelectedSkillKey] = useState<string>("percepcao");
+        const [question, setQuestion] = useState("");
+        const [isConsulting, setIsConsulting] = useState(false);
+
+        const selectedSkillDef = useMemo(
+    () => ALL_SKILLS.find((s) => s.key === selectedSkillKey) ?? ALL_SKILLS[0],
+        [selectedSkillKey],
+        );
+
+  const totalSkillBonus = useMemo(() => {
+    return skillValueFor(group, character.id, selectedSkillKey);
+  }, [group, character.id, selectedSkillKey]);
+
+        const theme = ATTRIBUTE_THEME[selectedSkillDef.attribute as AttributeKey];
+
+  const handleConsult = async () => {
+    if (isConsulting) return;
+        setIsConsulting(true);
+
+        const dice1 = Math.floor(Math.random() * 6) + 1;
+        const dice2 = Math.floor(Math.random() * 6) + 1;
+        const total = dice1 + dice2 + totalSkillBonus;
+
+        let outcome = "Sucesso";
+        if (dice1 === 6 && dice2 === 6) outcome = "Sucesso Crítico!";
+        else if (dice1 === 1 && dice2 === 1) outcome = "Falha Crítica!";
+        else if (total < 10) outcome = "Incerteza / Dificuldade";
+
+        const promptText = question.trim() || "O que a voz da minha mente me diz sobre a situação?";
+
+        try {
+      const channel = supabase.channel("game-voices-gm");
+        await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+            reject(new Error("Tempo esgotado ao conectar ao canal de vozes."));
+        }, 5000);
+
+        channel.subscribe(async (status) => {
+          if (status === "SUBSCRIBED") {
+            clearTimeout(timeout);
+          try {
+              const res = await channel.send({
+            type: "broadcast",
+          event: "VOICE_CONSULT",
+          payload: {
+            characterId: character.id,
+          characterName: character.name,
+          skillKey: selectedSkillDef.key,
+          skillLabel: selectedSkillDef.name,
+          attributeName: selectedSkillDef.attributeName,
+          question: promptText,
+          dice: [dice1, dice2],
+          modifier: totalSkillBonus,
+          total,
+          outcome,
+                },
+              });
+          if (res !== "ok") {
+                throw new Error(`Realtime respondeu status ${res}`);
+              }
+          resolve();
+            } catch (err) {
+            reject(err);
+            }
+          }
+        });
+      });
+
+          toast.success(
+          `🧠 Você consultou ${selectedSkillDef.name} (${dice1}+${dice2}+${totalSkillBonus} = ${total} • ${outcome}). A mente do mestre responderá em breve...`,
+          {duration: 6000 },
+          );
+          setQuestion("");
+    } catch (error) {
+            toast.error(
+              `Falha ao consultar voz: ${error instanceof Error ? error.message : "Erro desconhecido"}`,
+            );
+    } finally {
+            setIsConsulting(false);
+    }
+  };
+
+          return (
+          <div className="space-y-2 rounded border border-border bg-muted/20 p-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 label-caps text-primary">
+                <MessageSquareQuote className="size-3.5" /> Monólogo da Mente • Consultar Subskill
+              </h3>
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                  theme.border,
+                  theme.text,
+                )}
+              >
+                {selectedSkillDef.attributeName} +{totalSkillBonus}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground leading-tight">
+              Selecione uma subskill para ouvir a voz interior da sua mente no estilo Disco Elysium.
+            </p>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                Voz Interior da Subskill
+              </label>
+              <select
+                value={selectedSkillKey}
+                onChange={(e) => setSelectedSkillKey(e.target.value)}
+                className="h-8 w-full rounded border border-border bg-background px-2 text-xs font-medium"
+              >
+                {ALL_SKILLS.map((sk) => {
+                  const b = skillValueFor(group, character.id, sk.key);
+                  return (
+                    <option key={sk.key} value={sk.key}>
+                      [{sk.attributeName.slice(0, 3).toUpperCase()}] {sk.name} (Bônus: +{b})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                Dúvida / Contexto para a Voz
+              </label>
+              <Input
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Ex: O que tem de estranho nessa sala? Ou o que aquele inimigo esconde?"
+                className="h-8 text-xs italic"
+                disabled={isConsulting}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleConsult();
+                  }
+                }}
+              />
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="paint"
+              className="w-full gap-1.5 text-xs font-semibold"
+              disabled={isConsulting}
+              onClick={() => void handleConsult()}
+            >
+              <Sparkles className="size-3.5" />
+              {isConsulting ? "Consultando a mente..." : `Consultar Voz de ${selectedSkillDef.name} (2d6 + ${totalSkillBonus})`}
+            </Button>
+          </div>
+          );
+}
+
+          function PositionEditor({
+            x,
+            y,
+            cols,
+            rows,
+            onSave,
+}: {
+            x: number | null;
+          y: number | null;
+          cols: number;
+          rows: number;
   onSave: (x: number, y: number) => void;
 }) {
-  const [coordinates, setCoordinates] = useState({ x: x ?? 0, y: y ?? 0 });
-  return (
-    <form
-      className="mt-2 flex items-center gap-2 text-xs"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const nextX = Math.max(0, Math.min(cols - 1, coordinates.x));
-        const nextY = Math.max(0, Math.min(rows - 1, coordinates.y));
-        setCoordinates({ x: nextX, y: nextY });
-        onSave(nextX, nextY);
-      }}
-    >
-      <span className="label-caps text-muted-foreground">Grid X/Y</span>
-      <input
-        aria-label="Coordenada X do token"
-        className="h-7 w-14 rounded border border-border bg-background px-1 text-center"
-        type="number"
-        min={0}
-        max={cols - 1}
-        value={coordinates.x}
-        onChange={(event) =>
-          setCoordinates((current) => ({ ...current, x: Number(event.target.value) || 0 }))
-        }
-      />
-      <input
-        aria-label="Coordenada Y do token"
-        className="h-7 w-14 rounded border border-border bg-background px-1 text-center"
-        type="number"
-        min={0}
-        max={rows - 1}
-        value={coordinates.y}
-        onChange={(event) =>
-          setCoordinates((current) => ({ ...current, y: Number(event.target.value) || 0 }))
-        }
-      />
-      <Button type="submit" size="sm" variant="outline" className="h-7">
-        Posicionar
-      </Button>
-    </form>
-  );
+  const [coordinates, setCoordinates] = useState({x: x ?? 0, y: y ?? 0 });
+          return (
+          <form
+            className="mt-2 flex items-center gap-2 text-xs"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const nextX = Math.max(0, Math.min(cols - 1, coordinates.x));
+              const nextY = Math.max(0, Math.min(rows - 1, coordinates.y));
+              setCoordinates({ x: nextX, y: nextY });
+              onSave(nextX, nextY);
+            }}
+          >
+            <span className="label-caps text-muted-foreground">Grid X/Y</span>
+            <input
+              aria-label="Coordenada X do token"
+              className="h-7 w-14 rounded border border-border bg-background px-1 text-center"
+              type="number"
+              min={0}
+              max={cols - 1}
+              value={coordinates.x}
+              onChange={(event) =>
+                setCoordinates((current) => ({ ...current, x: Number(event.target.value) || 0 }))
+              }
+            />
+            <input
+              aria-label="Coordenada Y do token"
+              className="h-7 w-14 rounded border border-border bg-background px-1 text-center"
+              type="number"
+              min={0}
+              max={rows - 1}
+              value={coordinates.y}
+              onChange={(event) =>
+                setCoordinates((current) => ({ ...current, y: Number(event.target.value) || 0 }))
+              }
+            />
+            <Button type="submit" size="sm" variant="outline" className="h-7">
+              Posicionar
+            </Button>
+          </form>
+          );
 }
