@@ -638,7 +638,7 @@ function News({
       setImageUrl("");
       setIsFormOpen(false);
       await qc.invalidateQueries({ queryKey: ["phone_clues"] });
-      toast.success("Kabar publicado na Gazeta!");
+      toast.success("Kabar publicado no Harian!");
     },
     onError: (error) => toast.error(error.message || "Não foi possível publicar o Kabar."),
   });
@@ -677,7 +677,7 @@ function News({
               Arquivo Confidencial • Redação da Cidade
             </p>
             <h1 className="mt-0.5 font-display text-2xl font-black uppercase tracking-tight text-zinc-100 sm:text-3xl">
-              Gazeta dos Caídos
+              Harian Nusantara
             </h1>
             <div className="mt-1.5 flex items-center justify-between border-t border-zinc-800 pt-1 font-mono text-[10px] uppercase text-zinc-400">
               <span>Edição Especial</span>
@@ -830,7 +830,7 @@ function News({
               className="gap-2"
             >
               <Newspaper className="size-4" />
-              Publicar na Gazeta
+              Publicar no Harian
             </Button>
           </form>
         )}
