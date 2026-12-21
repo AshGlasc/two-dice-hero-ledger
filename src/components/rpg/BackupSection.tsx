@@ -78,7 +78,7 @@ export function BackupSection() {
     <section className="rounded-lg border border-border bg-card p-4 space-y-3">
       <h2 className="font-semibold">Backup da mesa</h2>
       <p className="text-sm text-muted-foreground">
-        Baixa um arquivo com tudo: fichas, skills, armas, mochilas, monstros, itens, mapas, celular e notas.
+        Baixa um arquivo com tudo: fichas, skills, armas, mochilas, monstros, itens, mapas, Linha e notas.
         Guarde-o antes de grandes atualizações. Restaurar recria o que sumiu sem apagar nada.
       </p>
       <div className="flex flex-wrap gap-2">

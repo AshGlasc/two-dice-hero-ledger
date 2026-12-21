@@ -284,7 +284,7 @@ function CharacterPage() {
             onSave={(v) => mutations.updateCharacter.mutate({ money: v })}
           />
           <Button asChild variant="outline" size="sm">
-            <Link to="/celular">📱 Abrir celular</Link>
+            <Link to="/celular">📱 Abrir Linha</Link>
           </Button>
           <SetPinDialog characterId={character.id} hasPin={!!character.pin_hash} />
           {!character.pin_hash && (

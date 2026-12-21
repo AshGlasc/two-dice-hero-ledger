@@ -74,7 +74,7 @@ export function NpcGenerator() {
       return;
     }
     void qc.invalidateQueries({ queryKey: ["phone_contacts"] });
-    toast.success(`${npc.name} adicionado aos contatos do celular.`);
+    toast.success(`${npc.name} adicionado aos contatos da Linha.`);
   }
 
   return (

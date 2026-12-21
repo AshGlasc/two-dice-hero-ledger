@@ -92,7 +92,7 @@ function Index() {
                 ? "Nenhum personagem ainda. Crie o primeiro da mesa."
                 : playerCharacterId
                   ? "Sua ficha não está disponível. Crie um personagem para começar."
-                  : "Crie seu personagem para acessar sua ficha e seu celular."}
+                  : "Crie seu personagem para acessar sua ficha e sua Linha."}
             </p>
             <NewCharacterDialog />
           </div>

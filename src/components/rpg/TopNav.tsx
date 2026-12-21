@@ -52,8 +52,8 @@ const LINKS = [
   },
   {
     to: "/celular",
-    label: "Celular",
-    short: "Celular",
+    label: "Linha",
+    short: "Linha",
     icon: Smartphone,
     exact: false,
     restricted: false,
@@ -117,20 +117,20 @@ export function TopNav() {
 
   const characterLink = characterId ? `/personagem/${characterId}` : "/";
 
-  // Se for mestre, exibe todas as abas. Se for jogador comum, exibe estritamente: Personagem, Combate e Celular.
+  // Se for mestre, exibe todas as abas. Se for jogador comum, exibe estritamente: Personagem, Combate e Linha.
   const navLinks = isMaster
     ? [
         { to: "/", label: "Fichas", short: "Fichas", icon: Users, exact: true, restricted: false },
         { to: "/bestiario", label: "Bestiário", short: "Monstros", icon: Skull, exact: false, restricted: true },
         { to: "/combate", label: "Combate", short: "Combate", icon: MapIcon, exact: false, restricted: false },
-        { to: "/celular", label: "Celular", short: "Celular", icon: Smartphone, exact: false, restricted: false },
+        { to: "/celular", label: "Linha", short: "Linha", icon: Smartphone, exact: false, restricted: false },
         { to: "/itens", label: "Itens", short: "Itens", icon: Package, exact: false, restricted: true },
         { to: "/mestre", label: "Mestre", short: "Mestre", icon: Theater, exact: false, restricted: true },
       ]
     : [
         { to: characterLink, label: "Personagem", short: "Personagem", icon: Users, exact: false, restricted: false },
         { to: "/combate", label: "Combate", short: "Combate", icon: MapIcon, exact: false, restricted: false },
-        { to: "/celular", label: "Celular", short: "Celular", icon: Smartphone, exact: false, restricted: false },
+        { to: "/celular", label: "Linha", short: "Linha", icon: Smartphone, exact: false, restricted: false },
       ];
 
   return (

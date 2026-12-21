@@ -42,13 +42,13 @@ import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 export const Route = createFileRoute("/celular")({
   head: () => ({
     meta: [
-      { title: "Celular — Eco dos Caídos" },
+      { title: "Linha — Eco dos Caídos" },
       {
         name: "description",
-        content: "Celular de campanha: banco em rupias, mensagens, pistas e galeria.",
+        content: "Linha da campanha: banco em rupias, mensagens, Jejak e galeria.",
       },
-      { property: "og:title", content: "Celular — Eco dos Caídos" },
-      { property: "og:description", content: "Rupias, mensagens, notícias e pistas da mesa." },
+      { property: "og:title", content: "Linha — Eco dos Caídos" },
+      { property: "og:description", content: "Rupias, mensagens, Kabar e Jejak da mesa." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -150,10 +150,10 @@ function PhonePage() {
           role="alert"
           className="mb-3 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
         >
-          <p className="font-semibold text-warning">Agenda do celular indisponível</p>
+          <p className="font-semibold text-warning">Agenda da Linha indisponível</p>
           <p className="text-muted-foreground">
             {phoneMigrationMissing
-              ? "A migração do celular ainda não foi aplicada no Supabase. No SQL Editor do projeto, execute drizzle/migrations/0006_phone_apps_contacts.sql."
+              ? "A migração da Linha ainda não foi aplicada no Supabase. No SQL Editor do projeto, execute drizzle/migrations/0006_phone_apps_contacts.sql."
               : `Não foi possível carregar os contatos: ${contactsError.message}`}
           </p>
           <Button
@@ -168,7 +168,7 @@ function PhonePage() {
       )}
       {isMaster && (
         <div className="mb-3 space-y-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm">
-          <p className="label-caps text-primary">Mestre: usar o celular como</p>
+          <p className="label-caps text-primary">Mestre: usar a Linha como</p>
           <select
             className="h-9 w-full rounded-md border border-border bg-card px-2"
             value={
@@ -272,8 +272,8 @@ function PhonePage() {
               <p className="font-display text-2xl font-bold uppercase">Sem personagem</p>
               <p className="text-sm text-muted-foreground">
                 {isMaster
-                  ? "Escolha acima de quem é este celular."
-                  : "Crie ou abra a sua ficha neste aparelho para usar o celular."}
+                  ? "Escolha acima de quem é esta Linha."
+                  : "Crie ou abra a sua ficha neste aparelho para usar a Linha."}
               </p>
               {!isMaster && (
                 <Button asChild variant="paint">
@@ -402,7 +402,7 @@ function Home({
           <AppIcon emoji="💴" name="Banco Rupia" onClick={() => open({ app: "bank" })} />
         )}
         <AppIcon emoji="📷" name="Câmera / Galeria" onClick={() => open({ app: "gallery" })} />
-        <AppIcon emoji="📰" name="Notícias / Pistas" onClick={() => open({ app: "news" })} />
+        <AppIcon emoji="📰" name="Kabar / Jejak" onClick={() => open({ app: "news" })} />
         <AppIcon emoji="🗺️" name="Mapa do Mundo" onClick={() => open({ app: "map" })} />
         {FUTURE_APPS.map((a) => (
           <AppIcon
@@ -410,7 +410,7 @@ function Home({
             emoji={a.emoji}
             name={a.name}
             disabled
-            onClick={() => toast("Em breve neste celular.")}
+            onClick={() => toast("Em breve nesta Linha.")}
           />
         ))}
       </div>
@@ -589,12 +589,16 @@ function Bank({
 
 const NEWS_CATEGORIES = [
   { label: "🚨 Urgente", badge: "border-red-500/40 bg-red-500/15 text-red-300" },
-  { label: "🕵️ Pista", badge: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" },
+  { label: "🕵️ Jejak", badge: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300" },
   { label: "📰 Manchete", badge: "border-amber-500/40 bg-amber-500/15 text-amber-300" },
   { label: "👁️ Rumor", badge: "border-purple-500/40 bg-purple-500/15 text-purple-300" },
   { label: "⚠️ Alerta", badge: "border-yellow-500/40 bg-yellow-500/15 text-yellow-300" },
   { label: "💀 Necrológio", badge: "border-zinc-500/40 bg-zinc-500/15 text-zinc-300" },
 ] as const;
+
+/** Publicações antigas foram salvas como "Pista"; contam como "Jejak" sem alterar o banco. */
+const categoryOf = (clue: { category?: string | null }) =>
+  clue.category === "🕵️ Pista" ? "🕵️ Jejak" : clue.category || "📰 Manchete";
 
 function News({
   clues,
@@ -619,7 +623,7 @@ function News({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!headline.trim()) throw new Error("Escreva uma manchete para a notícia.");
+      if (!headline.trim()) throw new Error("Escreva uma manchete para o Kabar.");
       const { error } = await supabase.from("phone_clues").insert({
         headline: headline.trim(),
         body: body.trim(),
@@ -634,9 +638,9 @@ function News({
       setImageUrl("");
       setIsFormOpen(false);
       await qc.invalidateQueries({ queryKey: ["phone_clues"] });
-      toast.success("Notícia publicada na Gazeta!");
+      toast.success("Kabar publicado na Gazeta!");
     },
-    onError: (error) => toast.error(error.message || "Não foi possível publicar a notícia."),
+    onError: (error) => toast.error(error.message || "Não foi possível publicar o Kabar."),
   });
 
   const remove = useMutation({
@@ -646,14 +650,14 @@ function News({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["phone_clues"] });
-      toast.success("Notícia removida.");
+      toast.success("Kabar removido.");
     },
-    onError: () => toast.error("Não foi possível apagar a notícia."),
+    onError: () => toast.error("Não foi possível apagar o Kabar."),
   });
 
   const filteredClues = useMemo(() => {
     if (selectedFilter === "todas") return clues;
-    return clues.filter((c) => (c.category || "📰 Manchete") === selectedFilter);
+    return clues.filter((c) => categoryOf(c) === selectedFilter);
   }, [clues, selectedFilter]);
 
   const getCategoryBadgeClass = (cat?: string | null) => {
@@ -663,7 +667,7 @@ function News({
 
   return (
     <div className="pb-8">
-      <AppHeader title="Notícias e Pistas" back={back} />
+      <AppHeader title="Kabar e Jejak" back={back} />
 
       <div className="space-y-4 p-4">
         {/* CABEÇALHO ESTILO TABLÓIDE INVESTIGATIVO */}
@@ -697,7 +701,7 @@ function News({
                   </>
                 ) : (
                   <>
-                    <Plus className="size-3.5" /> Nova notícia / pista
+                    <Plus className="size-3.5" /> Novo Kabar / Jejak
                   </>
                 )}
               </Button>
@@ -716,7 +720,7 @@ function News({
           >
             <div className="flex items-center justify-between border-b border-border/50 pb-2">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                <FileText className="size-3.5" /> Redigir notícia ou pista
+                <FileText className="size-3.5" /> Redigir Kabar ou Jejak
               </p>
               <span className="text-[10px] text-muted-foreground">Exclusivo do Mestre</span>
             </div>
@@ -752,7 +756,7 @@ function News({
                 value={headline}
                 onChange={(event) => setHeadline(event.target.value)}
                 placeholder="Ex: Assassinato no Píer 4 choca as autoridades"
-                aria-label="Manchete da notícia"
+                aria-label="Manchete do Kabar"
                 required
               />
             </div>
@@ -766,8 +770,8 @@ function News({
                 className="min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 font-serif text-sm italic"
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
-                placeholder="Detalhes, pistas encontradas, testemunhos ou boletim oficial..."
-                aria-label="Texto da notícia"
+                placeholder="Detalhes, Jejak encontrados, testemunhos ou boletim oficial..."
+                aria-label="Texto do Kabar"
               />
             </div>
 
@@ -812,7 +816,7 @@ function News({
                 <div className="mt-2 overflow-hidden rounded-lg border border-border">
                   <img
                     src={imageUrl}
-                    alt="Prévia da notícia"
+                    alt="Prévia do Kabar"
                     className="max-h-40 w-full object-cover"
                   />
                 </div>
@@ -851,7 +855,7 @@ function News({
               Todas ({clues.length})
             </button>
             {NEWS_CATEGORIES.map((cat) => {
-              const count = clues.filter((c) => (c.category || "📰 Manchete") === cat.label).length;
+              const count = clues.filter((c) => categoryOf(c) === cat.label).length;
               if (count === 0) return null;
               return (
                 <button
@@ -875,7 +879,7 @@ function News({
         {/* LISTAGEM DE NOTÍCIAS */}
         {error ? (
           <p role="alert" className="py-8 text-center text-sm text-destructive">
-            Não foi possível carregar as notícias: {error}
+            Não foi possível carregar o Kabar: {error}
           </p>
         ) : isLoading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
@@ -885,12 +889,12 @@ function News({
           <div className="rounded-xl border border-dashed border-border py-12 text-center">
             <Newspaper className="mx-auto size-8 text-muted-foreground/50" />
             <p className="mt-2 text-sm italic text-muted-foreground">
-              Nenhuma notícia ou pista encontrada para este filtro.
+              Nenhum Kabar ou Jejak encontrado para este filtro.
             </p>
           </div>
         ) : (
           filteredClues.map((clue) => {
-            const clueCategory = clue.category || "📰 Manchete";
+            const clueCategory = categoryOf(clue);
             const dateStr = new Date(clue.created_at).toLocaleDateString("pt-BR", {
               day: "2-digit",
               month: "short",
@@ -925,7 +929,7 @@ function News({
                       className="size-6 text-zinc-400 hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => remove.mutate(clue.id)}
                       disabled={remove.isPending}
-                      aria-label="Apagar notícia"
+                      aria-label="Apagar Kabar"
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
@@ -1079,7 +1083,7 @@ function Gallery({
               >
                 <img
                   src={photo.image_url}
-                  alt={photo.caption || "Foto de pista"}
+                  alt={photo.caption || "Foto de Jejak"}
                   loading="lazy"
                   decoding="async"
                   className="aspect-square w-full object-cover"
