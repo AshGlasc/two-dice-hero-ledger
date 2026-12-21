@@ -86,6 +86,25 @@ export function calculateDifficultyBonus(
 }
 
 /**
+ * Dificuldade final de um teste de skill: a base mais o ajuste do mestre.
+ * Toda rolagem com dificuldade passa por aqui. Rolagem livre (sem dificuldade) não muda.
+ */
+export function applyMasterDifficulty(
+  difficulty: number | null,
+  rawModifiers: unknown,
+  characterId: string | null | undefined,
+  skillKey: string | null | undefined,
+): { difficulty: number | null; masterBonus: number } {
+  if (difficulty === null) return { difficulty: null, masterBonus: 0 };
+  const masterBonus = calculateDifficultyBonus(
+    parseDifficultyModifiers(rawModifiers),
+    characterId,
+    skillKey,
+  );
+  return { difficulty: difficulty + masterBonus, masterBonus };
+}
+
+/**
  * Formata o label de exibição do bônus de dificuldade do mestre.
  */
 export function formatDifficultyWithMaster(

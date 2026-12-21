@@ -103,6 +103,7 @@ import {
 import { EFFECT_TO_CONDITION_NAME, isCustomAttack } from "@/lib/custom-attacks";
 import {
   appSettingsQuery,
+  applyMasterDifficulty,
   calculateDifficultyBonus,
   parseDifficultyModifiers,
 } from "@/lib/difficulty";
@@ -752,7 +753,14 @@ function CombatPage() {
       return;
     }
 
-    const roll = roll2d6(skillValueFor(group, character.id, presenceSkill), presencePrompt.dc);
+    const test = applyMasterDifficulty(
+      presencePrompt.dc,
+      appSettings?.difficulty_modifiers,
+      character.id,
+      presenceSkill,
+    );
+    const dc = presencePrompt.dc + test.masterBonus;
+    const roll = roll2d6(skillValueFor(group, character.id, presenceSkill), dc);
     const success = roll.outcome === "success" || roll.outcome === "critical-success";
     try {
       const response = await channel.send({
@@ -763,7 +771,7 @@ function CombatPage() {
           characterId: character.id,
           skill: presenceSkill,
           total: roll.total,
-          dc: presencePrompt.dc,
+          dc,
           success,
         },
       });
@@ -772,12 +780,12 @@ function CombatPage() {
         {
           characterId: character.id,
           characterName: character.name,
-          label: `Presença Perturbadora: ${presenceSkill === "vigor" ? "Vigor" : "Compostura"} (CD ${presencePrompt.dc})`,
+          label: `Presença Perturbadora: ${presenceSkill === "vigor" ? "Vigor" : "Compostura"} (CD ${dc})`,
           result: roll,
         },
       ]);
       toast[success ? "success" : "warning"](
-        `Presença Perturbadora: ${roll.total} vs CD ${presencePrompt.dc}.`,
+        `Presença Perturbadora: ${roll.total} vs CD ${dc}.`,
       );
       setPresencePrompt(null);
     } catch (error) {
@@ -887,11 +895,11 @@ function CombatPage() {
     const mods = appSettings?.difficulty_modifiers
       ? parseDifficultyModifiers(appSettings.difficulty_modifiers)
       : null;
-    const masterBonus = calculateDifficultyBonus(
-      mods,
-      attacker.kind === "character" ? attacker.character_id : null,
-      option.attributeKey ?? (option.kind === "basic" ? "fisico" : null),
-    );
+    // O ajuste do mestre endurece testes dos jogadores; ataques de monstro não são afetados.
+    const masterBonus =
+      attacker.kind === "character"
+        ? calculateDifficultyBonus(mods, attacker.character_id, option.skillKey)
+        : 0;
 
     const attackerPenalty = conditionPenalty(attacker.conditions);
     const targetPenalty = conditionPenalty(target.conditions);
@@ -1529,13 +1537,20 @@ function CombatPage() {
         combatant.character_id,
         item.collection_skill_key ?? "instinto",
       );
-      const roll = roll2d6(skill, item.collection_difficulty);
+      const test = applyMasterDifficulty(
+        item.collection_difficulty,
+        appSettings?.difficulty_modifiers,
+        combatant.character_id,
+        item.collection_skill_key ?? "instinto",
+      );
+      const roll = roll2d6(skill, test.difficulty);
       await logRolls([
         {
           characterId: combatant.character_id,
           characterName: combatant.name,
           label: `Coleta de ${item.name}`,
           result: roll,
+          ...(test.masterBonus !== 0 ? { masterBonus: test.masterBonus } : {}),
         },
       ]);
       if (roll.outcome !== "success" && roll.outcome !== "critical-success") {
@@ -2635,7 +2650,14 @@ function CombatPage() {
             <DialogHeader>
               <DialogTitle>Presença Perturbadora</DialogTitle>
               <DialogDescription>
-                Escolha Vigor ou Compostura e faça o teste contra CD {presencePrompt?.dc}.
+                Escolha Vigor ou Compostura e faça o teste contra CD{" "}
+                {applyMasterDifficulty(
+                  presencePrompt?.dc ?? null,
+                  appSettings?.difficulty_modifiers,
+                  myId,
+                  presenceSkill,
+                ).difficulty}
+                .
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-2 gap-2">
@@ -2894,6 +2916,7 @@ function CombatPage() {
           );
         })()}
       </div>
+    </div>
       );
 }
 
@@ -3032,7 +3055,7 @@ function CombatPage() {
         const [isConsulting, setIsConsulting] = useState(false);
 
         const selectedSkillDef = useMemo(
-    () => ALL_SKILLS.find((s) => s.key === selectedSkillKey) ?? ALL_SKILLS[0],
+    () => ALL_SKILLS.find((s) => s.key === selectedSkillKey) ?? ALL_SKILLS[0]!,
         [selectedSkillKey],
         );
 

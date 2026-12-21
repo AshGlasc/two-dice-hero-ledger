@@ -63,6 +63,7 @@ import {
 } from "@/lib/skills";
 import {
   appSettingsQuery,
+  applyMasterDifficulty,
   parseDifficultyModifiers,
   saveDifficultyModifiers,
 } from "@/lib/difficulty";
@@ -541,6 +542,7 @@ function GroupTest({ group }: { group: GroupData }) {
   const [results, setResults] = useState<GroupResult[]>([]);
   const [excluded, setExcluded] = useState<string[]>([]);
   const chosen = group.characters.filter((c) => !excluded.includes(c.id));
+  const { data: appSettings } = useQuery(appSettingsQuery);
 
   const run = (key: string, dc: number | null, label: string) => {
     if (chosen.length === 0) {
@@ -548,11 +550,15 @@ function GroupTest({ group }: { group: GroupData }) {
       return;
     }
     const rolled = chosen
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        result: roll2d6(skillValueFor(group, c.id, key), dc),
-      }))
+      .map((c) => {
+        const test = applyMasterDifficulty(dc, appSettings?.difficulty_modifiers, c.id, key);
+        return {
+          id: c.id,
+          name: c.name,
+          masterBonus: test.masterBonus,
+          result: roll2d6(skillValueFor(group, c.id, key), test.difficulty),
+        };
+      })
       .sort((a, b) => b.result.total - a.result.total);
     setResults(rolled);
     setTitle(label);
@@ -562,6 +568,7 @@ function GroupTest({ group }: { group: GroupData }) {
         characterName: r.name,
         label,
         result: r.result,
+        ...(r.masterBonus !== 0 ? { masterBonus: r.masterBonus } : {}),
       })),
     );
   };
@@ -705,7 +712,7 @@ function VoiceRequestListener() {
     const channel = supabase
       .channel("game-voices-gm")
       .on("broadcast", { event: "VOICE_REQUEST" }, (payload) => {
-        const data = payload.payload as {
+        const data = payload["payload"] as {
           characterId: string;
           characterName: string;
           skillKey: string;
@@ -936,7 +943,6 @@ function PartyOverview({ group }: { group: GroupData }) {
       )}
     </section>
   );
-}
 }
 
 function CharacterProgression({

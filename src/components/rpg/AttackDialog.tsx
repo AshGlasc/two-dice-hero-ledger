@@ -73,7 +73,7 @@ export function AttackDialog({
     hitBonus: getSkillValue(improvSkill),
     hitDice: 2,
     range: improvRange,
-    ...(improvSkillDetails ? { attributeKey: improvSkillDetails.attribute } : {}),
+    skillKey: improvSkill,
     damage: { count: 1, sides: improvSides, bonus: 0 },
     effectCondition: improvEffect,
     ...(improvSkillDetails ? { note: improvSkillDetails.name } : {}),

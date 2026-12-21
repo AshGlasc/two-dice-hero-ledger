@@ -200,8 +200,15 @@ export function itemBonusFor(
   return sum;
 }
 
-/** Total da skill de um personagem (atributo + pontos extras + itens). */
-export function skillValueFor(group: CombatGroupData, characterId: string, skillKey: string) {
+/**
+ * Valor que entra na rolagem: atributo + pontos extras + itens − fome/sede − exaustão.
+ * Única fonte desse cálculo para todas as telas.
+ */
+export function skillValueFor(
+  group: Pick<CombatGroupData, "characters" | "skills" | "backpack">,
+  characterId: string,
+  skillKey: string,
+) {
   const skill = ALL_SKILLS.find((s) => s.key === skillKey);
   const character = group.characters.find((c) => c.id === characterId);
   if (!skill || !character) return 0;
@@ -297,7 +304,8 @@ export type AttackOption = {
   id: string;
   name: string;
   kind: "basic" | "weapon" | "custom";
-  attributeKey?: string;
+  /** Skill rolada no acerto: define quais ajustes de dificuldade do mestre valem. */
+  skillKey?: string;
   /** Bônus para acertar (skill + modificador). */
   hitBonus: number;
   /** Quantos d6 rola para acertar (2 = normal). */
@@ -331,6 +339,7 @@ export function basicAttacks(
       id: "soco",
       name: "👊 Soco",
       kind: "basic",
+      skillKey: "ferramenta_fisica",
       hitBonus: socoSkill,
       hitDice: 2,
       range: 1,
@@ -341,6 +350,7 @@ export function basicAttacks(
       id: "chute",
       name: "🦵 Chute",
       kind: "basic",
+      skillKey: "vigor",
       hitBonus: chuteSkill - 1,
       hitDice: 2,
       range: 1,
@@ -387,6 +397,7 @@ export function attackOptionsForCharacter(
         id: w.id,
         name: `✨ ${attack.name}`,
         kind: "custom",
+        skillKey: attack.skillKey,
         hitBonus:
           skillValueFor(group, characterId, attack.skillKey) +
           (attack.accuracy ?? 0) +
@@ -425,6 +436,7 @@ export function attackOptionsForCharacter(
       id: w.id,
       name: w.name,
       kind: "weapon",
+      skillKey: w.skill_key,
       hitBonus: skillValueFor(group, characterId, w.skill_key),
       hitDice: 2,
       range: Math.max(1, w.range),

@@ -20,8 +20,7 @@ import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import {
   appSettingsQuery,
-  calculateDifficultyBonus,
-  parseDifficultyModifiers,
+  applyMasterDifficulty,
 } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
 import type { CharacterSheet } from "@/lib/rpg-queries";
@@ -37,9 +36,8 @@ import {
   skillTotal,
   type RollResult,
 } from "@/lib/skills";
-import { itemBonusFor } from "@/lib/combat";
+import { itemBonusFor, skillValueFor } from "@/lib/combat";
 import { cn } from "@/lib/utils";
-import { survivalSkillPenalty } from "@/lib/survival";
 import { ATTRIBUTE_POOL, attributeMaxFor, attributePoolUsed } from "@/lib/progression";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -106,19 +104,21 @@ export function SkillsSection({
     });
   };
 
-  const doRoll = (label: string, modifier: number, attributeKey?: string) => {
-    const dc = difficulty === "none" ? null : Number(difficulty);
-    const mods = appSettings?.difficulty_modifiers
-      ? parseDifficultyModifiers(appSettings.difficulty_modifiers)
-      : null;
-    const masterBonus =
-      dc !== null ? calculateDifficultyBonus(mods, character.id, attributeKey) : 0;
-    const finalDc = dc !== null ? dc + masterBonus : null;
-    const survivalPenalty = attributeKey
-      ? survivalSkillPenalty(character.hunger_state, character.thirst_state, attributeKey)
-      : 0;
-    const finalModifier = modifier + survivalPenalty;
-    const result = roll2d6(finalModifier, finalDc);
+  const valueOf = (key: string) =>
+    skillValueFor(
+      { characters: [character], skills, backpack: sheet.backpack },
+      character.id,
+      key,
+    );
+
+  const doRoll = (label: string, modifier: number, skillKey?: string) => {
+    const { difficulty: finalDc, masterBonus } = applyMasterDifficulty(
+      difficulty === "none" ? null : Number(difficulty),
+      appSettings?.difficulty_modifiers,
+      character.id,
+      skillKey,
+    );
+    const result = roll2d6(modifier, finalDc);
     setRolls((prev) =>
       [
         {
@@ -236,7 +236,9 @@ export function SkillsSection({
                 {attr.skills.map((skill) => {
                   const bonus = bonusOf(skill.key);
                   const items = itemsOf(skill.key);
-                  const total = skillTotal(attrValue, bonus) + items;
+                  const total = valueOf(skill.key);
+                  // Fome, sede e exaustão: o que sobra depois de base, extras e itens.
+                  const penalty = total - skillTotal(attrValue, bonus) - items;
                   return (
                     <li
                       key={skill.key}
@@ -278,6 +280,14 @@ export function SkillsSection({
                               {items} itens
                             </p>
                           )}
+                          {penalty !== 0 && (
+                            <p
+                              className="text-[10px] font-bold text-destructive"
+                              title="Fome, sede e exaustão"
+                            >
+                              {penalty} estado
+                            </p>
+                          )}
                         </div>
                         <div className="text-center">
                           <p className="label-caps text-muted-foreground">Extra</p>
@@ -312,7 +322,7 @@ export function SkillsSection({
                         <Button
                           variant={theme.button}
                           className="md:hidden"
-                          onClick={() => doRoll(skill.name, total, attr.key)}
+                          onClick={() => doRoll(skill.name, total, skill.key)}
                         >
                           <Dices /> Rolar
                         </Button>
@@ -326,7 +336,7 @@ export function SkillsSection({
                       <Button
                         variant={theme.button}
                         className="hidden md:inline-flex"
-                        onClick={() => doRoll(skill.name, total, attr.key)}
+                        onClick={() => doRoll(skill.name, total, skill.key)}
                         aria-label={`Rolar ${skill.name}`}
                       >
                         <Dices /> Rolar

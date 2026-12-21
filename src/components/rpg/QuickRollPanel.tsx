@@ -1,10 +1,12 @@
 import { Dices } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { skillValueFor } from "@/lib/combat";
+import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { logRolls } from "@/lib/roll-log";
 import type { CombatGroupData } from "@/lib/rpg-queries";
@@ -18,7 +20,7 @@ import {
 } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
-type Result = { name: string; result: RollResult };
+type Result = { name: string; result: RollResult; masterBonus: number };
 
 /**
  * Rolagem rápida: 4 linhas (uma por atributo) com as skills em texto pequeno e a dificuldade.
@@ -33,6 +35,7 @@ export function QuickRollPanel({
 }) {
   const { isMaster } = useMasterAuth();
   const myId = usePlayerCharacterId();
+  const { data: appSettings } = useQuery(appSettingsQuery);
   const [difficulty, setDifficulty] = useState<number | null>(10);
   const [picked, setPicked] = useState<string[]>([]);
   const [results, setResults] = useState<Result[]>([]);
@@ -50,11 +53,15 @@ export function QuickRollPanel({
       return;
     }
     const rolled = rollers
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        result: roll2d6(skillValueFor(group, c.id, key), difficulty),
-      }))
+      .map((c) => {
+        const test = applyMasterDifficulty(difficulty, appSettings?.difficulty_modifiers, c.id, key);
+        return {
+          id: c.id,
+          name: c.name,
+          masterBonus: test.masterBonus,
+          result: roll2d6(skillValueFor(group, c.id, key), test.difficulty),
+        };
+      })
       .sort((a, b) => b.result.total - a.result.total);
     setResults(rolled);
     setTitle(name);
@@ -64,6 +71,7 @@ export function QuickRollPanel({
         characterName: r.name,
         label: rolled.length > 1 ? `Teste em grupo: ${name}` : name,
         result: r.result,
+        ...(r.masterBonus !== 0 ? { masterBonus: r.masterBonus } : {}),
       })),
     );
   };

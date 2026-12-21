@@ -32,10 +32,11 @@ import {
   type BackpackItem,
   type CharacterSheet,
 } from "@/lib/rpg-queries";
-import { ALL_SKILLS, roll2d6, skillTotal } from "@/lib/skills";
-import { itemBonusFor } from "@/lib/combat";
+import { ALL_SKILLS, roll2d6 } from "@/lib/skills";
+import { skillValueFor } from "@/lib/combat";
+import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
-import { maxEnergyFor, survivalSkillPenalty } from "@/lib/survival";
+import { maxEnergyFor } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
 
@@ -46,6 +47,7 @@ export function BackpackSection({
   sheet: CharacterSheet;
   mutations: Mutations;
 }) {
+  const { data: appSettings } = useQuery(appSettingsQuery);
   const qc = useQueryClient();
   const { data: characters } = useQuery(charactersQuery);
   const [name, setName] = useState("");
@@ -135,18 +137,18 @@ export function BackpackSection({
     const skill = ALL_SKILLS.find((s) => s.key === improviseSubskill);
     if (!skill) return;
 
-    const base = sheet.character[skill.attribute];
-    const extra = sheet.skills.find((s) => s.skill_key === skill.key)?.bonus ?? 0;
-    const itemBonus = itemBonusFor(sheet.backpack, sheet.character.id, skill.key);
-    const mod =
-      skillTotal(base, extra) +
-      itemBonus +
-      survivalSkillPenalty(
-        sheet.character.hunger_state,
-        sheet.character.thirst_state,
-        skill.key,
-      );
-    const roll = roll2d6(mod, improviseDifficulty);
+    const mod = skillValueFor(
+      { characters: [sheet.character], skills: sheet.skills, backpack: sheet.backpack },
+      sheet.character.id,
+      skill.key,
+    );
+    const test = applyMasterDifficulty(
+      improviseDifficulty,
+      appSettings?.difficulty_modifiers,
+      sheet.character.id,
+      skill.key,
+    );
+    const roll = roll2d6(mod, test.difficulty);
 
     // Consome 1 unidade do item
     if (improviseItem.quantity > 1) {
@@ -159,8 +161,9 @@ export function BackpackSection({
       {
         characterId: sheet.character.id,
         characterName: sheet.character.name,
-        label: `Improviso com ${improviseItem.name}: ${skill.name} (Resultado: ${roll.total} vs CD ${improviseDifficulty})`,
+        label: `Improviso com ${improviseItem.name}: ${skill.name} (Resultado: ${roll.total} vs CD ${roll.difficulty})`,
         result: roll,
+        ...(test.masterBonus !== 0 ? { masterBonus: test.masterBonus } : {}),
       },
     ]);
 
@@ -174,7 +177,7 @@ export function BackpackSection({
             : "Falha!";
 
     toast(`Improviso com ${improviseItem.name}: ${skill.name}`, {
-      description: `Resultado: ${roll.total} vs CD ${improviseDifficulty} (${outcomeLabel})`,
+      description: `Resultado: ${roll.total} vs CD ${roll.difficulty} (${outcomeLabel})`,
     });
 
     setImproviseItem(null);
