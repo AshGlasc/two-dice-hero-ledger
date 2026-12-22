@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { DiceFace } from "@/components/rpg/DiceFace";
-import { onRolls, playDiceSound, type BurstRoll } from "@/lib/roll-burst";
+import { onRolls, playDiceSound, setBurstOpen, type BurstRoll } from "@/lib/roll-burst";
 import { OUTCOME_CLASS, OUTCOME_TEXT, type RollOutcome } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +32,12 @@ export function RollBurst() {
     const t = setTimeout(() => setShown(null), ms);
     return () => clearTimeout(t);
   }, [shown]);
+
+  const open = shown !== null;
+  useEffect(() => {
+    setBurstOpen(open);
+    return () => setBurstOpen(false);
+  }, [open]);
 
   if (!shown) return null;
   const { rolls } = shown;

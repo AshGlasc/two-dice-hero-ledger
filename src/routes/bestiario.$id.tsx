@@ -11,6 +11,7 @@ import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
 import { MonsterAttacksSection } from "@/components/rpg/MonsterAttacksSection";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
+import { publicDescription } from "@/lib/npc-generator";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
@@ -289,14 +290,18 @@ function MonsterPage() {
         ).map(([key, label, ph]) => (
           <div key={key} className="rounded-lg border border-border bg-card p-4 shadow-paint">
             <p className="label-caps mb-2 text-primary">{label}</p>
-            <InlineField
-              multiline
-              label={label}
-              value={m[key]}
-              placeholder={ph}
-              onSave={(v) => save({ [key]: v })}
-              className="min-h-28 border-border"
-            />
+            {isMaster ? (
+              <InlineField
+                multiline
+                label={label}
+                value={m[key]}
+                placeholder={ph}
+                onSave={(v) => save({ [key]: v })}
+                className="min-h-28 border-border"
+              />
+            ) : (
+              <p className="min-h-28 whitespace-pre-line text-sm">{publicDescription(m[key])}</p>
+            )}
           </div>
         ))}
       </section>

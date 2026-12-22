@@ -76,3 +76,19 @@ export function playDiceSound(dramatic: boolean) {
     /* sem som */
   }
 }
+
+// O aviso dos dados cobre a tela; quem desenha no mapa espera ele fechar.
+let burstOpen = false;
+const burstListeners = new Set<(open: boolean) => void>();
+export const isBurstOpen = () => burstOpen;
+export function setBurstOpen(open: boolean) {
+  if (burstOpen === open) return;
+  burstOpen = open;
+  for (const l of [...burstListeners]) l(open);
+}
+export function onBurstChange(l: (open: boolean) => void) {
+  burstListeners.add(l);
+  return () => {
+    burstListeners.delete(l);
+  };
+}

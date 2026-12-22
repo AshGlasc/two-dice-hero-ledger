@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { BattleMap } from "@/lib/rpg-queries";
 
+import { savedMapRecently } from "@/hooks/use-battle-map";
 import { supabase } from "@/integrations/supabase/client";
 import { isLocalRoll } from "@/lib/roll-log";
 import { getPlayerCharacterId } from "@/lib/player-character";
@@ -138,7 +139,7 @@ export function useRealtimeSync() {
       combat_state: () => queue(["combat"]),
       battle_map: (p) => {
         if (p.eventType !== "DELETE" && isBattleMap(p.new)) {
-          if (qc.isMutating() > 0) queue(["battle_map"]);
+          if (qc.isMutating() > 0 || savedMapRecently()) queue(["battle_map"]);
           else qc.setQueryData<BattleMap>(["battle_map"], p.new);
           return;
         }

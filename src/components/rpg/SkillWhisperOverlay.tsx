@@ -79,46 +79,46 @@ const ATTRIBUTE_METAS: Record<
     name: "Intelecto",
     icon: Brain,
     border: "border-sky-500/70",
-    bg: "bg-slate-950/95",
+    bg: "bg-card",
     badge: "border-sky-500/40 bg-sky-500/15 text-sky-300",
     accent: "text-sky-400",
-    shadow: "shadow-[0_0_30px_rgba(14,165,233,0.35)]",
+    shadow: "shadow-lg",
   },
   psique: {
     name: "Psique",
     icon: Eye,
     border: "border-purple-500/70",
-    bg: "bg-slate-950/95",
+    bg: "bg-card",
     badge: "border-purple-500/40 bg-purple-500/15 text-purple-300",
     accent: "text-purple-400",
-    shadow: "shadow-[0_0_30px_rgba(168,85,247,0.35)]",
+    shadow: "shadow-lg",
   },
   fisico: {
     name: "Físico",
     icon: Flame,
     border: "border-rose-500/70",
-    bg: "bg-slate-950/95",
+    bg: "bg-card",
     badge: "border-rose-500/40 bg-rose-500/15 text-rose-300",
     accent: "text-rose-400",
-    shadow: "shadow-[0_0_30px_rgba(244,63,94,0.35)]",
+    shadow: "shadow-lg",
   },
   motor: {
     name: "Motor",
     icon: Zap,
-    border: "border-amber-500/70",
-    bg: "bg-slate-950/95",
-    badge: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-    accent: "text-amber-400",
-    shadow: "shadow-[0_0_30px_rgba(245,158,11,0.35)]",
+    border: "border-teal-400/70",
+    bg: "bg-card",
+    badge: "border-teal-400/40 bg-teal-400/15 text-teal-200",
+    accent: "text-teal-300",
+    shadow: "shadow-lg",
   },
   default: {
     name: "Voz Interior",
     icon: Sparkles,
     border: "border-purple-500/70",
-    bg: "bg-slate-950/95",
+    bg: "bg-card",
     badge: "border-purple-500/40 bg-purple-500/15 text-purple-300",
     accent: "text-purple-400",
-    shadow: "shadow-[0_0_30px_rgba(168,85,247,0.35)]",
+    shadow: "shadow-lg",
   },
 };
 
@@ -230,7 +230,7 @@ export function SkillWhisperOverlay() {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-end p-4 sm:p-6"
     >
       <div
-        className={`pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden rounded-xl border backdrop-blur-md transition-all duration-300 ease-out ${
+        className={`pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden rounded-md border transition-all duration-300 ease-out ${
           meta.border
         } ${meta.bg} ${meta.shadow} ${
           isDismissing
@@ -304,7 +304,7 @@ export function SkillWhisperOverlay() {
             </div>
 
             {/* Texto do sussurro em itálico e fonte imersiva */}
-            <p className="font-serif text-sm italic leading-relaxed text-zinc-200">
+            <p className="text-sm italic leading-relaxed text-zinc-200">
               "{current.message}"
             </p>
           </div>

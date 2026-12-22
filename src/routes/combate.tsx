@@ -35,6 +35,8 @@ import {
   removeChestEntry,
   type ChestEntry,
 } from "@/lib/passives";
+import { fxKindFor, playAttackFx, readFx, type AttackFx } from "@/lib/attack-fx";
+import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
 import { giveCatalogItem } from "@/lib/give-item";
 import { Avatar } from "@/components/rpg/AvatarUpload";
@@ -67,6 +69,7 @@ import {
   armorPartForTarget,
   armorReductionForTarget,
   bodyTargetDefenseModifier,
+  commandedBy,
   CONDITIONS,
   conditionPenalty,
   conditionEmoji,
@@ -82,6 +85,7 @@ import {
   DODGE_SKILL,
   dodges,
   gridDistance,
+  groupEvents,
   intimidationRetreatCell,
   MOVEMENT_RANGE,
   moveRangeFor,
@@ -91,6 +95,7 @@ import {
   previousTurn,
   rollDamage,
   rollHit,
+  sameSide,
   skillValueFor,
   sortByInitiative,
   uniqueName,
@@ -255,7 +260,48 @@ function CombatPage() {
     x.pos_x == null ||
     x.pos_y == null ||
     tokenVisible(fog, x.pos_x, x.pos_y, false, false);
-  const visibleToMe = (x: Combatant) => isMaster || seenByPlayers(x);
+  const visibleToMe = (x: Combatant) => isMaster || seenByPlayers(x) || commandedBy(x, myId);
+
+  // Efeitos de ataque: quem ataca desenha na própria tela e avisa as outras.
+  const fxChannel = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  useEffect(() => {
+    const channel = supabase
+      .channel("combat-fx")
+      .on("broadcast", { event: "ATTACK_FX" }, ({ payload }) => {
+        const fx = readFx(payload);
+        if (fx) playAttackFx(fx);
+      })
+      .subscribe();
+    fxChannel.current = channel;
+    return () => {
+      fxChannel.current = null;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+  const showAttackFx = (
+    attacker: Combatant,
+    target: Combatant,
+    fx: Pick<AttackFx, "kind" | "outcome" | "damage">,
+  ) => {
+    if (target.pos_x == null || target.pos_y == null) return;
+    const from =
+      attacker.pos_x == null || attacker.pos_y == null
+        ? null
+        : { x: attacker.pos_x, y: attacker.pos_y };
+    const full: AttackFx = { ...fx, from, to: { x: target.pos_x, y: target.pos_y } };
+    // Explosão que pega alguém na névoa não pode contar isso ao jogador.
+    if (!visibleToMe(target)) return;
+    playAttackFx(full);
+    // Rolagem silenciosa e alvo na névoa ficam só com quem rolou; atacante na névoa não é revelado.
+    if (isSilentRoll() || !seenByPlayers(target)) return;
+    void fxChannel.current
+      ?.send({
+        type: "broadcast",
+        event: "ATTACK_FX",
+        payload: { ...full, from: seenByPlayers(attacker) ? from : null },
+      })
+      .catch((error: unknown) => console.error("Não foi possível mostrar o efeito na mesa.", error));
+  };
   const presenceContext = useRef({
     isMaster,
     myId,
@@ -605,7 +651,7 @@ function CombatPage() {
   /** Alvos possíveis: quem está do outro lado e ainda de pé, com a distância no mapa. */
   const attackTargetsOf = (x: Combatant): AttackTarget[] =>
     order
-      .filter((t) => t.id !== x.id && t.kind !== x.kind && t.hp_current > 0 && visibleToMe(t))
+      .filter((t) => t.id !== x.id && !sameSide(t, x) && t.hp_current > 0 && visibleToMe(t))
       .map((t) => {
         const monster = monsters.find((entry) => entry.id === t.monster_id);
         const bodyParts =
@@ -624,7 +670,7 @@ function CombatPage() {
   const intimidationTargetsOf = (x: Combatant): AttackTarget[] =>
     order
       .filter((target) => {
-        if (target.id === x.id || target.kind === x.kind || target.hp_current <= 0) {
+        if (target.id === x.id || sameSide(target, x) || target.hp_current <= 0) {
           return false;
         }
         const distance = distanceBetween(x, target);
@@ -638,7 +684,7 @@ function CombatPage() {
                 target.pos_x,
                 target.pos_y,
                 isMaster,
-                target.kind === "character" && target.character_id === myId,
+                commandedBy(target, myId),
               )))
         );
       })
@@ -825,11 +871,12 @@ function CombatPage() {
       }
       const affected = combat.combatants.filter((candidate) => {
         if (candidate.hp_current <= 0 || candidate.id === attacker.id) return false;
-        if (candidate.kind === attacker.kind) return false;
+        if (sameSide(candidate, attacker)) return false;
         if (candidate.id === target.id) return true;
         const areaDistance = distanceBetween(target, candidate);
         return areaDistance !== null && areaDistance <= 1;
       });
+      showAttackFx(attacker, target, { kind: fxKindFor(option), outcome: "area", damage: 0 });
       for (const candidate of affected) {
         await resolveAttack(
           attacker,
@@ -1027,6 +1074,12 @@ function CombatPage() {
         : []),
     ]);
 
+    showAttackFx(attacker, target, {
+      kind: areaSubattack ? "numero" : fxKindFor(option),
+      outcome: !hit ? "miss" : dodged ? "dodge" : crit ? "crit" : "hit",
+      damage: damage - Math.min(target.temporary_shield, damage),
+    });
+
     if (!hit) {
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
         advanceTurn();
@@ -1148,7 +1201,7 @@ function CombatPage() {
       !target ||
       attacker.kind !== "character" ||
       !attacker.character_id ||
-      target.kind === attacker.kind
+      sameSide(target, attacker)
     ) {
       return;
     }
@@ -1264,7 +1317,7 @@ function CombatPage() {
       !target ||
       attacker.kind !== "character" ||
       !attacker.character_id ||
-      target.kind === attacker.kind ||
+      sameSide(target, attacker) ||
       target.hp_current <= 0
     )
       return;
@@ -1816,6 +1869,7 @@ function CombatPage() {
   const tokens: MapToken[] = order.map((x) => ({
     id: x.id,
     characterId: x.kind === "character" ? x.character_id : null,
+    controllerId: x.controller_id,
     name: x.name,
     avatar: avatarOf(x),
     tone: x.kind === "monster" ? "monster" : "player",
@@ -1829,8 +1883,10 @@ function CombatPage() {
     moved: !canMoveThisTurn(x.moved_round, state.round, state.active),
   }));
 
-  /** Mestre controla todos; jogador só o próprio personagem. */
-  const mine = (x: Combatant) => isMaster || (!!myId && x.character_id === myId);
+  /** Mestre controla todos; jogador, o próprio personagem e os NPCs que recebeu. */
+  const mine = (x: Combatant) => isMaster || commandedBy(x, myId);
+  const nameOf = (characterId: string | null) =>
+    group.characters.find((entry) => entry.id === characterId)?.name;
   const customConditionsOf = (x: Combatant) =>
     Array.isArray(x.custom_conditions)
       ? x.custom_conditions.filter((condition): condition is string => typeof condition === "string")
@@ -1994,9 +2050,8 @@ function CombatPage() {
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <div className="overflow-auto rounded-lg border border-border bg-card p-2">
-          <div className="space-y-3 overflow-auto rounded-lg border border-border bg-card p-2">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-3">
             {/* Alternador de visualização de mapas */}
             <div className="flex items-center justify-between border-b border-border pb-2">
               <div className="flex items-center gap-1.5">
@@ -2007,16 +2062,16 @@ function CombatPage() {
                   className="h-8 gap-1.5 text-xs font-semibold"
                   onClick={() => setCombatMapTab("tactical")}
                 >
-                  <Grid className="size-3.5" /> Grid Tático
+                  <Grid className="size-3.5" /> Mapa da cena
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   variant={combatMapTab === "regional" ? "secondary" : "ghost"}
-                  className="h-8 gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+                  className="h-8 gap-1.5 text-xs font-semibold"
                   onClick={() => setCombatMapTab("regional")}
                 >
-                  <Map className="size-3.5" /> Mapa Atual / Cidade
+                  <Map className="size-3.5" /> Mapa da cidade
                 </Button>
               </div>
               {combatMapTab === "regional" && (
@@ -2172,9 +2227,9 @@ function CombatPage() {
                         <div
                           key={x.id}
                           className={cn(
-                            "flex flex-col items-center rounded-xl border p-3 text-center backdrop-blur-md transition-all",
+                            "flex flex-col items-center rounded-md border p-3 text-center transition-colors",
                             x.id === state.current_combatant_id
-                              ? "border-primary bg-primary/20 ring-2 ring-primary shadow-[0_0_20px_rgba(234,179,8,0.3)] scale-105"
+                              ? "border-primary bg-card ring-2 ring-primary"
                               : "border-white/10 bg-black/60",
                             x.hp_current <= 0 && "opacity-40 grayscale",
                           )}
@@ -2315,10 +2370,13 @@ function CombatPage() {
                 <p className="text-xs text-muted-foreground">Nenhuma ação especial registrada.</p>
               ) : (
                 <ol className="max-h-48 space-y-2 overflow-y-auto">
-                  {combatEvents.map((event) => (
-                    <li key={event.id} className="border-l-2 border-primary/40 pl-2 text-xs">
-                      <p className="font-semibold">{event.character_name}</p>
-                      <p className="text-muted-foreground">{event.description}</p>
+                  {groupEvents(combatEvents).map(({ event, times }) => (
+                    <li key={event.id} className="text-sm leading-snug">
+                      {!event.description.startsWith(event.character_name) && (
+                        <span className="font-semibold">{event.character_name}: </span>
+                      )}
+                      {event.description}
+                      {times > 1 && <span className="font-semibold text-primary"> ×{times}</span>}
                     </li>
                   ))}
                 </ol>
@@ -2418,6 +2476,36 @@ function CombatPage() {
                       {" · "}Atq +{x.attack_bonus}
                       {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
                     </p>
+                    {x.kind === "monster" &&
+                      (isMaster ? (
+                        <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                          Quem controla
+                          <select
+                            className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1 text-foreground"
+                            value={x.controller_id ?? ""}
+                            onChange={(e) =>
+                              c.update.mutate([
+                                { id: x.id, patch: { controller_id: e.target.value || null } },
+                              ])
+                            }
+                          >
+                            <option value="">Mestre</option>
+                            {group.characters.map((entry) => (
+                              <option key={entry.id} value={entry.id}>
+                                {entry.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        x.controller_id && (
+                          <p className="text-xs font-semibold text-success">
+                            {x.controller_id === myId
+                              ? "Aliado sob seu comando"
+                              : `Aliado de ${nameOf(x.controller_id) ?? "outro jogador"}`}
+                          </p>
+                        )
+                      ))}
                     {renderCustomConditions(x)}
                   </div>
                   {mine(x) && (
@@ -2629,7 +2717,6 @@ function CombatPage() {
               </div>
             ))}
           </aside>
-        </div>
         <Dialog
           open={Boolean(presencePrompt)}
           onOpenChange={(open) => {

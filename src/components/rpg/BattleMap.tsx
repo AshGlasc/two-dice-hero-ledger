@@ -12,15 +12,20 @@ import {
   Paintbrush,
   Pencil,
   Ruler,
-  StickyNote,
+  Square,
+  Undo2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
+import { AttackFxLayer } from "@/components/rpg/AttackFxLayer";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
+import { PieceArt } from "@/components/rpg/PieceArt";
+import { PieceCatalog } from "@/components/rpg/PieceCatalog";
+import { SceneDarkness } from "@/components/rpg/SceneDarkness";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +41,7 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useBattleMap } from "@/hooks/use-battle-map";
 import {
   canMoveTo,
+  walkSteps,
   cellKey,
   conditionEmoji,
   fillFog,
@@ -50,6 +56,19 @@ import {
   type TileImages,
 } from "@/lib/combat";
 import { fileToSmallImage } from "@/lib/image";
+import {
+  floorKey,
+  LIGHT_KEY,
+  lightSources,
+  parsePiece,
+  pieceOf,
+  placePiece,
+  placeRoom,
+  SCENE_LIGHTS,
+  sceneDarkness,
+} from "@/lib/map-pieces";
+import { READY_SCENES } from "@/lib/map-scenes";
+import { toggleMapObject } from "@/lib/map-toggle";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { MapLayouts } from "@/components/rpg/MapLayouts";
 import type { BattleMap as MapRow, BattleMapItem } from "@/lib/rpg-queries";
@@ -59,6 +78,8 @@ export type MapToken = {
   id: string;
   /** ID do combatant (para restrição de turno) */
   characterId?: string | null;
+  /** Jogador que comanda este NPC, se o mestre entregou o controle. */
+  controllerId?: string | null;
   name: string;
   avatar: string;
   tone: "player" | "monster";
@@ -74,7 +95,7 @@ export type MapToken = {
   moved?: boolean;
 };
 
-type BrushKey = TerrainKey | "erase" | "image" | "fog" | "reveal";
+type BrushKey = TerrainKey | "piece" | "room" | "erase" | "image" | "fog" | "reveal";
 type Draft = { terrain: Terrain; tile_images: TileImages; fog: Fog };
 
 const CELL = 44;
@@ -121,7 +142,16 @@ export function BattleMap({
   const [previewCharacterId, setPreviewCharacterId] = useState("");
   const [measuring, setMeasuring] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
-  const [brush, setBrush] = useState<BrushKey>("wall");
+  const [brush, setBrush] = useState<BrushKey>("piece");
+  const [pieceId, setPieceId] = useState("piso_madeira");
+  const [angle, setAngle] = useState(0);
+  // A sala usa a última parede e o último piso escolhidos no catálogo.
+  const [roomWall, setRoomWall] = useState("parede");
+  const [roomFloor, setRoomFloor] = useState("piso_madeira");
+  const roomStart = useRef<{ x: number; y: number } | null>(null);
+  const [history, setHistory] = useState<Partial<Draft>[]>([]);
+  const [chalkOpen, setChalkOpen] = useState(false);
+  const interacting = useRef(false);
   const [stamp, setStamp] = useState<string>("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [clearingScene, setClearingScene] = useState(false);
@@ -160,7 +190,8 @@ export function BattleMap({
           t.x!,
           t.y!,
           viewerIsMaster,
-          t.characterId === viewerCharacterId && !!viewerCharacterId,
+          !!viewerCharacterId &&
+            (t.characterId === viewerCharacterId || t.controllerId === viewerCharacterId),
         ),
       ),
     [inside, fog, viewerIsMaster, viewerCharacterId],
@@ -178,12 +209,19 @@ export function BattleMap({
     return new Map(items.map((item) => [item.id, gridDistance(sel.x!, sel.y!, item.x, item.y)]));
   }, [items, sel?.x, sel?.y]);
 
-  const cellAt = (e: React.PointerEvent) => {
+  const cellAt = (e: React.MouseEvent) => {
     const r = grid.current!.getBoundingClientRect();
     return {
       x: Math.floor((e.clientX - r.left) / CELL),
       y: Math.floor((e.clientY - r.top) / CELL),
     };
+  };
+
+  const pressed = useRef<string | null>(null);
+  const onGridClick = (e: React.MouseEvent) => {
+    const { x, y } = cellAt(e);
+    if (pressed.current === cellKey(x, y)) void interact(x, y);
+    pressed.current = null;
   };
 
   const lastPainted = useRef<string | null>(null);
@@ -200,9 +238,27 @@ export function BattleMap({
         tile_images: { ...base.tile_images },
         fog: { ...base.fog },
       };
-      if (brush === "erase") {
-        delete next.terrain[k];
-        delete next.tile_images[k];
+      if (brush === "room") {
+        // Refaz a partir do começo do traço a cada movimento, para a sala acompanhar o arrasto.
+        const start = strokeBase.current ?? saved;
+        const room: Draft = {
+          terrain: { ...start.terrain },
+          tile_images: { ...start.tile_images },
+          fog: start.fog,
+        };
+        placeRoom(room, roomStart.current ?? { x, y }, { x, y }, roomWall, roomFloor);
+        return room;
+      }
+      if (brush === "piece") placePiece(next, k, pieceId, angle);
+      else if (brush === "erase") {
+        // Primeiro sai o objeto; passar de novo tira o piso.
+        const floorRule = next.tile_images[k]
+          ? parsePiece(next.tile_images[floorKey(k)])?.piece.terrain
+          : undefined;
+        if (next.tile_images[k]) delete next.tile_images[k];
+        else delete next.tile_images[floorKey(k)];
+        if (floorRule) next.terrain[k] = floorRule;
+        else delete next.terrain[k];
       } else if (brush === "image") {
         if (stamp) next.tile_images[k] = stamp;
       } else if (brush === "fog") next.fog[k] = true;
@@ -212,11 +268,128 @@ export function BattleMap({
     });
   };
 
+  /**
+   * Mostra a mudança na hora e grava. O rascunho só sai quando tudo foi salvo; assim uma ação
+   * rápida sempre parte do que está na tela, nunca de um mapa antigo.
+   */
+  const pendingSaves = useRef(0);
+  const strokeBase = useRef<Draft | null>(null);
+  const send = (patch: Partial<Draft>, base: Draft) => {
+    setDraft({ ...base, ...patch });
+    pendingSaves.current++;
+    void saveMap
+      .mutateAsync(patch)
+      .catch(() => undefined) // o aviso de erro já aparece em useBattleMap
+      .finally(async () => {
+        pendingSaves.current--;
+        // Relê o mapa gravado antes de soltar o rascunho.
+        if (pendingSaves.current === 0) await qc.invalidateQueries({ queryKey: ["battle_map"] });
+        if (pendingSaves.current === 0 && !painting.current) setDraft(null);
+      });
+  };
+  /** Grava guardando o que havia antes, para "Desfazer". */
+  const applyStep = (patch: Partial<Draft>, base: Draft = cur) => {
+    const before: Partial<Draft> = {};
+    if (patch.terrain) before.terrain = base.terrain;
+    if (patch.tile_images) before.tile_images = base.tile_images;
+    if (patch.fog) before.fog = base.fog;
+    setHistory((h) => [...h.slice(-19), before]);
+    send(patch, base);
+  };
+
   const commit = () => {
     if (!painting.current) return;
     painting.current = false;
     lastPainted.current = null;
-    if (draft) saveMap.mutate(draft, { onSettled: () => setDraft(null) });
+    roomStart.current = null;
+    if (!draft) return;
+    // Só grava (e só desfaz) o que o pincel mexe: névoa de um lado, desenho do outro.
+    const done = draft;
+    const base = strokeBase.current ?? saved;
+    if (brush === "fog" || brush === "reveal") applyStep({ fog: done.fog }, base);
+    else applyStep({ terrain: done.terrain, tile_images: done.tile_images }, base);
+  };
+
+  const undo = () => {
+    const last = history.at(-1);
+    if (!last) return;
+    setHistory((h) => h.slice(0, -1));
+    send(last, cur);
+  };
+
+  const choosePiece = (id: string) => {
+    setPieceId(id);
+    setAngle(0);
+    setBrush("piece");
+    const piece = pieceOf(id);
+    if (piece?.group === "Piso") setRoomFloor(id);
+    else if (piece?.group === "Estrutura" && piece.terrain === "wall" && !piece.next) setRoomWall(id);
+  };
+
+  const loadScene = (name: string) => {
+    const scene = READY_SCENES.find((s) => s.name === name);
+    if (!scene) return;
+    if (
+      !window.confirm(
+        `Trocar o mapa atual por "${scene.name}"? O desenho, a névoa e os post-its de agora somem. Baús, itens e personagens continuam nas mesmas casas.`,
+      )
+    )
+      return;
+    setHistory([]);
+    setDraft(null);
+    saveMap.mutate(
+      {
+        cols: scene.cols,
+        rows: scene.rows,
+        background_url: "",
+        terrain: scene.terrain,
+        tile_images: scene.tile_images,
+        fog: {},
+        gm_tile_notes: {},
+      },
+      { onSuccess: () => toast.success(`Cenário "${scene.name}" montado.`) },
+    );
+  };
+
+  /** Abre portas, acende luzes… O jogador precisa estar ao lado e, em combate, na vez dele. */
+  const interact = async (x: number, y: number) => {
+    if (interacting.current) return;
+    const key = cellKey(x, y);
+    const found = parsePiece(images[key]);
+    if (!found?.piece.next) return;
+    if (!isMaster) {
+      const near = tokens.filter(
+        (t) =>
+          !!myCharacterId &&
+          (t.characterId === myCharacterId || t.controllerId === myCharacterId) &&
+          !t.out &&
+          t.x !== null &&
+          t.y !== null &&
+          gridDistance(t.x, t.y, x, y) <= 1,
+      );
+      if (near.length === 0) {
+        toast("Chegue ao lado para mexer nisso.");
+        return;
+      }
+      if (combatActive && !near.some((t) => t.id === currentCombatantId)) {
+        toast("Aguarde sua vez para mexer nisso.");
+        return;
+      }
+    }
+    if (occupied.has(key) && pieceOf(found.piece.next)?.terrain === "wall") {
+      toast("Tem alguém ou alguma coisa no caminho.");
+      return;
+    }
+    interacting.current = true;
+    try {
+      const result = await toggleMapObject(key, isMaster);
+      if (result && "blocked" in result) toast(result.blocked);
+      await qc.invalidateQueries({ queryKey: ["battle_map"] });
+    } catch (error) {
+      toast.error(`Não deu para mexer nisso: ${(error as Error).message}`);
+    } finally {
+      interacting.current = false;
+    }
   };
 
   const clearScene = async () => {
@@ -237,6 +410,7 @@ export function BattleMap({
     }
 
     setDraft(null);
+    setHistory([]);
     saveMap.mutate(
       { terrain: {}, tile_images: {}, fog: {}, gm_tile_notes: {} },
       {
@@ -263,13 +437,15 @@ export function BattleMap({
   const canSelectToken = (t: MapToken) => {
     if (viewAsPlayers) return false;
     if (isMaster) return true;
-    if (t.tone === "monster") return false;
-    if (!myCharacterId || t.characterId !== myCharacterId) return false;
+    if (!myCharacterId) return false;
+    if (t.characterId !== myCharacterId && t.controllerId !== myCharacterId) return false;
     if (combatActive && currentCombatantId !== t.id) return false;
     return true;
   };
 
   const onGridDown = (e: React.PointerEvent) => {
+    pressed.current = null;
+    if (e.button !== 0) return;
     if (placement) {
       const { x, y } = cellAt(e);
       if (!canMoveTo(x, y, map.cols, map.rows, terrain, occupied)) {
@@ -285,12 +461,27 @@ export function BattleMap({
         return;
       }
       painting.current = true;
+      strokeBase.current = cur;
+      if (brush === "room") roomStart.current = cellAt(e);
       (e.target as Element).setPointerCapture?.(e.pointerId);
       paint(e);
       return;
     }
-    if (!sel) return;
     const { x, y } = cellAt(e);
+    const thing = parsePiece(images[cellKey(x, y)]);
+    if (
+      thing?.piece.next &&
+      !measuring &&
+      !viewAsPlayers &&
+      (viewerIsMaster || !fog[cellKey(x, y)]) &&
+      // Com alguém selecionado, tocar numa casa livre é andar; numa porta fechada, é abrir.
+      (!sel || thing.piece.terrain === "wall")
+    ) {
+      // Só age ao soltar: arrastar para rolar a tela não abre a porta.
+      pressed.current = cellKey(x, y);
+      return;
+    }
+    if (!sel) return;
     if (sel.x === x && sel.y === y) return;
     // Em combate cada um anda 1 vez por rodada, até `moveRange` casas (Motor). Jogador não passa
     // disso; o mestre pode abrir exceção (reposicionar, efeito de cena) depois de confirmar.
@@ -302,8 +493,16 @@ export function BattleMap({
       }
       if (!confirm(`${sel.name} já andou nesta rodada. Mover mesmo assim?`)) return;
     }
-    if (combatActive && sel.x !== null && sel.y !== null) {
-      const steps = gridDistance(sel.x, sel.y, x, y);
+    const steps =
+      // Fora do mapa (ele encolheu): pode voltar para qualquer casa livre.
+      sel.x === null || sel.y === null || sel.x >= map.cols || sel.y >= map.rows
+        ? 0
+        : walkSteps({ x: sel.x, y: sel.y }, { x, y }, map.cols, map.rows, terrain);
+    if (steps === null && !isMaster) {
+      toast("Tem parede ou porta fechada no caminho.");
+      return;
+    }
+    if (combatActive && steps !== null) {
       if (steps > selRange) {
         if (!isMaster) {
           toast.error(`Você anda até ${selRange} casas por rodada (seu Motor).`);
@@ -359,6 +558,7 @@ export function BattleMap({
 
   const handleChalkDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (chalkTool === "none") return;
+    e.stopPropagation(); // riscar não abre porta nem anda
     const canvas = chalkCanvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -453,6 +653,9 @@ export function BattleMap({
         const k = cellKey(i % map.cols, Math.floor(i / map.cols));
         const t = terrain[k];
         const img = images[k];
+        const object = parsePiece(img);
+        const floor = parsePiece(images[floorKey(k)]);
+        const drawn = object ?? floor;
         const fogged = Boolean(fog[k]);
         const note = gmTileNotes[k];
         if (fogged && !viewerIsMaster) {
@@ -474,14 +677,39 @@ export function BattleMap({
                 setPostItModal({ key: k, text: note || "" });
               }
             }}
-            className={cn("relative border border-border/40", t && TERRAIN_CLASS[t])}
+            title={
+              object?.piece.next
+                ? (viewerIsMaster ? object.piece : (pieceOf(object.piece.looksLike ?? object.id) ?? object.piece)).name
+                : undefined
+            }
+            className={cn(
+              "relative border",
+              drawn ? "border-black/15" : "border-border/40",
+              // A peça já mostra o que é; a cor da regra só aparece em casas sem desenho.
+              t && !drawn && TERRAIN_CLASS[t],
+              object?.piece.next && !editing && "cursor-pointer hover:ring-2 hover:ring-inset hover:ring-primary",
+            )}
           >
-            {img && (
+            {floor && <PieceArt id={floor.id} angle={floor.angle} className="absolute -inset-px size-[calc(100%+2px)]" />}
+            {object && (
+              <PieceArt
+                id={viewerIsMaster ? object.id : (object.piece.looksLike ?? object.id)}
+                angle={object.angle}
+                className="absolute -inset-px size-[calc(100%+2px)]"
+              />
+            )}
+            {img && !img.startsWith("piece:") && (
               <img
                 src={img}
                 alt=""
                 draggable={false}
                 className="absolute inset-0 size-full object-cover"
+              />
+            )}
+            {viewerIsMaster && t && drawn && t !== (object?.piece.terrain ?? floor?.piece.terrain) && (
+              <span
+                className={cn("absolute inset-0 opacity-50", TERRAIN_CLASS[t])}
+                title="Regra marcada à mão nesta casa"
               />
             )}
             {viewerIsMaster && note && (
@@ -506,14 +734,26 @@ export function BattleMap({
           </div>
         );
       }),
-    [map.cols, map.rows, terrain, images, fog, viewerIsMaster, gmTileNotes],
+    [map.cols, map.rows, terrain, images, fog, viewerIsMaster, gmTileNotes, editing],
   );
+
+  const dark = sceneDarkness(images);
+  const lights = useMemo(
+    () => [
+      // Luz escondida na névoa não aparece para o jogador.
+      ...lightSources(images).filter((l) => viewerIsMaster || !fog[cellKey(l.x, l.y)]),
+      ...placed
+        .filter((t) => !t.out && (t.tone === "player" || t.controllerId))
+        .map((t) => ({ x: t.x!, y: t.y!, radius: 1.5 })),
+    ],
+    [images, fog, viewerIsMaster, placed],
+  );
+  const lightName = SCENE_LIGHTS.find((l) => l.key === images[LIGHT_KEY])?.key ?? "dia";
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="label-caps text-primary">Mapa de batalha</p>
           <p className={cn("text-sm", placement ? "font-semibold text-primary" : "text-muted-foreground")}>
             {placement
               ? `Clique numa casa livre do mapa para colocar ${placement.label}.`
@@ -522,6 +762,10 @@ export function BattleMap({
                 ? "Pinte as casas que os jogadores não podem ver."
                 : brush === "reveal"
                   ? "Pinte para revelar as casas escondidas."
+                  : brush === "room"
+                    ? `Arraste para desenhar uma sala com ${pieceOf(roomWall)?.name.toLowerCase()} e piso de ${pieceOf(roomFloor)?.name.toLowerCase()}.`
+                    : brush === "piece"
+                      ? `Pinte as casas com: ${pieceOf(pieceId)?.name}.`
                   : brush === "image"
                     ? "Toque nas casas para colocar a imagem."
                     : "Escolha um pincel e pinte as casas."
@@ -533,10 +777,13 @@ export function BattleMap({
                     : `Toque numa casa para mover ${sel.name} (até ${selRange} casas${combatActive ? ", 1 vez por rodada" : ""}).`
                   : combatActive && !isMaster && currentCombatantId
                     ? (() => {
-                        const myToken = tokens.find((t) => t.characterId === myCharacterId);
-                        if (myToken && myToken.id === currentCombatantId)
-                          return "É sua vez! Toque no seu token e depois numa casa.";
                         const currentToken = tokens.find((t) => t.id === currentCombatantId);
+                        if (currentToken && myCharacterId) {
+                          if (currentToken.characterId === myCharacterId)
+                            return "É sua vez! Toque no seu token e depois numa casa.";
+                          if (currentToken.controllerId === myCharacterId)
+                            return `Vez de ${currentToken.name}, e quem comanda é você.`;
+                        }
                         return `Vez de ${currentToken?.name ?? "outro combatente"}. Aguarde seu turno.`;
                       })()
                     : "Toque num rosto e depois numa casa para andar."}
@@ -561,7 +808,19 @@ export function BattleMap({
           </Button>
 
           {/* Barra de Giz / Desenho Livre */}
-          <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+          <Button
+            type="button"
+            size="sm"
+            variant={chalkOpen ? "secondary" : "outline"}
+            aria-expanded={chalkOpen}
+            onClick={() => {
+              setChalkOpen((v) => !v);
+              setChalkTool(chalkOpen ? "none" : "white");
+            }}
+          >
+            <Pencil /> {chalkOpen ? "Fechar giz" : "Desenhar com giz"}
+          </Button>
+          {chalkOpen && <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
             <Button
               type="button"
               variant={chalkTool === "white" ? "secondary" : "ghost"}
@@ -602,7 +861,7 @@ export function BattleMap({
             >
               Limpar
             </Button>
-          </div>
+          </div>}
           {isMaster && (
             <Button
               variant={viewAsPlayers ? "secondary" : "outline"}
@@ -661,14 +920,104 @@ export function BattleMap({
 
       {editing && (
         <div className="space-y-3 rounded-lg border border-border bg-card p-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-sm sm:w-auto"
+              value=""
+              onChange={(e) => loadScene(e.target.value)}
+              aria-label="Montar cenário pronto"
+            >
+              <option value="">Montar cenário pronto…</option>
+              {READY_SCENES.map((s) => (
+                <option key={s.name} value={s.name}>
+                  {s.name}: {s.about.toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-2 text-sm">
+              Luz
+              <select
+                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+                value={lightName}
+                onChange={(e) =>
+                  applyStep({ tile_images: { ...cur.tile_images, [LIGHT_KEY]: e.target.value } })
+                }
+              >
+                {SCENE_LIGHTS.map((l) => (
+                  <option key={l.key} value={l.key}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <PieceCatalog
+            selected={brush === "piece" ? pieceId : null}
+            angle={angle}
+            onSelect={choosePiece}
+            onRotate={() => setAngle((a) => (a + 90) % 360)}
+          />
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+            <Button
+              size="sm"
+              variant={brush === "room" ? "default" : "outline"}
+              aria-pressed={brush === "room"}
+              onClick={() => setBrush("room")}
+            >
+              <Square /> Desenhar sala
+            </Button>
+            <Button
+              size="sm"
+              variant={brush === "erase" ? "default" : "outline"}
+              aria-pressed={brush === "erase"}
+              onClick={() => setBrush("erase")}
+            >
+              <Eraser /> Borracha
+            </Button>
+            <Button size="sm" variant="outline" disabled={history.length === 0} onClick={undo}>
+              <Undo2 /> Desfazer
+            </Button>
+            <Button
+              size="sm"
+              variant={brush === "fog" ? "default" : "outline"}
+              aria-pressed={brush === "fog"}
+              onClick={() => setBrush("fog")}
+            >
+              <CloudFog /> Névoa
+            </Button>
+            <Button
+              size="sm"
+              variant={brush === "reveal" ? "default" : "outline"}
+              aria-pressed={brush === "reveal"}
+              onClick={() => setBrush("reveal")}
+            >
+              <Eye /> Revelar
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => applyStep({ fog: fillFog(map.cols, map.rows) })}
+            >
+              Cobrir tudo
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => applyStep({ fog: {} })}>
+              Revelar tudo
+            </Button>
+          </div>
+          <details className="border-t border-border pt-3">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Tamanho, imagens, regras e mapas salvos
+            </summary>
+            <div className="space-y-3 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm text-muted-foreground">Só a regra da casa:</span>
             {TERRAINS.map((t) => (
               <Button
                 key={t.key}
                 size="sm"
-                variant={brush === t.key ? "secondary" : "ghost"}
+                variant={brush === t.key ? "default" : "outline"}
+                aria-pressed={brush === t.key}
                 onClick={() => setBrush(t.key)}
-                className={cn(brush === t.key && "ring-2 ring-primary")}
               >
                 <span
                   className={cn("size-4 rounded-sm border border-border", TERRAIN_CLASS[t.key])}
@@ -678,26 +1027,15 @@ export function BattleMap({
             ))}
             <Button
               size="sm"
-              variant={brush === "erase" ? "secondary" : "ghost"}
-              onClick={() => setBrush("erase")}
-              className={cn(brush === "erase" && "ring-2 ring-primary")}
-            >
-              <Eraser /> Borracha
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
-            <Button
-              size="sm"
-              variant={brush === "image" ? "secondary" : "ghost"}
+              variant={brush === "image" ? "default" : "outline"}
               onClick={() => (stamp ? setBrush("image") : stampFile.current?.click())}
-              className={cn(brush === "image" && "ring-2 ring-primary")}
             >
               {stamp ? (
                 <img src={stamp} alt="" className="size-5 rounded-sm object-cover" />
               ) : (
                 <ImageIcon />
               )}
-              Imagem na casa
+              Minha imagem na casa
             </Button>
             {stamp && (
               <Button size="sm" variant="ghost" onClick={() => stampFile.current?.click()}>
@@ -721,35 +1059,11 @@ export function BattleMap({
                 }
               }}
             />
-            <span className="mx-1 h-5 w-px bg-border" />
-            <Button
-              size="sm"
-              variant={brush === "fog" ? "secondary" : "ghost"}
-              onClick={() => setBrush("fog")}
-              className={cn(brush === "fog" && "ring-2 ring-primary")}
-            >
-              <CloudFog /> Névoa
-            </Button>
-            <Button
-              size="sm"
-              variant={brush === "reveal" ? "secondary" : "ghost"}
-              onClick={() => setBrush("reveal")}
-              className={cn(brush === "reveal" && "ring-2 ring-primary")}
-            >
-              <Eye /> Revelar
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => saveMap.mutate({ fog: fillFog(map.cols, map.rows) })}
-            >
-              Cobrir tudo
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => saveMap.mutate({ fog: {} })}>
-              Revelar tudo
-            </Button>
           </div>
-          <MapLayouts map={map} />
+          <MapLayouts map={map} onLoad={() => {
+            setHistory([]);
+            setDraft(null);
+          }} />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <label className="flex items-center gap-2">
               <span className="label-caps text-muted-foreground">Largura</span>
@@ -808,6 +1122,8 @@ export function BattleMap({
               }}
             />
           </div>
+            </div>
+          </details>
         </div>
       )}
 
@@ -817,6 +1133,7 @@ export function BattleMap({
           role="grid"
           aria-label="Mapa de batalha"
           onPointerDown={onGridDown}
+          onClick={onGridClick}
           onPointerMove={(e) => {
             if (editing && painting.current) paint(e);
             else if (!editing && measuring) {
@@ -826,7 +1143,10 @@ export function BattleMap({
           }}
           onPointerLeave={() => setHoverCell(null)}
           onPointerUp={commit}
-          onPointerCancel={commit}
+          onPointerCancel={() => {
+            pressed.current = null;
+            commit();
+          }}
           className={cn(
             "relative select-none",
             editing || placement
@@ -850,6 +1170,15 @@ export function BattleMap({
           >
             {cells}
           </div>
+          {/* O mestre vê a cena menos escura, para conseguir trabalhar nela. */}
+          <SceneDarkness
+            dark={viewerIsMaster ? dark * 0.55 : dark}
+            lights={lights}
+            width={map.cols * CELL}
+            height={map.rows * CELL}
+            cell={CELL}
+          />
+          <AttackFxLayer width={map.cols * CELL} height={map.rows * CELL} cell={CELL} />
 
           {/* Camada Interativa de Giz / Desenho Livre */}
           <canvas
@@ -904,7 +1233,7 @@ export function BattleMap({
                           : `${item.name}${item.movable ? " · objeto movível" : ""}`
                     }
                     className={cn(
-                      "grid size-9 place-items-center border-2 border-amber-300 bg-amber-950/90 text-xl shadow-[0_0_14px_rgba(251,191,36,0.65)]",
+                      "grid size-9 place-items-center border-2 border-primary bg-card text-xl",
                       item.is_chest ? "size-10 rounded-md" : "rounded-full",
                       adjacent && item.collectible && "animate-pulse",
                     )}

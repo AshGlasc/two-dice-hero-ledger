@@ -17,15 +17,15 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         paint:
-          "bg-primary text-primary-foreground font-display uppercase tracking-[0.14em] font-semibold shadow-paint hover:shadow-glow hover:brightness-110",
+          "bg-primary text-primary-foreground font-semibold shadow-paint hover:brightness-110",
         intellect:
-          "bg-intellect text-intellect-foreground font-display uppercase tracking-[0.12em] font-semibold hover:brightness-110",
+          "bg-intellect text-intellect-foreground font-semibold hover:brightness-110",
         psyche:
-          "bg-psyche text-psyche-foreground font-display uppercase tracking-[0.12em] font-semibold hover:brightness-110",
+          "bg-psyche text-psyche-foreground font-semibold hover:brightness-110",
         physique:
-          "bg-physique text-physique-foreground font-display uppercase tracking-[0.12em] font-semibold hover:brightness-110",
+          "bg-physique text-physique-foreground font-semibold hover:brightness-110",
         motorics:
-          "bg-motorics text-motorics-foreground font-display uppercase tracking-[0.12em] font-semibold hover:brightness-110",
+          "bg-motorics text-motorics-foreground font-semibold hover:brightness-110",
         stepper:
           "border border-border bg-secondary text-secondary-foreground font-display text-base hover:border-primary hover:text-primary",
       },

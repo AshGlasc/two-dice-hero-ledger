@@ -11,7 +11,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { battleMapItemsQuery, mapLayoutsQuery, type BattleMap } from "@/lib/rpg-queries";
 
 /** Salvar e carregar cenários prontos do mapa (Bar, Beco, Esgoto…). */
-export function MapLayouts({ map }: { map: BattleMap }) {
+export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => void }) {
   const { data: layouts = [] } = useQuery(mapLayoutsQuery);
   const qc = useQueryClient();
   const saveMap = useBattleMap();
@@ -61,6 +61,7 @@ export function MapLayouts({ map }: { map: BattleMap }) {
       if (error) toast.error(`Alguns itens não voltaram: ${error.message}`);
     }
     qc.invalidateQueries({ queryKey: battleMapItemsQuery.queryKey });
+    onLoad?.();
     saveMap.mutate({
       cols: l.cols,
       rows: l.rows,

@@ -77,7 +77,7 @@ const LINKS = [
 ] as const;
 
 const linkClass =
-  "font-display text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground data-[status=active]:text-primary flex items-center gap-1.5";
+  "font-display text-lg font-semibold text-muted-foreground transition-colors hover:text-foreground data-[status=active]:text-primary flex items-center gap-1.5";
 
 export function TopNav() {
   const { isMaster, lock } = useMasterAuth();
@@ -136,8 +136,8 @@ export function TopNav() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
-          <Link to="/" className="font-display text-2xl font-bold uppercase tracking-wide">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 md:gap-4 md:px-6">
+          <Link to="/" className="whitespace-nowrap font-display text-xl font-bold uppercase sm:text-2xl">
             Eco dos <span className="text-primary">Caídos</span>
           </Link>
 
@@ -148,11 +148,6 @@ export function TopNav() {
                 {l.to === "/celular" && unreadCount > 0 && (
                   <span className="rounded-full bg-destructive px-1.5 text-[10px] leading-4 text-destructive-foreground">
                     {unreadCount}
-                  </span>
-                )}
-                {l.restricted && (
-                  <span title="Acesso do mestre">
-                    <Crown className="size-3 text-primary" />
                   </span>
                 )}
               </Link>
@@ -223,7 +218,7 @@ export function TopNav() {
             )}
 
             <span
-              className="hidden items-center gap-1.5 text-xs text-success lg:flex"
+              className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-success xl:flex"
               title="Tudo atualiza ao vivo para todos"
             >
               <Radio className="size-3.5" /> Ao vivo
@@ -245,18 +240,13 @@ export function TopNav() {
             key={l.to}
             to={l.to}
             activeOptions={{ exact: l.exact }}
-            className="relative flex flex-col items-center gap-0.5 py-2 font-display text-[10px] font-semibold uppercase tracking-wider text-muted-foreground data-[status=active]:text-primary"
+            className="relative flex flex-col items-center gap-0.5 py-2 font-display text-xs font-semibold text-muted-foreground data-[status=active]:text-primary"
           >
             <div className="relative">
               <l.icon className="size-5" />
               {l.to === "/celular" && unreadCount > 0 && (
                 <span className="absolute -right-2 -top-2 grid min-w-4 place-items-center rounded-full bg-destructive px-1 text-[9px] leading-4 text-destructive-foreground">
                   {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-              {l.restricted && (
-                <span className="absolute -right-1.5 -top-1">
-                  <Crown className="size-3 text-primary" />
                 </span>
               )}
             </div>

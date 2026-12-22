@@ -60,14 +60,12 @@ function Index() {
           className="absolute inset-0 -z-10 h-full w-full object-cover"
         />
         <div className="absolute inset-0 -z-10 bg-hero-fade" />
-        <div className="mx-auto flex min-h-[440px] max-w-6xl flex-col justify-end px-6 pb-12 pt-20">
-          <p className="label-caps text-primary">Arquivo de personagens</p>
-          <h1 className="mt-2 max-w-3xl text-6xl font-bold uppercase leading-[0.85] md:text-9xl">
+        <div className="mx-auto flex min-h-[320px] max-w-6xl flex-col justify-end px-6 pb-12 pt-20">
+          <h1 className="max-w-3xl text-6xl font-bold uppercase leading-[0.9] md:text-8xl">
             Eco dos Caídos
           </h1>
           <p className="mt-4 max-w-xl text-lg text-foreground/85">
-            Cada ficha guarda atributos, skills, corpo, armas e a mochila do jogador — ao vivo
-            para toda a mesa.
+            Uma corporação americana, um porto na Indonésia e gente que sabe mais do que conta.
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             <NewCharacterDialog />

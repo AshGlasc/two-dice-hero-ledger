@@ -19,16 +19,30 @@ type MapPatch = Partial<
 >;
 const KEY = ["battle_map"];
 
+let lastSave = 0;
+/** Este aparelho salvou o mapa há pouco? Então avisos ao vivo podem ser ecos de uma versão velha. */
+export const savedMapRecently = () => Date.now() - lastSave < 15_000;
+
 export function useBattleMap() {
   const qc = useQueryClient();
   return useMutation({
+    // Um salvamento por vez, na ordem: com internet lenta, o antigo não passa por cima do novo.
+    scope: { id: "battle_map" },
     mutationFn: async (patch: MapPatch) => {
       const { error } = await supabase
         .from("battle_map")
         .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() });
       if (error) throw error;
     },
-    onMutate: (patch) => qc.setQueryData<BattleMap>(KEY, (old) => (old ? { ...old, ...patch } : old)),
+    onMutate: (patch) => {
+      lastSave = Date.now();
+      // Uma leitura começada antes desta mudança não pode chegar depois e apagá-la da tela.
+      void qc.cancelQueries({ queryKey: KEY });
+      qc.setQueryData<BattleMap>(KEY, (old) => (old ? { ...old, ...patch } : old));
+    },
+    onSettled: () => {
+      lastSave = Date.now();
+    },
     onError: (e) => {
       console.error(e);
       toast.error("Não foi possível salvar o mapa.");

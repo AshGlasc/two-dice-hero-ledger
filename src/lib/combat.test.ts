@@ -6,6 +6,7 @@ import {
   attackOptionsForMonster,
   canMoveThisTurn,
   canMoveTo,
+  walkSteps,
   changeHp,
   bodyTargetDefenseModifier,
   conditionPenalty,
@@ -114,6 +115,17 @@ describe("mapa de batalha", () => {
     expect(canMoveTo(2, 2, 5, 5, terrain, occ)).toBe(false);
     expect(canMoveTo(3, 3, 5, 5, terrain, occ)).toBe(true);
     expect(canMoveTo(5, 0, 5, 5, terrain, occ)).toBe(false);
+  });
+
+  it("anda contornando parede; porta fechada sem outro caminho impede", () => {
+    const wall = "wall" as const;
+    const column = { "2,0": wall, "2,1": wall, "2,2": wall };
+    const at = (x: number, y: number) => ({ x, y });
+    expect(walkSteps(at(0, 0), at(1, 1), 5, 4, {})).toBe(1);
+    expect(walkSteps(at(1, 1), at(3, 1), 5, 4, column)).toBe(4);
+    expect(walkSteps(at(1, 1), at(3, 1), 5, 3, column)).toBeNull();
+    expect(walkSteps(at(0, 0), at(1, 1), 2, 2, { "1,0": wall, "0,1": wall })).toBeNull();
+    expect(walkSteps(at(2, 1), at(3, 1), 5, 3, column)).toBe(1);
   });
 
   it("jogadores entram pela esquerda e monstros pela direita", () => {

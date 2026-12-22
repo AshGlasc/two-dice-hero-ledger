@@ -617,6 +617,37 @@ export function canMoveTo(
   return !occupied.has(cellKey(x, y));
 }
 
+/**
+ * Passos para chegar numa casa sem atravessar parede nem porta fechada (nem pela quina entre duas).
+ * Passar por pessoas é permitido. null quando não há caminho.
+ */
+export function walkSteps(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  cols: number,
+  rows: number,
+  terrain: Terrain,
+): number | null {
+  const open = (x: number, y: number) => canMoveTo(x, y, cols, rows, terrain, new Set());
+  const seen = new Set([cellKey(from.x, from.y)]);
+  let edge = [from];
+  for (let steps = 0; edge.length; steps++) {
+    if (edge.some((c) => c.x === to.x && c.y === to.y)) return steps;
+    const next: typeof edge = [];
+    for (const c of edge)
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          const x = c.x + dx, y = c.y + dy, key = cellKey(x, y);
+          if (seen.has(key) || !open(x, y)) continue;
+          if (dx && dy && !open(c.x + dx, c.y) && !open(c.x, c.y + dy)) continue;
+          seen.add(key);
+          next.push({ x, y });
+        }
+    edge = next;
+  }
+  return null;
+}
+
 export function intimidationRetreatCell(
   attacker: { x: number; y: number },
   target: { x: number; y: number },
@@ -669,5 +700,32 @@ export function tokenVisible(
 export function fillFog(cols: number, rows: number): Fog {
   const out: Fog = {};
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) out[cellKey(x, y)] = true;
+  return out;
+}
+
+// ---------- Lados do combate ----------
+
+type Fighter = { kind: string; controller_id?: string | null };
+/** NPC entregue a um jogador luta do lado dos jogadores. */
+export const isPartySide = (x: Fighter) => x.kind === "character" || !!x.controller_id;
+export const sameSide = (a: Fighter, b: Fighter) => isPartySide(a) === isPartySide(b);
+/** Quem comanda: o dono do personagem ou o jogador que recebeu o NPC. */
+export const commandedBy = (
+  x: { character_id: string | null; controller_id?: string | null },
+  characterId: string | null,
+) => !!characterId && (x.character_id === characterId || x.controller_id === characterId);
+
+/** Junta ações iguais em sequência: "pegou arroz ×3". */
+export function groupEvents<T extends { character_name: string; description: string }>(events: T[]) {
+  const out: { event: T; times: number }[] = [];
+  for (const event of events) {
+    const last = out.at(-1);
+    if (
+      last?.event.description === event.description &&
+      last.event.character_name === event.character_name
+    )
+      last.times += 1;
+    else out.push({ event, times: 1 });
+  }
   return out;
 }

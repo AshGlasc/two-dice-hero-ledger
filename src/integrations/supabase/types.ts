@@ -535,6 +535,7 @@ export type Database = {
           character_id: string | null
           condition_durations: Json
           conditions: string[]
+          controller_id: string | null
           created_at: string
           custom_conditions: Json | null
           defending: boolean
@@ -557,6 +558,7 @@ export type Database = {
           character_id?: string | null
           condition_durations?: Json
           conditions?: string[]
+          controller_id?: string | null
           created_at?: string
           custom_conditions?: Json | null
           defending?: boolean
@@ -579,6 +581,7 @@ export type Database = {
           character_id?: string | null
           condition_durations?: Json
           conditions?: string[]
+          controller_id?: string | null
           created_at?: string
           custom_conditions?: Json | null
           defending?: boolean
@@ -600,6 +603,13 @@ export type Database = {
           {
             foreignKeyName: "combatants_character_id_fkey"
             columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combatants_controller_id_fkey"
+            columns: ["controller_id"]
             isOneToOne: false
             referencedRelation: "characters"
             referencedColumns: ["id"]

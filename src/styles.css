@@ -16,15 +16,15 @@
 }
 
 /*
- * Design system — "Revachol": painterly, dim harbor tones, warm paper text,
- * rust-orange signal color and an icy blue reserved for Intelecto.
- * All colors in oklch.
+ * Visual: porto à noite. Fundo verde-petróleo, texto claro e um só destaque, o amarelo das
+ * lâmpadas de rua. Vermelho é dano; as quatro cores dos atributos só aparecem nos atributos.
+ * Superfícies chapadas com borda: sem brilho, vidro ou degradê. Cores em oklch.
  */
 
 @theme inline {
   --font-display: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Libre Baskerville", ui-serif, Georgia, serif;
-  --font-sans: "Libre Baskerville", ui-serif, Georgia, serif;
+  --font-serif: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -127,22 +127,23 @@
 }
 
 :root {
+  color-scheme: dark;
   --radius: 0.25rem;
-  --background: oklch(0.17 0.012 60);
-  --foreground: oklch(0.9 0.03 85);
-  --card: oklch(0.21 0.014 60);
-  --card-foreground: oklch(0.9 0.03 85);
-  --popover: oklch(0.2 0.014 60);
-  --popover-foreground: oklch(0.9 0.03 85);
-  --primary: oklch(0.68 0.16 45);
-  --primary-foreground: oklch(0.16 0.012 60);
-  --secondary: oklch(0.27 0.016 60);
-  --secondary-foreground: oklch(0.9 0.03 85);
-  --muted: oklch(0.24 0.013 60);
-  --muted-foreground: oklch(0.66 0.03 80);
-  --accent: oklch(0.3 0.03 200);
-  --accent-foreground: oklch(0.92 0.03 85);
-  --destructive: oklch(0.58 0.19 27);
+  --background: oklch(0.205 0.016 205);
+  --foreground: oklch(0.93 0.012 140);
+  --card: oklch(0.255 0.02 205);
+  --card-foreground: oklch(0.93 0.012 140);
+  --popover: oklch(0.265 0.02 205);
+  --popover-foreground: oklch(0.93 0.012 140);
+  --primary: oklch(0.83 0.14 86);
+  --primary-foreground: oklch(0.2 0.02 90);
+  --secondary: oklch(0.32 0.026 210);
+  --secondary-foreground: oklch(0.93 0.012 140);
+  --muted: oklch(0.29 0.02 205);
+  --muted-foreground: oklch(0.76 0.02 195);
+  --accent: oklch(0.36 0.032 210);
+  --accent-foreground: oklch(0.95 0.012 140);
+  --destructive: oklch(0.6 0.19 27);
   --destructive-foreground: oklch(0.95 0.02 85);
   --success: oklch(0.72 0.13 150);
   --success-foreground: oklch(0.16 0.012 60);
@@ -155,27 +156,27 @@
   --physique: oklch(0.6 0.17 25);
   --physique-foreground: oklch(0.96 0.02 85);
   --physique-soft: oklch(0.28 0.06 25);
-  --motorics: oklch(0.82 0.14 92);
-  --motorics-foreground: oklch(0.18 0.03 90);
-  --motorics-soft: oklch(0.3 0.05 92);
-  --warning: oklch(0.84 0.16 95);
-  --warning-foreground: oklch(0.18 0.03 90);
-  --border: oklch(0.33 0.016 60);
-  --input: oklch(0.33 0.016 60);
-  --ring: oklch(0.68 0.16 45);
-  --chart-1: oklch(0.68 0.16 45);
+  --motorics: oklch(0.78 0.1 178);
+  --motorics-foreground: oklch(0.18 0.03 180);
+  --motorics-soft: oklch(0.32 0.045 180);
+  --warning: oklch(0.76 0.15 58);
+  --warning-foreground: oklch(0.18 0.03 60);
+  --border: oklch(0.4 0.03 215);
+  --input: oklch(0.45 0.03 215);
+  --ring: oklch(0.83 0.14 86);
+  --chart-1: oklch(0.83 0.14 86);
   --chart-2: oklch(0.7 0.11 230);
   --chart-3: oklch(0.72 0.13 150);
   --chart-4: oklch(0.8 0.12 85);
   --chart-5: oklch(0.58 0.19 27);
-  --sidebar: oklch(0.2 0.014 60);
-  --sidebar-foreground: oklch(0.9 0.03 85);
-  --sidebar-primary: oklch(0.68 0.16 45);
-  --sidebar-primary-foreground: oklch(0.16 0.012 60);
-  --sidebar-accent: oklch(0.27 0.016 60);
-  --sidebar-accent-foreground: oklch(0.9 0.03 85);
-  --sidebar-border: oklch(0.33 0.016 60);
-  --sidebar-ring: oklch(0.68 0.16 45);
+  --sidebar: oklch(0.255 0.02 205);
+  --sidebar-foreground: oklch(0.93 0.012 140);
+  --sidebar-primary: oklch(0.83 0.14 86);
+  --sidebar-primary-foreground: oklch(0.2 0.02 90);
+  --sidebar-accent: oklch(0.32 0.026 210);
+  --sidebar-accent-foreground: oklch(0.93 0.012 140);
+  --sidebar-border: oklch(0.4 0.03 215);
+  --sidebar-ring: oklch(0.83 0.14 86);
 
   --gradient-hero-fade: linear-gradient(
     to bottom,
@@ -188,9 +189,8 @@
     color-mix(in oklab, var(--intellect) 22%, var(--card)) 0%,
     var(--card) 70%
   );
-  --shadow-paint: 0 18px 40px -18px color-mix(in oklab, black 70%, transparent);
-  --shadow-glow: 0 0 0 1px color-mix(in oklab, var(--primary) 50%, transparent),
-    0 10px 30px -10px color-mix(in oklab, var(--primary) 45%, transparent);
+  --shadow-paint: 0 1px 2px color-mix(in oklab, black 35%, transparent);
+  --shadow-glow: 0 0 0 2px color-mix(in oklab, var(--primary) 55%, transparent);
 }
 
 @layer base {
@@ -201,16 +201,13 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-serif);
-    background-image:
-      radial-gradient(ellipse at 20% 0%, color-mix(in oklab, var(--primary) 7%, transparent), transparent 55%),
-      radial-gradient(ellipse at 90% 30%, color-mix(in oklab, var(--intellect) 6%, transparent), transparent 50%);
-    background-attachment: fixed;
+    font-family: var(--font-sans);
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: 0.02em;
+    letter-spacing: 0;
+    text-wrap: balance;
   }
 }
 
@@ -220,9 +217,8 @@
 
 @utility label-caps {
   font-family: var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -231,19 +227,19 @@
 }
 
 @utility bg-intellect-panel {
-  background-image: var(--gradient-intellect);
+  background-color: color-mix(in oklab, var(--intellect) 9%, var(--card));
 }
 
 @utility bg-psyche-panel {
-  background-image: linear-gradient(135deg, color-mix(in oklab, var(--psyche) 20%, var(--card)) 0%, var(--card) 70%);
+  background-color: color-mix(in oklab, var(--psyche) 9%, var(--card));
 }
 
 @utility bg-physique-panel {
-  background-image: linear-gradient(135deg, color-mix(in oklab, var(--physique) 20%, var(--card)) 0%, var(--card) 70%);
+  background-color: color-mix(in oklab, var(--physique) 9%, var(--card));
 }
 
 @utility bg-motorics-panel {
-  background-image: linear-gradient(135deg, color-mix(in oklab, var(--motorics) 16%, var(--card)) 0%, var(--card) 70%);
+  background-color: color-mix(in oklab, var(--motorics) 9%, var(--card));
 }
 
 @utility shadow-paint {

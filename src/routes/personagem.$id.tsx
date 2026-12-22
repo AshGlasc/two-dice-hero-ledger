@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { Backpack, Brain, Crosshair, Printer, Swords, Trash2, Users, X } from "lucide-react";
+import { Backpack, Brain, Crosshair, Printer, Swords, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MoneyField } from "@/components/rpg/MoneyField";
 import { SkillsSection } from "@/components/rpg/SkillsSection";
+import { Stepper } from "@/components/rpg/Stepper";
 import { WeaponsSection } from "@/components/rpg/WeaponsSection";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -79,9 +80,7 @@ function CharacterPage() {
   const qc = useQueryClient();
   const { isMaster, isLoading: masterAuthLoading } = useMasterAuth();
   const [playerCharacterId, setPlayerCharacterId] = useState<string | null>(null);
-  const [whisper, setWhisper] = useState<string | null>(null);
   const ownsCharacter = playerCharacterId === id;
-  const canAccessSheet = isMaster || ownsCharacter;
   const characterVigor = sheet?.skills.find((skill) => skill.skill_key === "vigor")?.bonus ?? 0;
   const characterWill = sheet?.skills.find((skill) => skill.skill_key === "vontade")?.bonus ?? 0;
   const energyMax = sheet
@@ -97,33 +96,6 @@ function CharacterPage() {
       navigate({ to: "/" });
     }
   }, [id, isMaster, masterAuthLoading, navigate, playerCharacterId]);
-
-  useEffect(() => {
-    if (!canAccessSheet || masterAuthLoading) return;
-    const channel = supabase
-      .channel(`sanity-whispers-${id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "sanity_whispers",
-          filter: `character_id=eq.${id}`,
-        },
-        (payload) => {
-          const row = payload.new as { message?: unknown };
-          if (typeof row.message === "string" && row.message.trim()) setWhisper(row.message);
-        },
-      )
-      .subscribe((status, error) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.error("A conexão com os sussurros do mestre falhou.", error);
-        }
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [canAccessSheet, id, masterAuthLoading]);
 
   const remove = useMutation({
     mutationFn: async () => {
@@ -175,33 +147,11 @@ function CharacterPage() {
         }
       `}</style>
 
-      {whisper && (
-        <div
-          role="alert"
-          className="fixed left-1/2 top-16 z-50 flex w-[min(92vw,36rem)] -translate-x-1/2 items-start gap-3 rounded-lg border border-purple-500/60 bg-purple-950/95 p-4 text-purple-100 shadow-[0_0_36px_rgba(88,28,135,0.55)] animate-in fade-in slide-in-from-top-3 print:hidden"
-        >
-          <Brain className="mt-0.5 size-5 shrink-0 text-purple-300" />
-          <div className="min-w-0 flex-1">
-            <p className="label-caps text-purple-300">Um sussurro no escuro</p>
-            <p className="mt-1 italic">{whisper}</p>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 text-purple-200 hover:bg-purple-900"
-            aria-label="Dispensar sussurro"
-            onClick={() => setWhisper(null)}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      )}
-
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm" className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground">
             <Link to="/">
-              <Users className="size-3.5" /> Abrir fichas / Trocar de personagem
+              <Users className="size-3.5" /> Trocar personagem
             </Link>
           </Button>
           <Button
@@ -339,6 +289,7 @@ function CharacterPage() {
         </div>
       </header>
 
+      <div className="mb-6 grid gap-3 md:grid-cols-3 print:hidden">
       <SurvivalStatusBars
         hunger={character.hunger_state ?? "satisfeito"}
         thirst={character.thirst_state ?? "satisfeito"}
@@ -354,30 +305,31 @@ function CharacterPage() {
           mutations.updateCharacter.mutate({ energia_atual, energia_maxima: energyMax })
         }
       />
+      </div>
 
       <Tabs defaultValue="ficha">
-        <TabsList className="mb-6 h-auto w-full justify-start gap-1 rounded-md border border-border bg-card p-1 sm:w-auto">
+        <TabsList className="mb-6 grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex rounded-md border border-border bg-card p-1 sm:w-auto">
           <TabsTrigger
             value="ficha"
-            className="font-display uppercase tracking-wider data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Brain className="mr-1.5 size-4" /> Atributos & Skills
           </TabsTrigger>
           <TabsTrigger
             value="armas"
-            className="font-display uppercase tracking-wider data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Crosshair className="mr-1.5 size-4" /> Armas ({sheet.weapons.length})
           </TabsTrigger>
           <TabsTrigger
             value="ataques"
-            className="font-display uppercase tracking-wider data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Swords className="mr-1.5 size-4" /> Ataques e Ações
           </TabsTrigger>
           <TabsTrigger
             value="mochila"
-            className="font-display uppercase tracking-wider data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Backpack className="mr-1.5 size-4" /> Mochila ({sheet.backpack.length})
           </TabsTrigger>
@@ -410,6 +362,28 @@ function CharacterPage() {
   );
 }
 
+const SURVIVAL = {
+  hunger: {
+    title: "Fome",
+    levels: { satisfeito: "Alimentado", amarelo: "Faminto", vermelho: "Desnutrido" },
+  },
+  thirst: {
+    title: "Sede",
+    levels: { satisfeito: "Hidratado", amarelo: "Com sede", vermelho: "Desidratado" },
+  },
+} as const;
+type SurvivalLevel = keyof (typeof SURVIVAL)["hunger"]["levels"];
+const LEVEL_STYLE: Record<SurvivalLevel, string> = {
+  satisfeito: "text-success",
+  amarelo: "text-warning",
+  vermelho: "text-destructive",
+};
+const LEVEL_EFFECT: Record<SurvivalLevel, string> = {
+  satisfeito: "Sem penalidade",
+  amarelo: "−1 em energia, Físico e Motor",
+  vermelho: "−2 em energia, Físico e Motor",
+};
+
 function SurvivalStatusBars({
   hunger,
   thirst,
@@ -423,138 +397,38 @@ function SurvivalStatusBars({
   onHungerChange: (v: string) => void;
   onThirstChange: (v: string) => void;
 }) {
+  const rows = [
+    { ...SURVIVAL.hunger, value: hunger, change: onHungerChange },
+    { ...SURVIVAL.thirst, value: thirst, change: onThirstChange },
+  ];
   return (
-    <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="rounded-lg border border-border/80 bg-card p-3 shadow-sm">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="font-display text-sm font-bold uppercase tracking-wider text-foreground">
-            🍲 Fome
-          </span>
-          <span
-            className={cn(
-              "rounded border px-2 py-0.5 text-xs font-semibold",
-              hunger === "satisfeito"
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                : hunger === "amarelo"
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                  : "border-red-500/30 bg-red-500/10 text-red-400",
+    <>
+      {rows.map((row) => {
+        const level: SurvivalLevel = row.value in row.levels ? (row.value as SurvivalLevel) : "vermelho";
+        return (
+          <section key={row.title} className="rounded-md border border-border bg-card p-3">
+            <h2 className="text-sm text-muted-foreground">{row.title}</h2>
+            {editable ? (
+              <select
+                className={cn("mt-1 h-9 w-full rounded-sm border border-border bg-background px-2 font-semibold", LEVEL_STYLE[level])}
+                value={level}
+                onChange={(e) => row.change(e.target.value)}
+                aria-label={row.title}
+              >
+                {Object.entries(row.levels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className={cn("font-display text-2xl font-bold", LEVEL_STYLE[level])}>{row.levels[level]}</p>
             )}
-          >
-            {hunger === "satisfeito"
-              ? "Alimentado"
-              : hunger === "amarelo"
-                ? "Faminto (-1 En, -1 Fís/Mot)"
-                : "Desnutrido (-2 En, -2 Fís/Mot)"}
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onHungerChange("satisfeito")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              hunger === "satisfeito"
-                ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Alimentado
-          </button>
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onHungerChange("amarelo")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              hunger === "amarelo"
-                ? "border-amber-500 bg-amber-500/20 text-amber-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Faminto
-          </button>
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onHungerChange("vermelho")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              hunger === "vermelho"
-                ? "border-red-500 bg-red-500/20 text-red-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Desnutrido
-          </button>
-        </div>
-      </div>
-
-      <div className="rounded-lg border border-border/80 bg-card p-3 shadow-sm">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="font-display text-sm font-bold uppercase tracking-wider text-foreground">
-            💧 Sede
-          </span>
-          <span
-            className={cn(
-              "rounded border px-2 py-0.5 text-xs font-semibold",
-              thirst === "satisfeito"
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                : thirst === "amarelo"
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                  : "border-red-500/30 bg-red-500/10 text-red-400",
-            )}
-          >
-            {thirst === "satisfeito"
-              ? "Hidratado"
-              : thirst === "amarelo"
-                ? "Com Sede (-1 En, -1 Fís/Mot)"
-                : "Desidratado (-2 En, -2 Fís/Mot)"}
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onThirstChange("satisfeito")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              thirst === "satisfeito"
-                ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Hidratado
-          </button>
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onThirstChange("amarelo")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              thirst === "amarelo"
-                ? "border-amber-500 bg-amber-500/20 text-amber-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Com Sede
-          </button>
-          <button
-            type="button"
-            disabled={!editable}
-            onClick={() => onThirstChange("vermelho")}
-            className={cn(
-              "rounded border px-2 py-1 text-xs font-semibold transition-colors",
-              thirst === "vermelho"
-                ? "border-red-500 bg-red-500/20 text-red-300"
-                : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted",
-            )}
-          >
-            Desidratado
-          </button>
-        </div>
-      </div>
-    </section>
+            <p className="mt-1 text-sm text-muted-foreground">{LEVEL_EFFECT[level]}</p>
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -569,42 +443,27 @@ function EnergyBar({
 }) {
   const percent = Math.max(0, Math.min(100, (current / Math.max(1, max)) * 100));
   return (
-    <section className="mb-6 rounded-lg border border-sky-500/40 bg-card p-4 shadow-paint">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="rounded-md border border-border bg-card p-3">
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-lg font-bold uppercase text-sky-300">Energia</h2>
-          <p className="tabular-nums text-sm text-muted-foreground">
-            {current} / {max} · Exausto quando chega a zero
+          <h2 className="text-sm text-muted-foreground">Energia</h2>
+          <p className="font-display text-2xl font-bold tabular-nums">
+            {current}/{max}
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="label-caps text-muted-foreground">Ajuste rápido</span>
-          <input
-            type="number"
-            min={0}
-            max={max}
-            value={current}
-            onChange={(event) =>
-              onChange(Math.max(0, Math.min(max, Number(event.target.value) || 0)))
-            }
-            aria-label="Energia atual"
-            className="h-9 w-20 rounded-md border border-sky-500/40 bg-background px-2 text-right tabular-nums"
-          />
-        </label>
+        <Stepper label="energia" value={current} min={0} max={max} onChange={onChange} />
       </div>
       <div
-        className="mt-3 h-3 overflow-hidden rounded-full bg-sky-950"
+        className="mt-2 h-2 overflow-hidden rounded-sm bg-background"
         role="progressbar"
         aria-label="Energia atual"
         aria-valuenow={current}
         aria-valuemin={0}
         aria-valuemax={max}
       >
-        <div
-          className="h-full rounded-full bg-sky-400 transition-all"
-          style={{ width: `${percent}%` }}
-        />
+        <div className="h-full bg-intellect transition-all" style={{ width: `${percent}%` }} />
       </div>
+      {current === 0 && <p className="mt-1 text-sm text-destructive">Exausto: −2 em todos os testes</p>}
     </section>
   );
 }

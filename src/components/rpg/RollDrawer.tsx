@@ -27,8 +27,8 @@ export function RollDrawer({ trigger }: { trigger?: React.ReactNode }) {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         {trigger ?? (
-          <Button variant="outline" size="sm">
-            <Dices /> Rolagens
+          <Button variant="outline" size="sm" aria-label="Rolagens">
+            <Dices /> <span className="hidden sm:inline">Rolagens</span>
           </Button>
         )}
       </SheetTrigger>
