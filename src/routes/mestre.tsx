@@ -20,6 +20,7 @@ import {
 import { MasterAudioSection } from "@/components/rpg/MasterAudioSection";
 import { BackupSection } from "@/components/rpg/BackupSection";
 import { NpcGenerator } from "@/components/rpg/NpcGenerator";
+import { DilemmaSection } from "@/components/rpg/DilemmaSection";
 import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -166,6 +167,8 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
 
       {/* Ouvinte de Pedidos de Vozes na Cabeça (Monólogo sob demanda) */}
       <VoiceRequestListener />
+
+      <DilemmaSection characters={group.characters} />
 
       {/* Controle de Áudio, Clima e Trilhas da Mesa */}
       <MasterAudioSection />

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AttacksSection } from "@/components/rpg/AttacksSection";
+import { DecisionTrail } from "@/components/rpg/DecisionTrail";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { BackpackSection } from "@/components/rpg/BackpackSection";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
@@ -287,6 +288,7 @@ function CharacterPage() {
             />
           </label>
         </div>
+        <DecisionTrail characterId={character.id} marks={character.marks ?? 0} />
       </header>
 
       <div className="mb-6 grid gap-3 md:grid-cols-3 print:hidden">

@@ -394,6 +394,7 @@ export type Database = {
           id: string
           intelecto: number
           level: number
+          marks: number
           money: number
           motor: number
           name: string
@@ -421,6 +422,7 @@ export type Database = {
           id?: string
           intelecto?: number
           level?: number
+          marks?: number
           money?: number
           motor?: number
           name: string
@@ -448,6 +450,7 @@ export type Database = {
           id?: string
           intelecto?: number
           level?: number
+          marks?: number
           money?: number
           motor?: number
           name?: string
@@ -625,6 +628,108 @@ export type Database = {
             columns: ["monster_id"]
             isOneToOne: false
             referencedRelation: "monsters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dilemma_votes: {
+        Row: {
+          character_id: string
+          created_at: string
+          dilemma_id: string
+          id: string
+          option_id: string
+        }
+        Insert: {
+          character_id: string
+          created_at?: string
+          dilemma_id: string
+          id?: string
+          option_id: string
+        }
+        Update: {
+          character_id?: string
+          created_at?: string
+          dilemma_id?: string
+          id?: string
+          option_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dilemma_votes_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dilemma_votes_dilemma_id_fkey"
+            columns: ["dilemma_id"]
+            isOneToOne: false
+            referencedRelation: "dilemmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dilemmas: {
+        Row: {
+          character_id: string | null
+          chosen_option: string | null
+          created_at: string
+          id: string
+          item_status: string
+          item_to: string | null
+          options: Json
+          outcomes: Json
+          price_done: boolean
+          resolved_at: string | null
+          result: Json | null
+          situation: string
+          status: string
+        }
+        Insert: {
+          character_id?: string | null
+          chosen_option?: string | null
+          created_at?: string
+          id?: string
+          item_status?: string
+          item_to?: string | null
+          options?: Json
+          outcomes?: Json
+          price_done?: boolean
+          resolved_at?: string | null
+          result?: Json | null
+          situation: string
+          status?: string
+        }
+        Update: {
+          character_id?: string | null
+          chosen_option?: string | null
+          created_at?: string
+          id?: string
+          item_status?: string
+          item_to?: string | null
+          options?: Json
+          outcomes?: Json
+          price_done?: boolean
+          resolved_at?: string | null
+          result?: Json | null
+          situation?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dilemmas_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dilemmas_item_to_fkey"
+            columns: ["item_to"]
+            isOneToOne: false
+            referencedRelation: "characters"
             referencedColumns: ["id"]
           },
         ]
@@ -1195,6 +1300,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      answer_dilemma: {
+        Args: { _character: string; _dilemma: string; _option: string }
+        Returns: undefined
+      }
+      close_dilemma: {
+        Args: { _dilemma: string; _item_to?: string; _option: string }
+        Returns: undefined
+      }
       transfer_money: {
         Args: { _amount: number; _from: string; _note?: string; _to: string }
         Returns: number

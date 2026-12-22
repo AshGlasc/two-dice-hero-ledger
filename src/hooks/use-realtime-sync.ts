@@ -160,6 +160,8 @@ export function useRealtimeSync() {
       sanity_whispers: () => queue(["sanity_whispers"]),
       regional_maps: () => queue(["regional_maps"]),
       regional_map_pins: () => queue(["regional_map_pins"]),
+      dilemmas: () => queue(["dilemmas"]),
+      dilemma_votes: () => queue(["dilemma_votes"]),
     };
 
     const reconnectQueries: Record<string, unknown[][]> = {
@@ -188,6 +190,8 @@ export function useRealtimeSync() {
       sanity_whispers: [["sanity_whispers"]],
       regional_maps: [["regional_maps"]],
       regional_map_pins: [["regional_map_pins"]],
+      dilemmas: [["dilemmas"]],
+      dilemma_votes: [["dilemma_votes"]],
     };
 
     const suffix = Math.random().toString(36).slice(2);

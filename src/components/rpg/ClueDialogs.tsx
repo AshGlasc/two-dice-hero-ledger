@@ -79,7 +79,7 @@ export function ClueEditor({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isNew ? "Novo ponto de investigação" : "Ponto de investigação"}</DialogTitle>
           <DialogDescription>
@@ -267,7 +267,7 @@ export function InvestigateDialog({
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{point.title}</DialogTitle>
           <DialogDescription>
@@ -333,7 +333,7 @@ export function SearchDialog({
   const skills = all ? ALL_SKILLS : ALL_SKILLS.filter((s) => SEARCH_FIRST.includes(s.key));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Procurar em volta</DialogTitle>
           <DialogDescription>

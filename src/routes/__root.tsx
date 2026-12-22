@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { MasterAuthProvider } from "@/context/MasterAuthContext";
 import { SilentRollToggle } from "@/components/rpg/SilentRollToggle";
 import { RollBurst } from "@/components/rpg/RollBurst";
+import { DilemmaOverlay } from "@/components/rpg/DilemmaOverlay";
 import { SkillWhisperOverlay } from "@/components/rpg/SkillWhisperOverlay";
 import { AudioSyncGlobal } from "@/components/rpg/AudioSyncGlobal";
 import { TopNav } from "@/components/rpg/TopNav";
@@ -146,6 +147,7 @@ function RootComponent() {
         </div>
         <RollBurst />
         <SkillWhisperOverlay />
+        <DilemmaOverlay />
         <AudioSyncGlobal />
         <SilentRollToggle />
         <Toaster position="top-center" theme="dark" />
