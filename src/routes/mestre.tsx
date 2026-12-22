@@ -14,10 +14,13 @@ import {
   X,
   Sparkles,
   Coffee,
+  Droplets,
+  Utensils,
 } from "lucide-react";
 import { MasterAudioSection } from "@/components/rpg/MasterAudioSection";
 import { BackupSection } from "@/components/rpg/BackupSection";
 import { NpcGenerator } from "@/components/rpg/NpcGenerator";
+import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -49,7 +52,13 @@ import {
 } from "@/lib/custom-attacks";
 import { skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
-import { gmNotesQuery, groupQuery, rollsQuery, type GroupData } from "@/lib/rpg-queries";
+import {
+  gmNotesQuery,
+  groupQuery,
+  rollsQuery,
+  type Character,
+  type GroupData,
+} from "@/lib/rpg-queries";
 import { loadDiscordWebhookUrl, saveDiscordWebhookUrl } from "@/lib/discord-webhook";
 import {
   ALL_SKILLS,
@@ -69,6 +78,8 @@ import {
 } from "@/lib/difficulty";
 import { cn } from "@/lib/utils";
 import { passiveScore, ROLEPLAY_PASSIVES } from "@/lib/passives";
+import { maxEnergyFor } from "@/lib/survival";
+import type { SurvivalState } from "@/lib/survival";
 
 export const Route = createFileRoute("/mestre")({
   head: () => ({
@@ -159,8 +170,19 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
       {/* Controle de Áudio, Clima e Trilhas da Mesa */}
       <MasterAudioSection />
 
+      <section id="mapa-do-mundo" className="space-y-3">
+        <div>
+          <h2 className="font-display text-2xl font-bold uppercase">Mapa do Mundo</h2>
+          <p className="text-sm text-muted-foreground">
+            Configure o mapa da campanha e marque locais; jogadores veem apenas os pontos revelados.
+          </p>
+        </div>
+        <RegionalMapViewer isMaster />
+      </section>
+
       <DiscordWebhookSettings />
       <DifficultyControl group={group} />
+      <PartySurvivalControls group={group} />
 
       {/* Ataques pendentes — seção de aprovação */}
       <PendingAttacks group={group} />
@@ -182,25 +204,199 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
   );
 }
 
+function PartySurvivalControls({ group }: { group: GroupData }) {
+  const qc = useQueryClient();
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [applying, setApplying] = useState<"hunger" | "thirst" | null>(null);
+
+  const advanceSurvival = async (kind: "hunger" | "thirst") => {
+    const selected = group.characters.filter((character) => selectedIds.includes(character.id));
+    if (!selected.length) {
+      toast.error("Selecione ao menos um personagem.");
+      return;
+    }
+
+    setApplying(kind);
+    type SurvivalPatch = Pick<Character, "energia_atual" | "energia_maxima"> &
+      Partial<Pick<Character, "hunger_state" | "thirst_state">>;
+    const patches = new Map<string, { ids: string[]; values: SurvivalPatch }>();
+    for (const character of selected) {
+      const stateKey = kind === "hunger" ? "hunger_state" : "thirst_state";
+      const current = character[stateKey] ?? "satisfeito";
+      const states: SurvivalState[] = ["satisfeito", "amarelo", "vermelho"];
+      const currentState = states.find((state) => state === current) ?? "satisfeito";
+      const currentIndex = states.indexOf(currentState);
+      if (currentIndex >= states.length - 1) continue;
+      const nextState = states[currentIndex + 1]!;
+
+      const vigorBonus =
+        group.skills.find(
+          (skill) => skill.character_id === character.id && skill.skill_key === "vigor",
+        )
+          ?.bonus ?? 0;
+      const willBonus =
+        group.skills.find(
+          (skill) => skill.character_id === character.id && skill.skill_key === "vontade",
+        )
+          ?.bonus ?? 0;
+      const nextVitals = { ...character, [stateKey]: nextState };
+      const energyMax = maxEnergyFor(nextVitals, vigorBonus, willBonus);
+      const values: SurvivalPatch =
+        kind === "hunger"
+          ? {
+              hunger_state: nextState,
+              energia_maxima: energyMax,
+              energia_atual: Math.min(character.energia_atual, energyMax),
+            }
+          : {
+              thirst_state: nextState,
+              energia_maxima: energyMax,
+              energia_atual: Math.min(character.energia_atual, energyMax),
+            };
+      const key = JSON.stringify(values);
+      const patch = patches.get(key) ?? { ids: [], values };
+      patch.ids.push(character.id);
+      patches.set(key, patch);
+    }
+
+    if (!patches.size) {
+      toast("Os personagens selecionados já estão no nível máximo.");
+      setApplying(null);
+      return;
+    }
+
+    try {
+      const failures = (
+        await Promise.all(
+          [...patches.values()].map(async ({ ids, values }) => {
+            const { error } = await supabase.from("characters").update(values).in("id", ids);
+            return error ? [{ ids, message: error.message }] : [];
+          }),
+        )
+      ).flat();
+      const failedIds = failures.flatMap((failure) => failure.ids);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["group"] }),
+        qc.invalidateQueries({ queryKey: ["characters"] }),
+        qc.invalidateQueries({ queryKey: ["combat_group"] }),
+        qc.invalidateQueries({ queryKey: ["sheet"] }),
+      ]);
+      // Quem falhou continua marcado: basta clicar de novo.
+      setSelectedIds(failedIds);
+      if (failures.length) {
+        const names = selected.filter((ch) => failedIds.includes(ch.id)).map((ch) => ch.name);
+        const reasons = [...new Set(failures.map((failure) => failure.message))];
+        toast.error(`Não foi possível atualizar ${names.join(", ")}: ${reasons.join("; ")}`);
+      } else {
+        toast.success(
+          kind === "hunger"
+            ? "Fome avançada para os selecionados."
+            : "Sede avançada para os selecionados.",
+        );
+      }
+    } catch (error) {
+      toast.error(
+        `Não foi possível aplicar a alteração: ${error instanceof Error ? error.message : "erro desconhecido"}`,
+      );
+    } finally {
+      setApplying(null);
+    }
+  };
+
+  return (
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <div>
+        <h2 className="font-display text-xl font-bold uppercase">Sobrevivência do grupo</h2>
+        <p className="text-sm text-muted-foreground">
+          Selecione personagens para avançar a fome ou a sede em um nível.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {group.characters.map((character) => {
+          const checked = selectedIds.includes(character.id);
+          return (
+            <label
+              key={character.id}
+              className="flex cursor-pointer items-center gap-2 rounded border border-border px-2 py-1.5 text-sm"
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() =>
+                  setSelectedIds((ids) =>
+                    checked
+                      ? ids.filter((id) => id !== character.id)
+                      : [...ids, character.id],
+                  )
+                }
+              />
+              {character.name}
+            </label>
+          );
+        })}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            setSelectedIds((ids) =>
+              ids.length === group.characters.length ? [] : group.characters.map((c) => c.id),
+            )
+          }
+        >
+          {selectedIds.length === group.characters.length ? "Desmarcar todos" : "Selecionar todos"}
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!selectedIds.length || applying !== null}
+          onClick={() => void advanceSurvival("hunger")}
+        >
+          <Utensils /> Dar Fome
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!selectedIds.length || applying !== null}
+          onClick={() => void advanceSurvival("thirst")}
+        >
+          <Droplets /> Dar Sede
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function PartyRestButton({ group }: { group: GroupData }) {
   const qc = useQueryClient();
   const restMutation = useMutation({
     mutationFn: async () => {
       // 1. Restaura energia e dá +2 PV de fôlego para cada personagem
       for (const ch of group.characters) {
-        const energyMax = ch.energia_maxima ?? 10;
-        await supabase
+        const vigorBonus =
+          group.skills.find((skill) => skill.character_id === ch.id && skill.skill_key === "vigor")
+            ?.bonus ?? 0;
+        const willBonus =
+          group.skills.find((skill) => skill.character_id === ch.id && skill.skill_key === "vontade")
+            ?.bonus ?? 0;
+        const energyMax = maxEnergyFor(ch, vigorBonus, willBonus);
+        const { error } = await supabase
           .from("characters")
           .update({
             energia_atual: energyMax,
+            energia_maxima: energyMax,
           })
           .eq("id", ch.id);
+        if (error) throw error;
       }
       // 2. Limpa condições temporárias dos combatentes
-      await supabase
+      const { error } = await supabase
         .from("combatants")
         .update({ conditions: [] })
         .neq("id", "00000000-0000-0000-0000-000000000000");
+      if (error) throw error;
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["characters"] });
@@ -274,23 +470,9 @@ function DiscordWebhookSettings() {
   );
 }
 
-/** Busca todas as armas do grupo para encontrar ataques pendentes. */
-const allWeaponsQueryKey = ["all_weapons"] as const;
-const allWeaponsQuery = {
-  queryKey: allWeaponsQueryKey,
-  queryFn: async () => {
-    const { data, error } = await supabase
-      .from("weapons")
-      .select("*")
-      .order("created_at", { ascending: true });
-    if (error) throw error;
-    return data ?? [];
-  },
-};
-
 function PendingAttacks({ group }: { group: GroupData }) {
   const qc = useQueryClient();
-  const { data: allWeapons = [] } = useQuery(allWeaponsQuery);
+  const allWeapons = group.weapons;
 
   const pending = allWeapons
     .filter(isCustomAttack)
@@ -328,7 +510,7 @@ function PendingAttacks({ group }: { group: GroupData }) {
     },
     onSuccess: (_, { status }) => {
       toast.success(status === "approved" ? "Ataque aprovado!" : "Ataque recusado.");
-      void qc.invalidateQueries({ queryKey: allWeaponsQueryKey });
+      void qc.invalidateQueries({ queryKey: ["group"] });
     },
     onError: () => toast.error("Erro ao atualizar ataque."),
   });
@@ -765,17 +947,20 @@ function VoiceRequestListener() {
     if (!replyText.trim()) return;
     setIsSending(true);
     try {
-      await supabase.from("sanity_whispers").insert({
+      const { error } = await supabase.from("sanity_whispers").insert({
         character_id: activeRequest.characterId,
         skill_key: activeRequest.skillKey,
         skill_name: activeRequest.skillLabel,
         message: replyText.trim(),
       });
+      if (error) throw new Error(error.message);
       toast.success(`Monólogo de ${activeRequest.skillLabel} sussurrado para ${activeRequest.characterName}!`);
       setActiveRequest(null);
       setReplyText("");
-    } catch {
-      toast.error("Erro ao enviar resposta da voz.");
+    } catch (error) {
+      toast.error(
+        `Não foi possível enviar a resposta da voz: ${error instanceof Error ? error.message : "erro desconhecido"}`,
+      );
     } finally {
       setIsSending(false);
     }
@@ -849,16 +1034,43 @@ function PartyOverview({ group }: { group: GroupData }) {
 
   const concederAlivio = async (char: GroupData["characters"][number]) => {
     const cur = char.energia_atual ?? 0;
-    const max = char.energia_maxima ?? 10;
+    const vigorBonus =
+      group.skills.find((skill) => skill.character_id === char.id && skill.skill_key === "vigor")
+        ?.bonus ?? 0;
+    const willBonus =
+      group.skills.find((skill) => skill.character_id === char.id && skill.skill_key === "vontade")
+        ?.bonus ?? 0;
+    const max = maxEnergyFor(char, vigorBonus, willBonus);
     const next = Math.min(cur + 2, max);
-    await supabase.from("characters").update({ energia_atual: next }).eq("id", char.id);
-    await supabase.from("combat_events").insert({
-      character_id: char.id,
-      character_name: char.name,
-      description: `${char.name} encontrou alívio em seu vício/conforto (+2 Energia: ${next}/${max}).`,
-    });
-    await qc.invalidateQueries({ queryKey: ["group"] });
-    toast.success(`Alívio concedido a ${char.name}! Energia: ${next}/${max}`);
+    try {
+      const { error } = await supabase
+        .from("characters")
+        .update({ energia_atual: next, energia_maxima: max })
+        .eq("id", char.id);
+      if (error) throw new Error(error.message);
+
+      const { error: eventError } = await supabase.from("combat_events").insert({
+        character_id: char.id,
+        character_name: char.name,
+        description: `${char.name} encontrou alívio em seu vício/conforto (+2 Energia: ${next}/${max}).`,
+      });
+      // A energia já foi salva: falha só no registro não pode parecer falha do alívio.
+      if (eventError) {
+        console.error("Não foi possível registrar o alívio.", eventError);
+        toast.warning("O alívio foi aplicado, mas não entrou no registro.");
+      }
+
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["group"] }),
+        qc.invalidateQueries({ queryKey: ["sheet", char.id] }),
+      ]);
+      toast.success(`Alívio concedido a ${char.name}! Energia: ${next}/${max}`);
+    } catch (error) {
+      console.error("Não foi possível conceder alívio.", error);
+      toast.error(
+        `Não foi possível conceder alívio: ${error instanceof Error ? error.message : "erro desconhecido"}`,
+      );
+    }
   };
 
   return (
@@ -1071,8 +1283,8 @@ function DifficultyControl({ group }: { group: GroupData }) {
       const next = clear
         ? {}
         : parseDifficultyModifiers(
-          currentSettings?.difficulty_modifiers ?? settings?.difficulty_modifiers,
-        );
+            currentSettings?.difficulty_modifiers ?? settings?.difficulty_modifiers,
+          );
       if (key) {
         if (value === undefined || value === 0) delete next[key];
         else next[key] = value;
