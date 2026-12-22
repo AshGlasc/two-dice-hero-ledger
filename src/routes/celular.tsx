@@ -22,7 +22,14 @@ import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { formatMoney, GROUP, inConversation, NPC, transferError } from "@/lib/phone";
+import {
+  formatMoney,
+  GROUP,
+  inContactThread,
+  inConversation,
+  NPC,
+  transferError,
+} from "@/lib/phone";
 import { getPlayerCharacterId } from "@/lib/player-character";
 import {
   charactersQuery,
@@ -179,6 +186,7 @@ function PhonePage() {
               setScreen({ app: "home" });
               if (v === NPC) {
                 setNpcContactId("");
+                setNpcName("Desconhecido");
                 setAsNpc(true);
               } else if (v.startsWith("contact:")) {
                 const id = v.slice("contact:".length);
@@ -1112,7 +1120,9 @@ function threadKeyMessages(
   if (other.startsWith("contact:")) {
     const contactId = other.slice("contact:".length);
     return messages.filter(
-      (message) => message.kind === "text" && message.contact_id === contactId,
+      (message) => message.kind === "text" &&
+        (npcMode || !!me) &&
+        inContactThread(message, contactId, npcMode ? null : me!.id),
     );
   }
   if (other === GROUP) {
@@ -1233,7 +1243,13 @@ function Chat({
     () => threadKeyMessages(messages, me, npcMode, other),
     [messages, me, npcMode, other],
   );
-  const selectedContact = contacts.find((item) => `contact:${item.id}` === other) ?? contact;
+  const selectedContact = contacts.find((item) => `contact:${item.id}` === other);
+  // Contato de toda a mesa: o mestre escolhe se responde a todos ou só a quem perguntou.
+  const openContact = other.startsWith("contact:") && !selectedContact?.target_character_id;
+  const [replyTo, setReplyTo] = useState(() => {
+    const last = list[list.length - 1];
+    return last?.from_character_id ?? last?.to_character_id ?? "";
+  });
   const title =
     other === GROUP
       ? "Grupo da mesa"
@@ -1258,12 +1274,12 @@ function Chat({
       const row: MessageInsert = npcMode
         ? {
             from_character_id: null,
-            from_name: (selectedContact?.name ?? npcName.trim()) || "Desconhecido",
+            from_name: ((selectedContact ?? contact)?.name ?? npcName.trim()) || "Desconhecido",
             to_character_id:
               other === GROUP
                 ? null
                 : isContactThread
-                  ? (selectedContact?.target_character_id ?? null)
+                  ? (selectedContact?.target_character_id ?? (replyTo || null))
                   : charTarget,
             ...contactField,
             body,
@@ -1311,6 +1327,14 @@ function Chat({
               {!isMine(m) && (
                 <p className="text-[11px] font-bold opacity-80">{m.from_name || "Desconhecido"}</p>
               )}
+              {openContact && !m.from_character_id && m.to_character_id && (
+                <p className="text-[11px] opacity-80">
+                  Só para{" "}
+                  {npcMode
+                    ? (characters.find((c) => c.id === m.to_character_id)?.name ?? "quem saiu")
+                    : "você"}
+                </p>
+              )}
               <p className="whitespace-pre-wrap break-words">{m.body}</p>
               <p className="mt-0.5 text-right text-[10px] opacity-60">
                 {new Date(m.created_at).toLocaleTimeString("pt-BR", {
@@ -1323,6 +1347,23 @@ function Chat({
         ))}
         <div ref={end} />
       </div>
+      {npcMode && openContact && (
+        <label className="flex items-center gap-2 border-t border-border px-2 pt-2 text-sm">
+          Para
+          <select
+            className="h-9 min-w-0 flex-1 rounded-md border border-border bg-card px-2 text-sm"
+            value={replyTo}
+            onChange={(e) => setReplyTo(e.target.value)}
+          >
+            <option value="">Toda a mesa</option>
+            {characters.map((c) => (
+              <option key={c.id} value={c.id}>
+                Só {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <form
         className="flex gap-2 border-t border-border p-2"
         onSubmit={(e) => {
@@ -1336,7 +1377,7 @@ function Chat({
         <Input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Mensagem"
+          placeholder={!npcMode && openContact ? "Só o contato lê sua resposta" : "Mensagem"}
           aria-label="Mensagem"
         />
         <Button type="submit" size="icon" aria-label="Enviar">

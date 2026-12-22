@@ -8,7 +8,9 @@ import {
   canMoveTo,
   walkSteps,
   changeHp,
+  bodyTargetDamage,
   bodyTargetDefenseModifier,
+  DISARM_DAMAGE,
   conditionPenalty,
   dodges,
   findFreeCell,
@@ -209,6 +211,18 @@ describe("rolagem de acerto", () => {
       expect(armorReductionForTarget(armor, "left_arm")).toBe(1);
       expect(armorReductionForTarget(armor, "torso")).toBe(0);
       expect(armorReductionForTarget(armor, "general")).toBe(0);
+      const vest = [{ equipped: true, armor_part: "torso", armor_reduction: 4 }];
+      expect(armorReductionForTarget(vest, "general")).toBe(4);
+      expect(armorReductionForTarget(vest, "right_arm")).toBe(0);
+    });
+
+    it("membro tira menos dano, mas nunca zero; tronco e cabeça ficam iguais", () => {
+      expect(bodyTargetDamage("left_arm", 6)).toBe(4);
+      expect(bodyTargetDamage("right_leg", 1)).toBe(1);
+      expect(bodyTargetDamage("right_leg", 0)).toBe(0);
+      expect(bodyTargetDamage("general", 6)).toBe(6);
+      expect(bodyTargetDamage("head", 6)).toBe(6);
+      expect(DISARM_DAMAGE).toBe(3);
     });
   });
 

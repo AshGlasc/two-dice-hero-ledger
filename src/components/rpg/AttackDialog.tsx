@@ -115,7 +115,7 @@ export function AttackDialog({
           <Swords />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-md grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
         <DialogHeader>
           <DialogTitle>Ação de {attackerName}</DialogTitle>
           <DialogDescription>
@@ -126,14 +126,14 @@ export function AttackDialog({
         {disabledReason ? (
           <p className="rounded border border-border bg-muted/40 p-3 text-sm">{disabledReason}</p>
         ) : (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             {attackDisabledReason && (
               <p className="rounded border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
                 {attackDisabledReason}
               </p>
             )}
             {!improvising && (
-              <div className="grid gap-1.5">
+              <div className="grid grid-cols-1 gap-1.5">
                 <label className="mb-1 block max-w-xs space-y-1">
                   <span className="label-caps text-muted-foreground">Origem do ataque</span>
                   <select
@@ -168,13 +168,13 @@ export function AttackDialog({
                           className="size-8 shrink-0 rounded object-cover"
                         />
                       ) : null}
-                      <span>
+                      <span className="min-w-0">
                         <b>{o.name}</b>
                         {o.note && (
                           <span className="ml-1 text-xs text-muted-foreground">{o.note}</span>
                         )}
                       </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
+                      <span className="text-right text-xs text-muted-foreground">
                         +{o.hitBonus} · {dmgText(o.damage)} · {o.range} casa{o.range > 1 ? "s" : ""}
                         {(o.energyCost ?? 0) > 0 && ` · ${o.energyCost} energia`}
                         {(o.usesMax ?? 0) > 0 && (
@@ -279,7 +279,7 @@ export function AttackDialog({
                         tone={t.tone}
                         className="size-7 text-[10px]"
                       />
-                      <span className="flex-1 font-semibold">{t.name}</span>
+                      <span className="min-w-0 flex-1 font-semibold">{t.name}</span>
                       <span className="text-xs text-muted-foreground">
                         {t.distance === null
                           ? "sem posição no grid"
@@ -295,7 +295,7 @@ export function AttackDialog({
 
             {selectedOption && selectedTarget && (
               <>
-                <label className="block space-y-1">
+                <label className="block min-w-0 space-y-1">
                   <span className="label-caps text-muted-foreground">
                     Mirar em {selectedTarget.name}
                   </span>
@@ -314,7 +314,7 @@ export function AttackDialog({
                           {modifier > 0
                             ? ` · +${modifier} dificuldade, crítico ampliado`
                             : modifier < 0
-                              ? ` · ${modifier} dificuldade`
+                              ? ` · ${modifier} dificuldade, menos dano`
                               : " · dificuldade normal"}
                         </option>
                       );
@@ -326,12 +326,12 @@ export function AttackDialog({
                   {aimDifficulty > 0
                     ? `mais difícil de acertar (+${aimDifficulty}), mas amplia o dano crítico.`
                     : aimDifficulty < 0
-                      ? `mais fácil de acertar (${aimDifficulty}); a proteção da região ainda reduz o dano.`
-                      : "sem modificador de acerto; a proteção da região ainda reduz o dano."}
+                      ? `mais fácil de acertar (${aimDifficulty}), mas tira só dois terços do dano.${selectedTarget.tone === "player" && selectedBodyTarget.endsWith("_arm") ? " Um golpe forte pode derrubar a arma." : ""}`
+                      : "acerto e dano normais; a proteção do tronco reduz o dano."}
                 </p>
                 <Button
                   variant="paint"
-                  className="w-full"
+                  className="h-auto min-h-9 w-full whitespace-normal"
                   disabled={!canAttackSelected}
                   onClick={() => {
                     onAttack(selectedOption, selectedTarget.id, selectedBodyTarget);
@@ -347,7 +347,7 @@ export function AttackDialog({
 
             <Button
               variant="outline"
-              className="w-full"
+              className="h-auto min-h-9 w-full whitespace-normal"
               onClick={() => {
                 onDefend();
                 setOpen(false);

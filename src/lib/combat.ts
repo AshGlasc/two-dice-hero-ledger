@@ -59,12 +59,21 @@ export function bodyTargetDefenseModifier(target: BodyTarget) {
   return BODY_TARGETS.find((part) => part.key === target)?.defenseModifier ?? 0;
 }
 
+/** Braço e perna são mais fáceis de acertar, então o golpe tira dois terços do dano (mínimo 1). */
+export function bodyTargetDamage(target: BodyTarget, damage: number) {
+  const limb = target.endsWith("_arm") || target.endsWith("_leg");
+  return limb && damage > 0 ? Math.max(1, Math.floor((damage * 2) / 3)) : damage;
+}
+
+/** Dano no braço, já reduzido, que derruba a arma (5 antes da redução). */
+export const DISARM_DAMAGE = bodyTargetDamage("left_arm", 5);
+
+/** Ataque geral, sem mirar, pega no tronco. */
 export function armorPartForTarget(target: BodyTarget) {
   if (target.endsWith("_arm")) return "arms";
   if (target.endsWith("_leg")) return "legs";
   if (target === "head") return "head";
-  if (target === "torso") return "torso";
-  return "";
+  return "torso";
 }
 
 export function armorReductionForTarget(
@@ -72,7 +81,6 @@ export function armorReductionForTarget(
   target: BodyTarget,
 ) {
   const armorPart = armorPartForTarget(target);
-  if (!armorPart) return 0;
   return items.reduce(
     (total, item) =>
       item.equipped && item.armor_part === armorPart

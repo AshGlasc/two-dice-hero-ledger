@@ -4,6 +4,7 @@ import { fillFog, tokenVisible } from "@/lib/combat";
 import {
   formatMoney,
   GROUP,
+  inContactThread,
   inConversation,
   NPC,
   transferError,
@@ -46,6 +47,17 @@ describe("Mensagens", () => {
     expect(inConversation({ from_character_id: "a", to_character_id: null }, "b", GROUP)).toBe(
       true,
     );
+  });
+  it("contato de toda a mesa: a resposta de um jogador só aparece para ele e para o mestre", () => {
+    const toAll = { from_character_id: null, to_character_id: null, contact_id: "x" };
+    const reply = { from_character_id: "a", to_character_id: "a", contact_id: "x" };
+    const toOne = { from_character_id: null, to_character_id: "a", contact_id: "x" };
+    const seen = (viewer: string | null) =>
+      [toAll, reply, toOne].filter((m) => inContactThread(m, "x", viewer));
+    expect(seen("a")).toEqual([toAll, reply, toOne]);
+    expect(seen("b")).toEqual([toAll]);
+    expect(seen(null)).toEqual([toAll, reply, toOne]);
+    expect(inContactThread(toAll, "y", null)).toBe(false);
   });
   it("conversa com NPC: mensagem do mestre e resposta do jogador ficam juntas, e só dele", () => {
     expect(inConversation({ from_character_id: null, to_character_id: "b" }, "b", NPC)).toBe(true);

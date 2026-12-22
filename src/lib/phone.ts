@@ -25,6 +25,17 @@ export function inConversation(m: PhoneMessage, me: string | null, other: string
   );
 }
 
+/**
+ * Conversa com um contato do mestre. Para o jogador: só o que o contato mandou para a mesa toda ou
+ * para ele, e o que ele mesmo escreveu. `viewer` null = mestre, que lê tudo.
+ */
+export function inContactThread(m: PhoneMessage, contactId: string, viewer: string | null) {
+  if (m.contact_id !== contactId) return false;
+  if (viewer === null) return true;
+  if (m.from_character_id === viewer) return true;
+  return m.from_character_id === null && (m.to_character_id === null || m.to_character_id === viewer);
+}
+
 /** Erro de uma transferência em rupias antes de mandar para o servidor. */
 export function transferError(
   balance: number,

@@ -51,7 +51,7 @@ import {
   isCustomAttack,
   parseWeaponToAttack,
 } from "@/lib/custom-attacks";
-import { skillValueFor } from "@/lib/combat";
+import { changeHp, skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
 import {
   gmNotesQuery,
@@ -376,7 +376,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
   const qc = useQueryClient();
   const restMutation = useMutation({
     mutationFn: async () => {
-      // 1. Restaura energia e dá +2 PV de fôlego para cada personagem
+      // 1. Restaura a energia de cada personagem
       for (const ch of group.characters) {
         const vigorBonus =
           group.skills.find((skill) => skill.character_id === ch.id && skill.skill_key === "vigor")
@@ -394,10 +394,26 @@ function PartyRestButton({ group }: { group: GroupData }) {
           .eq("id", ch.id);
         if (error) throw error;
       }
-      // 2. Limpa condições temporárias dos combatentes
+      // 2. Quem está em combate recupera 2 PV (o PV só existe em combate)
+      const { data: fighters, error: readError } = await supabase
+        .from("combatants")
+        .select("id, hp_current, hp_max")
+        .eq("kind", "character");
+      if (readError) throw readError;
+      for (const fighter of fighters) {
+        const max = fighter.hp_max ?? 0;
+        const next = changeHp(fighter.hp_current ?? 0, 2, max);
+        if (next === fighter.hp_current) continue;
+        const { error: healError } = await supabase
+          .from("combatants")
+          .update({ hp_current: next })
+          .eq("id", fighter.id);
+        if (healError) throw healError;
+      }
+      // 3. Limpa condições temporárias dos combatentes
       const { error } = await supabase
         .from("combatants")
-        .update({ conditions: [] })
+        .update({ conditions: [], condition_durations: {} })
         .neq("id", "00000000-0000-0000-0000-000000000000");
       if (error) throw error;
     },
@@ -406,7 +422,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
       await qc.invalidateQueries({ queryKey: ["group"] });
       await qc.invalidateQueries({ queryKey: ["combat"] });
       toast.success(
-        "Descanso da Cena aplicado! Energia recuperada, fôlego +2 PV e condições limpas.",
+        "Descanso da Cena aplicado! Energia recuperada, +2 PV para quem está em combate e condições limpas.",
       );
     },
     onError: (err: Error) => toast.error(`Erro ao aplicar descanso: ${err.message}`),
@@ -419,7 +435,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
       onClick={() => restMutation.mutate()}
       disabled={restMutation.isPending}
       className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/20"
-      title="Restaura energia de todos, recupera fôlego (+2 PV) e limpa condições temporárias"
+      title="Restaura a energia de todos, dá +2 PV aos personagens em combate e limpa condições temporárias"
     >
       <Coffee className="size-3.5" /> Descanso da Cena
     </Button>

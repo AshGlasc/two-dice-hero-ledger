@@ -44,7 +44,7 @@ export function IntimidateDialog({
           <DialogTitle>Intimidar — {attackerName}</DialogTitle>
           <DialogDescription>
             Custa 1 de energia. Escolha um adversário visível a até 6 casas. Autoridade/Ferramenta
-            Física contra Vontade/Compostura.
+            Física contra a defesa do alvo.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (

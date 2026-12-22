@@ -43,7 +43,7 @@ export function ConvinceDialog({
         <DialogHeader>
           <DialogTitle>Convencer — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 2 de energia. Empatia + Sugestão contra Vontade/Compostura; um sucesso deixa o
+            Custa 2 de energia. Empatia + Sugestão contra a defesa do alvo; um sucesso deixa o
             alvo Hesitante por uma rodada.
           </DialogDescription>
         </DialogHeader>

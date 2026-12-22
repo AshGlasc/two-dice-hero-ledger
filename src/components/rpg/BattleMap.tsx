@@ -1048,7 +1048,12 @@ export function BattleMap({
                           if (currentToken.controllerId === myCharacterId)
                             return `Vez de ${currentToken.name}, e quem comanda é você.`;
                         }
-                        return `Vez de ${currentToken?.name ?? "outro combatente"}. Aguarde seu turno.`;
+                        const inFog =
+                          currentToken?.tone === "monster" &&
+                          currentToken.x !== null &&
+                          currentToken.y !== null &&
+                          !!fog[cellKey(currentToken.x, currentToken.y)];
+                        return `Vez de ${(!inFog && currentToken?.name) || "outro combatente"}. Aguarde seu turno.`;
                       })()
                     : isMaster
                       ? "Toque num rosto e depois numa casa para andar."

@@ -68,6 +68,8 @@ import {
   BODY_TARGETS,
   armorPartForTarget,
   armorReductionForTarget,
+  bodyTargetDamage,
+  DISARM_DAMAGE,
   bodyTargetDefenseModifier,
   commandedBy,
   CONDITIONS,
@@ -261,6 +263,9 @@ function CombatPage() {
     x.pos_y == null ||
     tokenVisible(fog, x.pos_x, x.pos_y, false, false);
   const visibleToMe = (x: Combatant) => isMaster || seenByPlayers(x) || commandedBy(x, myId);
+
+  /** Nome para avisos e registros que a mesa toda lê. */
+  const publicName = (x: Combatant) => (seenByPlayers(x) ? x.name : "Alguém na névoa");
 
   // Efeitos de ataque: quem ataca desenha na própria tela e avisa as outras.
   const fxChannel = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -605,11 +610,24 @@ function CombatPage() {
       setTurnEffect(null);
       return;
     }
+    const damageRolls = activeConditions.map(() => rollD6());
+    if (!visibleToMe(combatant)) {
+      // Quem passou a vez não pode saber quem está na névoa: o dano entra sem abrir a janela.
+      setTurnEffect(null);
+      const damage = damageRolls.reduce((sum, roll) => sum + roll, 0);
+      c.update.mutate([
+        {
+          id: combatant.id,
+          patch: { hp_current: changeHp(combatant.hp_current, -damage, combatant.hp_max) },
+        },
+      ]);
+      return;
+    }
     setTurnEffect({
       combatantId,
       name: combatant.name,
       conditions: activeConditions,
-      damageRolls: activeConditions.map(() => rollD6()),
+      damageRolls,
     });
   };
 
@@ -673,20 +691,9 @@ function CombatPage() {
         if (target.id === x.id || sameSide(target, x) || target.hp_current <= 0) {
           return false;
         }
+        if (!visibleToMe(target)) return false;
         const distance = distanceBetween(x, target);
-        return (
-          distance === null ||
-          (distance <= MOVEMENT_RANGE &&
-            (target.pos_x == null ||
-              target.pos_y == null ||
-              tokenVisible(
-                fog,
-                target.pos_x,
-                target.pos_y,
-                isMaster,
-                commandedBy(target, myId),
-              )))
-        );
+        return distance === null || distance <= MOVEMENT_RANGE;
       })
       .map((target) => ({
         id: target.id,
@@ -953,7 +960,9 @@ function CombatPage() {
           masterBonus +
           bodyTargetDefenseModifier(bodyTarget),
         );
-    if (attackerPenalty || targetPenalty) {
+    // Explosão que pega alguém escondido na névoa não avisa nem registra nada para os jogadores.
+    const tell = visibleToMe(target);
+    if (tell && (attackerPenalty || targetPenalty)) {
       toast(`Penalidades aplicadas: ataque −${attackerPenalty}, defesa do alvo −${targetPenalty}.`);
     }
 
@@ -965,14 +974,14 @@ function CombatPage() {
       ? monsters.find((monster) => monster.id === target.monster_id)
       : undefined;
     const armorReduction =
-      option.damageType === "Mental"
+      option.damageType === "Mental" || option.damageType === "Social/Moral"
         ? 0
         : target.character_id
           ? armorReductionForTarget(
             group.backpack.filter((item) => item.character_id === target.character_id),
             bodyTarget,
           )
-          : armorPart && monsterArmor
+          : monsterArmor
             ? Math.max(
               0,
               monsterArmor[
@@ -981,7 +990,10 @@ function CombatPage() {
             )
             : 0;
     const rolledDamage = hit
-      ? rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0)
+      ? bodyTargetDamage(
+        bodyTarget,
+        rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0),
+      )
       : 0;
     const mentalHit = option.damageType === "Mental" || option.damageType === "Social/Moral";
     const passiveReduction =
@@ -1047,11 +1059,11 @@ function CombatPage() {
     if (defenseDebuffed > 0) effectsSummary.push(`reduziu a defesa do alvo em ${defenseDebuffed}`);
     const effectsText = effectsSummary.length > 0 ? ` (${effectsSummary.join(" e ")}!)` : "";
 
-    void logRolls([
+    if (!areaSubattack || seenByPlayers(target)) void logRolls([
       {
         characterId: attacker.character_id,
-        characterName: attacker.name,
-        label: `${option.name} em ${target.name}${!hit
+        characterName: publicName(attacker),
+        label: `${option.name} em ${publicName(target)}${!hit
           ? " — errou"
           : dodged
             ? " — esquivado"
@@ -1064,10 +1076,10 @@ function CombatPage() {
         ? [
           {
             characterId: target.character_id,
-            characterName: target.name,
+            characterName: publicName(target),
             label: dodged
-              ? `${target.name} esquivou do ataque!`
-              : `Esquiva de ${target.name} — não conseguiu desviar`,
+              ? `${publicName(target)} esquivou do ataque!`
+              : `Esquiva de ${publicName(target)} — não conseguiu desviar`,
             result: dodgeRoll,
           },
         ]
@@ -1083,11 +1095,11 @@ function CombatPage() {
     if (!hit) {
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
         advanceTurn();
-      toast(`${attacker.name} errou; a ação foi consumida.`);
+      if (tell) toast(`${attacker.name} errou; a ação foi consumida.`);
       return;
     }
     if (dodged) {
-      toast(`${target.name} esquivou do ataque!`);
+      if (tell) toast(`${target.name} esquivou do ataque!`);
       if (target.kind === "character" && consumeAction && !areaSubattack)
         setReaction({ defenderId: target.id, attackerId: attacker.id });
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
@@ -1123,7 +1135,7 @@ function CombatPage() {
     const disarmedWeapon =
       hit &&
         !dodged &&
-        (damage - shieldAbsorbed >= 5 ||
+        (damage - shieldAbsorbed >= DISARM_DAMAGE ||
           conditionAdded === "Atordoado" ||
           conditionAdded === "Caído") &&
         struckHand &&
@@ -1189,7 +1201,7 @@ function CombatPage() {
       }
     }
 
-    toast.success(
+    if (tell) toast.success(
       `${attacker.name} acertou ${target.name} em ${BODY_TARGETS.find((part) => part.key === bodyTarget)?.label ?? "Geral"}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
@@ -2430,8 +2442,12 @@ function CombatPage() {
                 </p>
               )}
             {(state.active ? rotateQueue(order, state.current_combatant_id) : order)
-              .map((x, i) => ({ x, i }))
-              .filter(({ x }) => visibleToMe(x))
+              .filter(visibleToMe)
+              // A contagem pula quem está na névoa, para o número não entregar que há alguém ali.
+              .map((x, i, seen) => ({
+                x,
+                i: seen[0]?.id === state.current_combatant_id ? i : i + 1,
+              }))
               .map(({ x, i }) => (
               <div
                 key={x.id}
