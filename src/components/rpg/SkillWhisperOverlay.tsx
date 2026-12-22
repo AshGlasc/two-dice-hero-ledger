@@ -105,10 +105,10 @@ const ATTRIBUTE_METAS: Record<
   motor: {
     name: "Motor",
     icon: Zap,
-    border: "border-teal-400/70",
+    border: "border-amber-500/70",
     bg: "bg-card",
-    badge: "border-teal-400/40 bg-teal-400/15 text-teal-200",
-    accent: "text-teal-300",
+    badge: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    accent: "text-amber-400",
     shadow: "shadow-lg",
   },
   default: {
