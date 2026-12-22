@@ -294,9 +294,15 @@ export const MONSTER_DEFAULT_MOVE = 3;
 export const monsterMoveRange = (motor: number | null | undefined) =>
   motor != null && motor > 1 ? motor : MONSTER_DEFAULT_MOVE;
 
-/** Em combate, cada um anda só uma vez por rodada (`moved_round` guarda a rodada do último passo). */
-export function canMoveThisTurn(movedRound: number | null, round: number, combatActive: boolean) {
-  return !combatActive || movedRound !== round;
+/** Casas que ainda dá para andar nesta rodada; null = sem limite (fora de combate). */
+export function stepsLeft(
+  who: { moved_round: number | null; moved_steps?: number | null },
+  round: number,
+  combatActive: boolean,
+  range: number,
+) {
+  if (!combatActive) return null;
+  return who.moved_round === round ? Math.max(0, range - (who.moved_steps ?? 0)) : range;
 }
 
 /** Defender dá +2 na defesa e na esquiva até o próximo turno. */
@@ -628,11 +634,21 @@ export function walkSteps(
   rows: number,
   terrain: Terrain,
 ): number | null {
+  return walkReach(from, cols, rows, terrain).get(cellKey(to.x, to.y)) ?? null;
+}
+
+/** Todas as casas alcançáveis (pelas mesmas regras) e quantos passos cada uma pede. */
+export function walkReach(
+  from: { x: number; y: number },
+  cols: number,
+  rows: number,
+  terrain: Terrain,
+  max = Infinity,
+): Map<string, number> {
   const open = (x: number, y: number) => canMoveTo(x, y, cols, rows, terrain, new Set());
-  const seen = new Set([cellKey(from.x, from.y)]);
+  const seen = new Map([[cellKey(from.x, from.y), 0]]);
   let edge = [from];
-  for (let steps = 0; edge.length; steps++) {
-    if (edge.some((c) => c.x === to.x && c.y === to.y)) return steps;
+  for (let steps = 1; edge.length && steps <= max; steps++) {
     const next: typeof edge = [];
     for (const c of edge)
       for (let dx = -1; dx <= 1; dx++)
@@ -640,12 +656,12 @@ export function walkSteps(
           const x = c.x + dx, y = c.y + dy, key = cellKey(x, y);
           if (seen.has(key) || !open(x, y)) continue;
           if (dx && dy && !open(c.x + dx, c.y) && !open(c.x, c.y + dy)) continue;
-          seen.add(key);
+          seen.set(key, steps);
           next.push({ x, y });
         }
     edge = next;
   }
-  return null;
+  return seen;
 }
 
 export function intimidationRetreatCell(

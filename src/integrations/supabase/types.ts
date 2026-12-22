@@ -125,6 +125,7 @@ export type Database = {
       battle_map: {
         Row: {
           background_url: string
+          clue_points: Json
           cols: number
           fog: Json
           gm_tile_notes: Json | null
@@ -137,6 +138,7 @@ export type Database = {
         }
         Insert: {
           background_url?: string
+          clue_points?: Json
           cols?: number
           fog?: Json
           gm_tile_notes?: Json | null
@@ -149,6 +151,7 @@ export type Database = {
         }
         Update: {
           background_url?: string
+          clue_points?: Json
           cols?: number
           fog?: Json
           gm_tile_notes?: Json | null
@@ -548,6 +551,7 @@ export type Database = {
           kind: string
           monster_id: string | null
           moved_round: number | null
+          moved_steps: number
           name: string
           pos_x: number | null
           pos_y: number | null
@@ -571,6 +575,7 @@ export type Database = {
           kind: string
           monster_id?: string | null
           moved_round?: number | null
+          moved_steps?: number
           name: string
           pos_x?: number | null
           pos_y?: number | null
@@ -594,6 +599,7 @@ export type Database = {
           kind?: string
           monster_id?: string | null
           moved_round?: number | null
+          moved_steps?: number
           name?: string
           pos_x?: number | null
           pos_y?: number | null
@@ -641,9 +647,42 @@ export type Database = {
         }
         Relationships: []
       }
+      map_clue_finds: {
+        Row: {
+          character_id: string
+          clue_id: string
+          created_at: string
+          found: boolean
+          id: string
+        }
+        Insert: {
+          character_id: string
+          clue_id: string
+          created_at?: string
+          found?: boolean
+          id?: string
+        }
+        Update: {
+          character_id?: string
+          clue_id?: string
+          created_at?: string
+          found?: boolean
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_clue_finds_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       map_layouts: {
         Row: {
           background_url: string
+          clue_points: Json
           cols: number
           created_at: string
           fog: Json
@@ -656,6 +695,7 @@ export type Database = {
         }
         Insert: {
           background_url?: string
+          clue_points?: Json
           cols?: number
           created_at?: string
           fog?: Json
@@ -668,6 +708,7 @@ export type Database = {
         }
         Update: {
           background_url?: string
+          clue_points?: Json
           cols?: number
           created_at?: string
           fog?: Json

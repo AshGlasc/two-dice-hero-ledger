@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 const TABLES = [
   "app_settings", "gm_notes", "characters", "catalog_items", "monsters",
   "character_skills", "body_parts", "weapons", "backpack_items",
-  "battle_map", "battle_map_items", "map_layouts", "regional_maps", "regional_map_pins",
+  "battle_map", "battle_map_items", "map_clue_finds", "map_layouts", "regional_maps", "regional_map_pins",
   "combatants", "combat_state",
   "combat_events", "rolls", "phone_contacts", "messages", "phone_clues",
   "phone_gallery", "sanity_whispers", "whisper_presets",
@@ -27,6 +27,7 @@ const APPEND_ONLY: Table[] = [
 const CONFLICT_KEY: Partial<Record<Table, string>> = {
   character_skills: "character_id,skill_key",
   body_parts: "character_id,part_key",
+  map_clue_finds: "clue_id,character_id",
 };
 
 const PAGE = 1000;

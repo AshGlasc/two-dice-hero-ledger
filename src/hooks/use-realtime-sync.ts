@@ -146,6 +146,7 @@ export function useRealtimeSync() {
         queue(["battle_map"]);
       },
       battle_map_items: () => queue(["battle_map_items"]),
+      map_clue_finds: () => queue(["map_clue_finds"]),
       combat_events: () => queue(["combat_events"]),
       messages: (p) => {
         if (p.eventType === "INSERT") notifyMessage(p.new as unknown as Message);
@@ -176,6 +177,7 @@ export function useRealtimeSync() {
       combat_state: [["combat"]],
       battle_map: [["battle_map"]],
       battle_map_items: [["battle_map_items"]],
+      map_clue_finds: [["map_clue_finds"]],
       combat_events: [["combat_events"]],
       messages: [["messages"]],
       phone_contacts: [["phone_contacts"]],

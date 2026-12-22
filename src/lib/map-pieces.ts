@@ -295,6 +295,26 @@ export function placeRoom(
     }
 }
 
+/** Texto do botão: "Abrir porta", "Apagar luminária"… */
+export function actionName(piece: Piece) {
+  const next = pieceOf(piece.next ?? "")?.name ?? "";
+  const what = (piece.state && next ? next : piece.name).toLowerCase();
+  const to = (word: RegExp) => word.test(next.toLowerCase());
+  const from = (word: RegExp) => !!piece.state && word.test(piece.name.toLowerCase());
+  const verb = to(/quebrad/) ? "Quebrar"
+    : to(/cortad/) ? "Cortar"
+    : from(/cortad/) ? "Refazer"
+    : from(/abert/) ? "Fechar"
+    : to(/abert/) ? "Abrir"
+    : from(/apagad/) || to(/aces/) ? "Acender"
+    : to(/apagad/) || from(/aces/) ? "Apagar"
+    : from(/desligad/) ? "Ligar"
+    : to(/desligad/) || from(/ligad/) ? "Desligar"
+    : to(/ligad/) ? "Ligar"
+    : "Mexer em";
+  return `${verb} ${what}`;
+}
+
 /** Mexe no objeto da casa (abre, acende, quebra). Não altera o que recebeu. */
 export function toggleObject(
   tiles: Tiles,

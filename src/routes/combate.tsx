@@ -76,7 +76,7 @@ import {
   INITIATIVE_SKILL,
   attackOptionsForCharacter,
   attackOptionsForMonster,
-  canMoveThisTurn,
+  stepsLeft,
   canMoveTo,
   changeHp,
   cellKey,
@@ -567,7 +567,7 @@ function CombatPage() {
 
   const rollInitiative = async () => {
     const results = combat.combatants.map((x) => ({ x, r: roll2d6(x.initiative_bonus, null) }));
-    c.update.mutate(results.map(({ x, r }) => ({ id: x.id, patch: { initiative: r.total } })));
+    c.update.mutate(results.map(({ x, r }) => ({ id: x.id, patch: { initiative: r.total, moved_round: null } })));
     await logRolls(
       results.filter(({ x }) => seenByPlayers(x)).map(({ x, r }) => ({
         characterId: x.character_id,
@@ -1847,8 +1847,8 @@ function CombatPage() {
     void logCombatEvent(combatant, `${combatant.name} empurrou ${item.name}.`);
   };
 
-  /** Andar conta como o passo da rodada; colocar no mapa (ou tirar dele) não conta. */
-  const moveCombatant = (id: string, x: number | null, y: number | null) => {
+  /** Os passos somam no limite da rodada; colocar no mapa (ou tirar dele) não conta. */
+  const moveCombatant = (id: string, x: number | null, y: number | null, steps = 0) => {
     const who = combat.combatants.find((item) => item.id === id);
     if (x !== null && y !== null) {
       const occupiedCells = occupied();
@@ -1862,7 +1862,19 @@ function CombatPage() {
     }
     const stepped = state.active && x !== null && y !== null && who?.pos_x != null;
     c.update.mutate([
-      { id, patch: { pos_x: x, pos_y: y, ...(stepped ? { moved_round: state.round } : {}) } },
+      {
+        id,
+        patch: {
+          pos_x: x,
+          pos_y: y,
+          ...(stepped
+            ? {
+                moved_round: state.round,
+                moved_steps: (who.moved_round === state.round ? who.moved_steps : 0) + steps,
+              }
+            : {}),
+        },
+      },
     ]);
   };
 
@@ -1880,7 +1892,7 @@ function CombatPage() {
     current: x.id === state.current_combatant_id,
     conditions: x.conditions,
     moveRange: moveRangeOf(x),
-    moved: !canMoveThisTurn(x.moved_round, state.round, state.active),
+    stepsLeft: stepsLeft(x, state.round, state.active, moveRangeOf(x)),
   }));
 
   /** Mestre controla todos; jogador, o próprio personagem e os NPCs que recebeu. */
@@ -2276,6 +2288,8 @@ function CombatPage() {
                     combatActive={state.active}
                     currentCombatantId={state.current_combatant_id}
                     onMove={moveCombatant}
+                    people={group.characters}
+                    skillValue={(characterId, key) => skillValueFor(group, characterId, key)}
                     items={mapItemsWithIcons}
                     onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
                     onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}

@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Brush,
   CloudFog,
@@ -12,6 +12,7 @@ import {
   Paintbrush,
   Pencil,
   Ruler,
+  Search,
   Square,
   Undo2,
   X,
@@ -20,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
+import { ClueEditor, InvestigateDialog, SearchDialog } from "@/components/rpg/ClueDialogs";
 import { AttackFxLayer } from "@/components/rpg/AttackFxLayer";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
@@ -41,6 +43,7 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useBattleMap } from "@/hooks/use-battle-map";
 import {
   canMoveTo,
+  walkReach,
   walkSteps,
   cellKey,
   conditionEmoji,
@@ -55,8 +58,24 @@ import {
   type TerrainKey,
   type TileImages,
 } from "@/lib/combat";
+import {
+  canReachClue,
+  clearFinds,
+  clueId,
+  clueShown,
+  findOf,
+  newCluePoint,
+  parseCluePoints,
+  passiveNotices,
+  recordFind,
+  rollFinds,
+  type CluePoint,
+  type CluePoints,
+  type ClueReading,
+} from "@/lib/clues";
 import { fileToSmallImage } from "@/lib/image";
 import {
+  actionName,
   floorKey,
   LIGHT_KEY,
   lightSources,
@@ -70,8 +89,10 @@ import {
 import { READY_SCENES } from "@/lib/map-scenes";
 import { toggleMapObject } from "@/lib/map-toggle";
 import { usePlayerCharacterId } from "@/lib/player-character";
+import { logRolls } from "@/lib/roll-log";
+import { ALL_SKILLS, resolveRoll, roll2d6 } from "@/lib/skills";
 import { MapLayouts } from "@/components/rpg/MapLayouts";
-import type { BattleMap as MapRow, BattleMapItem } from "@/lib/rpg-queries";
+import { clueFindsQuery, type BattleMap as MapRow, type BattleMapItem } from "@/lib/rpg-queries";
 import { cn } from "@/lib/utils";
 
 export type MapToken = {
@@ -91,11 +112,11 @@ export type MapToken = {
   conditions?: string[];
   /** Casas por turno (= Motor). */
   moveRange?: number;
-  /** Já andou nesta rodada (`moved_round` = rodada atual). */
-  moved?: boolean;
+  /** Casas que ainda pode andar nesta rodada; null = sem limite (fora de combate). */
+  stepsLeft?: number | null;
 };
 
-type BrushKey = TerrainKey | "piece" | "room" | "erase" | "image" | "fog" | "reveal";
+type BrushKey = TerrainKey | "piece" | "room" | "erase" | "image" | "fog" | "reveal" | "clue";
 type Draft = { terrain: Terrain; tile_images: TileImages; fog: Fog };
 
 const CELL = 44;
@@ -119,11 +140,16 @@ export function BattleMap({
   onPushItem,
   onOpenChest,
   placement = null,
+  people = [],
+  skillValue = () => 0,
 }: {
   onOpenChest?: (itemId: string, tokenId: string | null) => void;
   map: MapRow;
   tokens: MapToken[];
-  onMove: (id: string, x: number | null, y: number | null) => void;
+  onMove: (id: string, x: number | null, y: number | null, steps?: number) => void;
+  /** Personagens da mesa e o valor de cada perícia, para os pontos de investigação. */
+  people?: { id: string; name: string }[];
+  skillValue?: (characterId: string, skillKey: string) => number;
   currentCombatantId?: string | null;
   combatActive?: boolean;
   items?: BattleMapItem[];
@@ -202,7 +228,22 @@ export function BattleMap({
     for (const item of items) cells.add(cellKey(item.x, item.y));
     return cells;
   }, [inside, items]);
-  const sel = tokens.find((t) => t.id === selected) ?? null;
+  /** Mestre move qualquer um; jogador, só quem ele comanda e, em combate, só na vez dele. */
+  const canSelectToken = (t: MapToken) => {
+    if (viewAsPlayers) return false;
+    if (isMaster) return true;
+    if (!myCharacterId) return false;
+    if (t.characterId !== myCharacterId && t.controllerId !== myCharacterId) return false;
+    return !combatActive || currentCombatantId === t.id;
+  };
+  /** Escolhido com um toque no rosto. */
+  const picked = tokens.find((t) => t.id === selected && canSelectToken(t)) ?? null;
+  // O jogador não precisa escolher o próprio personagem: ele já está pronto para andar.
+  const ready = isMaster
+    ? []
+    : tokens.filter((t) => canSelectToken(t) && !t.out && inside.includes(t));
+  const sel = picked ?? ready.find((t) => t.characterId === myCharacterId) ?? ready[0] ?? null;
+  const left = sel?.stepsLeft ?? null;
   const selRange = sel?.moveRange ?? MOVEMENT_RANGE;
   const itemDistances = useMemo(() => {
     if (sel?.x == null || sel.y == null) return new Map<string, number>();
@@ -220,8 +261,10 @@ export function BattleMap({
   const pressed = useRef<string | null>(null);
   const onGridClick = (e: React.MouseEvent) => {
     const { x, y } = cellAt(e);
-    if (pressed.current === cellKey(x, y)) void interact(x, y);
+    const same = pressed.current === cellKey(x, y);
     pressed.current = null;
+    // Só age ao soltar na mesma casa: arrastar para rolar a tela não anda nem abre porta.
+    if (same) tapCell(x, y);
   };
 
   const lastPainted = useRef<string | null>(null);
@@ -263,7 +306,7 @@ export function BattleMap({
         if (stamp) next.tile_images[k] = stamp;
       } else if (brush === "fog") next.fog[k] = true;
       else if (brush === "reveal") delete next.fog[k];
-      else next.terrain[k] = brush;
+      else if (brush !== "clue") next.terrain[k] = brush;
       return next;
     });
   };
@@ -331,7 +374,7 @@ export function BattleMap({
     if (!scene) return;
     if (
       !window.confirm(
-        `Trocar o mapa atual por "${scene.name}"? O desenho, a névoa e os post-its de agora somem. Baús, itens e personagens continuam nas mesmas casas.`,
+        `Trocar o mapa atual por "${scene.name}"? O desenho, a névoa, os post-its e os pontos de investigação de agora somem. Baús, itens e personagens continuam nas mesmas casas.`,
       )
     )
       return;
@@ -346,6 +389,7 @@ export function BattleMap({
         tile_images: scene.tile_images,
         fog: {},
         gm_tile_notes: {},
+        clue_points: {},
       },
       { onSuccess: () => toast.success(`Cenário "${scene.name}" montado.`) },
     );
@@ -393,7 +437,7 @@ export function BattleMap({
   };
 
   const clearScene = async () => {
-    if (!window.confirm("Limpar todo o cenário, incluindo terreno, névoa, notas e itens?")) return;
+    if (!window.confirm("Limpar todo o cenário, incluindo terreno, névoa, notas, pontos de investigação e itens?")) return;
     setClearingScene(true);
     try {
       const { error } = await supabase
@@ -412,7 +456,7 @@ export function BattleMap({
     setDraft(null);
     setHistory([]);
     saveMap.mutate(
-      { terrain: {}, tile_images: {}, fog: {}, gm_tile_notes: {} },
+      { terrain: {}, tile_images: {}, fog: {}, gm_tile_notes: {}, clue_points: {} },
       {
         onSuccess: async () => {
           setDraft(null);
@@ -427,22 +471,6 @@ export function BattleMap({
     );
   };
 
-  /**
-   * Verifica se o jogador (ou mestre) pode mover o token `t`.
-   * Regras:
-   *  – Mestre: pode mover qualquer um.
-   *  – Jogador: só pode mover SEU token de personagem.
-   *  – Em combate ativo: só pode mover quando for o turno do SEU combatant.
-   */
-  const canSelectToken = (t: MapToken) => {
-    if (viewAsPlayers) return false;
-    if (isMaster) return true;
-    if (!myCharacterId) return false;
-    if (t.characterId !== myCharacterId && t.controllerId !== myCharacterId) return false;
-    if (combatActive && currentCombatantId !== t.id) return false;
-    return true;
-  };
-
   const onGridDown = (e: React.PointerEvent) => {
     pressed.current = null;
     if (e.button !== 0) return;
@@ -453,6 +481,12 @@ export function BattleMap({
         return;
       }
       placement.onPlace(x, y);
+      return;
+    }
+    if (editing && brush === "clue") {
+      const { x, y } = cellAt(e);
+      const cell = cellKey(x, y);
+      setEditingClue({ cell, point: clues[cell] ?? newCluePoint(), isNew: !clues[cell] });
       return;
     }
     if (editing) {
@@ -468,60 +502,286 @@ export function BattleMap({
       return;
     }
     const { x, y } = cellAt(e);
-    const thing = parsePiece(images[cellKey(x, y)]);
-    if (
-      thing?.piece.next &&
-      !measuring &&
-      !viewAsPlayers &&
-      (viewerIsMaster || !fog[cellKey(x, y)]) &&
-      // Com alguém selecionado, tocar numa casa livre é andar; numa porta fechada, é abrir.
-      (!sel || thing.piece.terrain === "wall")
-    ) {
-      // Só age ao soltar: arrastar para rolar a tela não abre a porta.
-      pressed.current = cellKey(x, y);
+    pressed.current = cellKey(x, y);
+  };
+
+  const tapCell = (x: number, y: number) => {
+    const key = cellKey(x, y);
+    if (measuring && !picked) {
+      setHoverCell({ x, y });
       return;
     }
-    if (!sel) return;
-    if (sel.x === x && sel.y === y) return;
-    // Em combate cada um anda 1 vez por rodada, até `moveRange` casas (Motor). Jogador não passa
-    // disso; o mestre pode abrir exceção (reposicionar, efeito de cena) depois de confirmar.
-    if (combatActive && sel.moved) {
-      if (!isMaster) {
-        toast.error("Você já andou nesta rodada. Espere a próxima.");
-        setSelected(null);
+    const thing = parsePiece(images[key]);
+    if (thing?.piece.next && !measuring && !viewAsPlayers && (viewerIsMaster || !fog[key])) {
+      const closed = thing.piece.terrain === "wall";
+      const openPassage = !closed && pieceOf(thing.piece.next)?.terrain === "wall";
+      // Porta aberta é caminho. Quem tocou no rosto antes também pode pisar em cima das coisas.
+      if (closed || !sel || (!picked && !openPassage)) {
+        const near = (cx: number, cy: number) => gridDistance(cx, cy, x, y) <= 1;
+        if (viewerIsMaster || sel?.x == null || sel.y == null || near(sel.x, sel.y))
+          void interact(x, y);
+        else approach(near);
         return;
       }
-      if (!confirm(`${sel.name} já andou nesta rodada. Mover mesmo assim?`)) return;
     }
+    walkTo(x, y);
+  };
+
+  const others = () => {
+    const cells = new Set(occupied);
+    if (sel?.x != null && sel.y != null) cells.delete(cellKey(sel.x, sel.y));
+    return cells;
+  };
+
+  /** Anda até a casa livre mais próxima que serve para o que o jogador tocou. */
+  const approach = (goodCell: (x: number, y: number) => boolean) => {
+    if (sel?.x == null || sel.y == null) return;
+    const busy = others();
+    const best = [...walkReach({ x: sel.x, y: sel.y }, map.cols, map.rows, terrain)]
+      .map(([key, steps]) => {
+        const [x = 0, y = 0] = key.split(",").map(Number);
+        return { key, x, y, steps };
+      })
+      .find((c) => c.steps > 0 && !busy.has(c.key) && goodCell(c.x, c.y));
+    if (!best) toast("Não dá para chegar perto disso agora.");
+    else if (left !== null && best.steps > left)
+      toast(`Fica a ${best.steps} ${best.steps === 1 ? "casa" : "casas"}. Nesta rodada você ainda anda ${left}.`);
+    else onMove(sel.id, best.x, best.y, best.steps);
+  };
+
+  const walkTo = (x: number, y: number) => {
+    if (!sel) return;
+    if (sel.x === x && sel.y === y) return;
     const steps =
       // Fora do mapa (ele encolheu): pode voltar para qualquer casa livre.
       sel.x === null || sel.y === null || sel.x >= map.cols || sel.y >= map.rows
         ? 0
         : walkSteps({ x: sel.x, y: sel.y }, { x, y }, map.cols, map.rows, terrain);
+    // Na névoa a resposta é sempre a mesma, para não contar o que tem ali.
+    if (!isMaster && fog[cellKey(x, y)] && steps === null) {
+      toast("Não dá para ir aí.");
+      return;
+    }
     if (steps === null && !isMaster) {
       toast("Tem parede ou porta fechada no caminho.");
       return;
     }
-    if (combatActive && steps !== null) {
-      if (steps > selRange) {
-        if (!isMaster) {
-          toast.error(`Você anda até ${selRange} casas por rodada (seu Motor).`);
-          return;
-        }
-        if (!confirm(`${sel.name} anda até ${selRange} casas. Mover ${steps} casas mesmo assim?`)) {
-          return;
-        }
-      }
-    }
-    const others = new Set(occupied);
-    if (sel.x !== null && sel.y !== null) others.delete(cellKey(sel.x, sel.y));
-    if (!canMoveTo(x, y, map.cols, map.rows, terrain, others)) {
+    if (!canMoveTo(x, y, map.cols, map.rows, terrain, others())) {
       toast("Não dá para ir aí.");
       return;
     }
-    onMove(sel.id, x, y);
-    if (!measuring) setSelected(null);
+    // Em combate, os passos somam até `moveRange` (Motor). O mestre pode abrir exceção.
+    const cost = steps ?? selRange;
+    if (left !== null && cost > left) {
+      if (!isMaster) {
+        toast.error(
+          left > 0
+            ? `São ${cost} casas e você ainda anda ${left} nesta rodada.`
+            : "Você já andou tudo nesta rodada. Espere a próxima.",
+        );
+        return;
+      }
+      if (!confirm(`${sel.name} ainda anda ${left} casas nesta rodada. Mover mesmo assim?`)) return;
+    }
+    onMove(sel.id, x, y, cost);
+    if (isMaster && !measuring) setSelected(null);
   };
+
+  // ---------- Pontos de investigação ----------
+  const { data: finds } = useQuery(clueFindsQuery);
+  const clues = useMemo(() => parseCluePoints(map.clue_points), [map.clue_points]);
+  const [editingClue, setEditingClue] = useState<{
+    cell: string;
+    point: CluePoint;
+    isNew: boolean;
+  } | null>(null);
+  const [examining, setExamining] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const cluesOnMap = useMemo(
+    () =>
+      Object.entries(clues).flatMap(([cell, point]) => {
+        const [x = 0, y = 0] = cell.split(",").map(Number);
+        return x < map.cols && y < map.rows ? [{ cell, x, y, point }] : [];
+      }),
+    [clues, map.cols, map.rows],
+  );
+  const shownClues = cluesOnMap.filter(
+    ({ cell, point }) =>
+      viewerIsMaster || (!fog[cell] && clueShown(point, finds ?? [], viewerCharacterId)),
+  );
+  const inReach = (t: MapToken | null, c: { x: number; y: number; point: CluePoint }) =>
+    t?.x != null &&
+    t.y != null &&
+    canReachClue({ x: t.x, y: t.y }, c, c.point.range, map.cols, map.rows, terrain);
+  const explorer = sel?.characterId && !sel.out ? people.find((p) => p.id === sel.characterId) : null;
+
+  const saveClues = (next: CluePoints) =>
+    saveMap.mutate({ clue_points: next as unknown as MapRow["clue_points"] });
+  const refreshFinds = () => qc.invalidateQueries({ queryKey: clueFindsQuery.queryKey });
+
+  // Percepção passiva: chegou perto e é bom o bastante, percebe sem rolar. O aparelho do jogador
+  // e o do mestre conferem; o banco só aceita a primeira vez.
+  const noticing = useRef(new Set<string>());
+  useEffect(() => {
+    if (!finds || editing || draft) return;
+    for (const token of inside) {
+      const who = token.characterId;
+      if (!who || token.out || (!isMaster && who !== myCharacterId)) continue;
+      for (const clue of cluesOnMap) {
+        if (fog[clue.cell]) continue;
+        const notices = passiveNotices(clue.point, who, finds, (key) => skillValue(who, key));
+        if (!notices.length || !inReach(token, clue)) continue;
+        for (const reading of notices) {
+          const id = `${who}|${clueId(clue.point, reading)}`;
+          if (noticing.current.has(id)) continue;
+          noticing.current.add(id);
+          recordFind(clue.point, reading, who, true, findOf(finds, who, clue.point, reading))
+            .then(refreshFinds)
+            .catch((error: unknown) => console.error("Falha na percepção passiva.", error))
+            .finally(() => setTimeout(() => noticing.current.delete(id), 10_000));
+        }
+      }
+    }
+  });
+
+  // O mestre fica sabendo quando alguém descobre algo.
+  const knownFinds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!finds) return;
+    const found = finds.filter((f) => f.found);
+    const before = knownFinds.current;
+    knownFinds.current = new Set(found.map((f) => f.id));
+    if (!before || !isMaster) return;
+    const told = new Set<string>();
+    for (const f of found) {
+      if (before.has(f.id)) continue;
+      const name = people.find((p) => p.id === f.character_id)?.name ?? "Alguém";
+      const point = Object.values(clues).find((p) => f.clue_id.startsWith(`${p.id}:`));
+      if (!point || told.has(`${f.character_id}|${point.id}`)) continue;
+      told.add(`${f.character_id}|${point.id}`);
+      toast.success(`${name} descobriu algo em "${point.title}".`);
+    }
+  }, [finds, isMaster, people, clues]);
+
+  const skillName = (key: string) => ALL_SKILLS.find((s) => s.key === key)?.name ?? key;
+
+  const examine = async (point: CluePoint, reading: ClueReading) => {
+    if (!explorer) return;
+    setExamining(null);
+    const result = roll2d6(skillValue(explorer.id, reading.skill), reading.difficulty);
+    const found = rollFinds(result, reading.difficulty);
+    try {
+      if (!(await recordFind(point, reading, explorer.id, found))) {
+        toast("Essa tentativa já foi feita.");
+        return;
+      }
+      await logRolls([
+        {
+          characterId: explorer.id,
+          characterName: explorer.name,
+          // A mesa toda lê as rolagens: um lugar escondido não pode ser entregue ali.
+          label: `${skillName(reading.skill)}: ${point.visible ? point.title : "procurando em volta"}`,
+          result: point.visible ? result : resolveRoll(result.dice, result.modifier, null),
+        },
+      ]);
+      if (!found) toast("Nada de útil. Outra perícia pode notar outra coisa.");
+    } catch (error) {
+      toast.error(`Não deu para investigar: ${(error as Error).message}`);
+    } finally {
+      void refreshFinds();
+    }
+  };
+
+  /** Rola uma perícia no lugar onde está. Falhar e não haver nada dão a mesma resposta. */
+  const searchAround = async (skillKey: string) => {
+    if (!explorer || !sel) return;
+    setSearching(false);
+    const result = roll2d6(skillValue(explorer.id, skillKey), null);
+    let discovered = false;
+    try {
+      for (const clue of cluesOnMap) {
+        if (fog[clue.cell] || !inReach(sel, clue)) continue;
+        for (const reading of clue.point.readings) {
+          if (reading.skill !== skillKey || findOf(finds ?? [], explorer.id, clue.point, reading))
+            continue;
+          const found = rollFinds(result, reading.difficulty);
+          if ((await recordFind(clue.point, reading, explorer.id, found)) && found) discovered = true;
+        }
+      }
+      await logRolls([
+        {
+          characterId: explorer.id,
+          characterName: explorer.name,
+          label: `${skillName(skillKey)}: procurando em volta`,
+          result,
+        },
+      ]);
+      if (!discovered) toast("Nada chama a sua atenção.");
+    } catch (error) {
+      toast.error(`Não deu para procurar: ${(error as Error).message}`);
+    } finally {
+      void refreshFinds();
+    }
+  };
+
+  const tapClue = (clue: (typeof cluesOnMap)[number]) => {
+    if (viewerIsMaster) {
+      setEditingClue({ cell: clue.cell, point: clue.point, isNew: false });
+      return;
+    }
+    const knows = clue.point.readings.some((r) => findOf(finds ?? [], myCharacterId, clue.point, r)?.found);
+    if (!sel || inReach(sel, clue) || knows) setExamining(clue.cell);
+    else
+      approach((x, y) =>
+        canReachClue({ x, y }, clue, clue.point.range, map.cols, map.rows, terrain),
+      );
+  };
+
+  /** Coisas ao alcance da mão: vira um botão para cada uma. */
+  const nearby: { key: string; label: string; run: () => void }[] = [];
+  if (sel?.x != null && sel.y != null && !editing && !placement && !sel.out) {
+    const at = { x: sel.x, y: sel.y };
+    for (const clue of shownClues)
+      if (explorer && inReach(sel, clue))
+        nearby.push({
+          key: clue.cell,
+          label: `Investigar: ${clue.point.title}`,
+          run: () => setExamining(clue.cell),
+        });
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cell = cellKey(at.x + dx, at.y + dy);
+        const piece = parsePiece(images[cell])?.piece;
+        if (!piece?.next || (!viewerIsMaster && fog[cell])) continue;
+        const looks = viewerIsMaster ? piece : (pieceOf(piece.looksLike ?? "") ?? piece);
+        nearby.push({
+          key: `o${cell}`,
+          label: actionName(looks),
+          run: () => void interact(at.x + dx, at.y + dy),
+        });
+      }
+    for (const item of items) {
+      if (gridDistance(at.x, at.y, item.x, item.y) > 1) continue;
+      if (!viewerIsMaster && fog[cellKey(item.x, item.y)]) continue;
+      if (item.is_chest)
+        nearby.push({ key: item.id, label: `Abrir ${item.name}`, run: () => onOpenChest?.(item.id, sel.id) });
+      else if (item.collectible && sel.characterId)
+        nearby.push({ key: item.id, label: `Pegar ${item.name}`, run: () => onPickItem?.(item.id, sel.id) });
+      if (item.movable && sel.characterId)
+        nearby.push({ key: `e${item.id}`, label: `Empurrar ${item.name}`, run: () => onPushItem?.(item.id, sel.id) });
+    }
+  }
+  const examined = examining ? clues[examining] : undefined;
+  const examinedAt = cluesOnMap.find((c) => c.cell === examining);
+  const examiner = explorer ?? people.find((p) => p.id === myCharacterId);
+
+  /** Casas que dá para alcançar nesta rodada. */
+  const reachable =
+    sel?.x != null && sel.y != null && left && !editing && !placement
+      ? [...walkReach({ x: sel.x, y: sel.y }, map.cols, map.rows, terrain, left)].filter(
+          ([key, steps]) => steps > 0 && !occupied.has(key) && (viewerIsMaster || !fog[key]),
+        )
+      : [];
 
   const gmTileNotes = useMemo(() => {
     return (map.gm_tile_notes ?? {}) as Record<string, string>;
@@ -764,6 +1024,8 @@ export function BattleMap({
                   ? "Pinte para revelar as casas escondidas."
                   : brush === "room"
                     ? `Arraste para desenhar uma sala com ${pieceOf(roomWall)?.name.toLowerCase()} e piso de ${pieceOf(roomFloor)?.name.toLowerCase()}.`
+                    : brush === "clue"
+                      ? "Toque numa casa para marcar um ponto de investigação."
                     : brush === "piece"
                       ? `Pinte as casas com: ${pieceOf(pieceId)?.name}.`
                   : brush === "image"
@@ -772,9 +1034,11 @@ export function BattleMap({
               : measuring && sel
                 ? `Medição: ${hoverCell ? gridDistance(sel.x ?? 0, sel.y ?? 0, hoverCell.x, hoverCell.y) : "—"} quadrados (alcance ${selRange}).`
                 : sel
-                  ? sel.moved && combatActive
-                    ? `${sel.name} já andou nesta rodada.`
-                    : `Toque numa casa para mover ${sel.name} (até ${selRange} casas${combatActive ? ", 1 vez por rodada" : ""}).`
+                  ? left === 0
+                    ? `${sel.name} já andou tudo nesta rodada.`
+                    : left !== null
+                      ? `Toque numa casa para mover ${sel.name}. Ainda anda ${left} de ${selRange} casas, de uma vez ou aos poucos.`
+                      : `Toque numa casa, porta ou objeto: ${sel.name} vai até lá.`
                   : combatActive && !isMaster && currentCombatantId
                     ? (() => {
                         const currentToken = tokens.find((t) => t.id === currentCombatantId);
@@ -786,7 +1050,9 @@ export function BattleMap({
                         }
                         return `Vez de ${currentToken?.name ?? "outro combatente"}. Aguarde seu turno.`;
                       })()
-                    : "Toque num rosto e depois numa casa para andar."}
+                    : isMaster
+                      ? "Toque num rosto e depois numa casa para andar."
+                      : "Seu personagem ainda não está neste mapa."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -973,6 +1239,14 @@ export function BattleMap({
               onClick={() => setBrush("erase")}
             >
               <Eraser /> Borracha
+            </Button>
+            <Button
+              size="sm"
+              variant={brush === "clue" ? "default" : "outline"}
+              aria-pressed={brush === "clue"}
+              onClick={() => setBrush("clue")}
+            >
+              <Search /> Ponto de investigação
             </Button>
             <Button size="sm" variant="outline" disabled={history.length === 0} onClick={undo}>
               <Undo2 /> Desfazer
@@ -1242,10 +1516,13 @@ export function BattleMap({
                       if (item.is_chest) {
                         if (viewerIsMaster) onOpenChest?.(item.id, sel?.id ?? null);
                         else if (adjacent && sel) onOpenChest?.(item.id, sel.id);
-                        else toast("Selecione seu personagem ao lado do baú para abrir.");
+                        else if (sel) approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1);
+                        else toast("Chegue ao lado do baú, na sua vez, para abrir.");
                         return;
                       }
                       if (adjacent && item.collectible && sel) onPickItem?.(item.id, sel.id);
+                      else if (!adjacent && sel && !isMaster)
+                        approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1);
                     }}
                   >
                     {item.image_url ? (
@@ -1265,7 +1542,7 @@ export function BattleMap({
                       item.name.slice(0, 1).toLocaleUpperCase("pt-BR")
                     )}
                   </button>
-                  {adjacent && item.movable && sel && (
+                  {adjacent && item.movable && sel?.characterId && (
                     <button
                       type="button"
                       aria-label={`Empurrar ${item.name}`}
@@ -1280,6 +1557,65 @@ export function BattleMap({
                 </div>
               );
             })}
+
+          {reachable.map(([key, steps]) => {
+            const [x = 0, y = 0] = key.split(",").map(Number);
+            return (
+              <span
+                key={key}
+                title={`${steps} ${steps === 1 ? "casa" : "casas"}`}
+                className="pointer-events-none absolute left-0 top-0 grid place-items-center"
+                style={{ width: CELL, height: CELL, transform: `translate(${x * CELL}px, ${y * CELL}px)` }}
+              >
+                <span className="size-2.5 rounded-full border border-background bg-primary/80" />
+              </span>
+            );
+          })}
+
+          {shownClues.map((clue) => {
+            const done = clue.point.readings.every((r) => findOf(finds ?? [], viewerCharacterId, clue.point, r));
+            // Se a casa já tem alguém, um item ou algo que se mexe, o ponto vira uma marca no canto.
+            const small =
+              occupied.has(clue.cell) ||
+              placed.some((t) => cellKey(t.x!, t.y!) === clue.cell) ||
+              !!parsePiece(images[clue.cell])?.piece.next;
+            return (
+              <button
+                key={clue.cell}
+                type="button"
+                aria-label={`Ponto de investigação: ${clue.point.title}`}
+                title={clue.point.title}
+                onPointerDown={(e) => {
+                  if (!editing) e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!viewAsPlayers) tapClue(clue);
+                }}
+                className={cn(
+                  "absolute left-0 top-0 grid place-items-center",
+                  small ? "z-20" : "z-10",
+                  (editing || placement) && "pointer-events-none",
+                )}
+                style={{
+                  width: small ? 22 : CELL,
+                  height: small ? 22 : CELL,
+                  transform: `translate(${clue.x * CELL}px, ${clue.y * CELL}px)`,
+                }}
+              >
+                <span
+                  className={cn(
+                    "grid place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-paint",
+                    small ? "size-5" : "size-7",
+                    !viewerIsMaster && done && "opacity-60",
+                    viewerIsMaster && !clue.point.visible && "border-dashed border-primary bg-background text-primary",
+                  )}
+                >
+                  <Search className={small ? "size-3" : "size-4"} />
+                </span>
+              </button>
+            );
+          })}
 
           {placed.map((t) => (
             <button
@@ -1325,7 +1661,7 @@ export function BattleMap({
                     "relative size-9 text-xs shadow-paint",
                     t.out && "opacity-50 grayscale",
                     t.current && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-                    selected === t.id && "ring-4 ring-foreground",
+                    sel?.id === t.id && (picked ? "ring-4 ring-foreground" : "ring-2 ring-foreground"),
                   )}
                 />
                 {t.conditions && t.conditions.length > 0 && (
@@ -1379,7 +1715,32 @@ export function BattleMap({
         </div>
       </div>
 
-      {(tray.length > 0 || sel) && !editing && (
+      {!editing && !placement && (nearby.length > 0 || (explorer && sel?.x != null)) && (
+        <div
+          className="sticky bottom-28 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2 shadow-paint md:bottom-14"
+          role="group"
+          aria-label="Ações por perto"
+        >
+          {nearby.map((action) => (
+            <Button
+              key={action.key}
+              size="sm"
+              variant="secondary"
+              className="max-w-full"
+              onClick={action.run}
+            >
+              <span className="truncate">{action.label}</span>
+            </Button>
+          ))}
+          {explorer && (
+            <Button size="sm" variant="outline" onClick={() => setSearching(true)}>
+              <Search /> Procurar em volta
+            </Button>
+          )}
+        </div>
+      )}
+
+      {(tray.length > 0 || picked) && !editing && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border p-2">
           {tray.length > 0 && (
             <span className="label-caps px-1 text-muted-foreground">Fora do mapa:</span>
@@ -1411,20 +1772,67 @@ export function BattleMap({
               {t.name}
             </button>
           ))}
-          {sel && sel.x !== null && (
+          {picked && picked.x !== null && (
             <Button
               size="sm"
               variant="ghost"
               className="ml-auto"
               onClick={() => {
-                onMove(sel.id, null, null);
+                onMove(picked.id, null, null);
                 setSelected(null);
               }}
             >
-              <LogOut /> Tirar {sel.name} do mapa
+              <LogOut /> Tirar {picked.name} do mapa
             </Button>
           )}
         </div>
+      )}
+
+      {editingClue && (
+        <ClueEditor
+          key={editingClue.point.id}
+          point={editingClue.point}
+          isNew={editingClue.isNew}
+          people={people}
+          finds={finds ?? []}
+          skillValue={skillValue}
+          onClose={() => setEditingClue(null)}
+          onSave={(point) => {
+            saveClues({ ...clues, [editingClue.cell]: point });
+            setEditingClue(null);
+          }}
+          onDelete={() => {
+            if (!window.confirm(`Apagar o ponto "${editingClue.point.title}"?`)) return;
+            const { [editingClue.cell]: _gone, ...rest } = clues;
+            saveClues(rest);
+            setEditingClue(null);
+          }}
+          onReset={() => {
+            clearFinds(editingClue.point)
+              .then(() => toast.success("Todos podem tentar de novo aqui."))
+              .catch((error: Error) => toast.error(`Não deu para liberar: ${error.message}`))
+              .finally(() => void refreshFinds());
+          }}
+        />
+      )}
+      {examined && examiner && (
+        <InvestigateDialog
+          point={examined}
+          person={examiner}
+          finds={finds ?? []}
+          skillValue={skillValue}
+          near={!!explorer && !!examinedAt && !!inReach(sel, examinedAt)}
+          onRoll={(reading) => void examine(examined, reading)}
+          onClose={() => setExamining(null)}
+        />
+      )}
+      {searching && explorer && (
+        <SearchDialog
+          person={explorer}
+          skillValue={skillValue}
+          onRoll={(key) => void searchAround(key)}
+          onClose={() => setSearching(false)}
+        />
       )}
 
       {/* Modal Post-it Secreto nos Ladrilhos */}

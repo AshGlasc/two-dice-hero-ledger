@@ -4,7 +4,7 @@ import {
   armorReductionForTarget,
   attackOptionsForCharacter,
   attackOptionsForMonster,
-  canMoveThisTurn,
+  stepsLeft,
   canMoveTo,
   walkSteps,
   changeHp,
@@ -161,11 +161,13 @@ describe("esquiva", () => {
 });
 
 describe("movimento por rodada", () => {
-  it("anda 1 vez por rodada em combate; fora de combate não há limite", () => {
-    expect(canMoveThisTurn(null, 1, true)).toBe(true);
-    expect(canMoveThisTurn(1, 1, true)).toBe(false);
-    expect(canMoveThisTurn(1, 2, true)).toBe(true);
-    expect(canMoveThisTurn(2, 2, false)).toBe(true);
+  it("anda em partes até o limite da rodada; fora de combate não há limite", () => {
+    const who = (moved_round: number | null, moved_steps: number) => ({ moved_round, moved_steps });
+    expect(stepsLeft(who(null, 0), 1, true, 4)).toBe(4);
+    expect(stepsLeft(who(1, 3), 1, true, 4)).toBe(1);
+    expect(stepsLeft(who(1, 9), 1, true, 4)).toBe(0);
+    expect(stepsLeft(who(1, 4), 2, true, 4)).toBe(4);
+    expect(stepsLeft(who(2, 4), 2, false, 4)).toBeNull();
   });
 
   it("personagem anda o valor do Motor (mínimo 1)", () => {

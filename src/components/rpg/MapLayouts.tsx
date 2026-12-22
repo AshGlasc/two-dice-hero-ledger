@@ -31,6 +31,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
       terrain: map.terrain ?? {},
       tile_images: map.tile_images ?? {},
       fog: map.fog ?? {},
+      clue_points: map.clue_points ?? {},
     });
     if (error) {
       toast.error("Não foi possível salvar o layout.");
@@ -43,7 +44,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
   const load = async () => {
     const l = layouts.find((x) => x.id === pick);
     if (!l) return;
-    if (!confirm(`Trocar o mapa atual por "${l.name}"? Baús e itens atuais do mapa serão trocados pelos do layout.`)) return;
+    if (!confirm(`Trocar o mapa atual por "${l.name}"? Baús, itens e pontos de investigação atuais serão trocados pelos do layout.`)) return;
     const saved = Array.isArray(l.items) ? (l.items as Record<string, unknown>[]) : [];
     const { error: delError } = await supabase
       .from("battle_map_items")
@@ -69,6 +70,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
       terrain: l.terrain as Terrain,
       tile_images: l.tile_images as TileImages,
       fog: l.fog as Fog,
+      clue_points: l.clue_points ?? {},
     });
     toast.success(`Layout "${l.name}" carregado.`);
   };

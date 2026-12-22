@@ -207,6 +207,7 @@ export const combatQuery = queryOptions({
 
 export type BattleMap = Tables["battle_map"]["Row"];
 export type BattleMapItem = Tables["battle_map_items"]["Row"];
+export type MapClueFind = Tables["map_clue_finds"]["Row"];
 export type CombatEvent = Tables["combat_events"]["Row"];
 
 export const EMPTY_MAP: BattleMap = {
@@ -219,6 +220,7 @@ export const EMPTY_MAP: BattleMap = {
   tile_images: {},
   fog: {},
   gm_tile_notes: {},
+  clue_points: {},
   updated_at: "",
 };
 
@@ -238,6 +240,18 @@ export const battleMapItemsQuery = queryOptions({
       .from("battle_map_items")
       .select("*")
       .order("created_at", { ascending: true });
+    if (error) throw error;
+    return data ?? [];
+  },
+});
+
+export const clueFindsQuery = queryOptions({
+  queryKey: ["map_clue_finds"],
+  queryFn: async (): Promise<MapClueFind[]> => {
+    const { data, error } = await supabase
+      .from("map_clue_finds")
+      .select("*")
+      .order("created_at", { ascending: false });
     if (error) throw error;
     return data ?? [];
   },

@@ -15,6 +15,7 @@ type MapPatch = Partial<
     | "tile_images"
     | "fog"
     | "gm_tile_notes"
+    | "clue_points"
   >
 >;
 const KEY = ["battle_map"];
