@@ -151,6 +151,62 @@ export function nextTurn(order: TurnSlot[], currentId: string | null, round: num
   return { currentId: order[idx]!.id, round: nextRound };
 }
 
+/** Rodadas restantes de cada condição, ignorando valores inválidos. */
+export function parseDurations(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter((entry): entry is [string, number] => typeof entry[1] === "number"),
+  );
+}
+
+type TurnCombatant = Orderable & {
+  kind: string;
+  hp_current: number;
+  conditions: string[];
+  condition_durations: unknown;
+  defending: boolean;
+};
+
+export type TurnPatch = {
+  conditions?: string[];
+  condition_durations?: Record<string, number>;
+  defending?: boolean;
+};
+
+/**
+ * Tudo o que muda ao passar a vez: quem é o próximo e um único ajuste por combatente.
+ * Rodada nova desconta 1 das durações; "Hesitante" sai de quem acabou de agir; "Defender"
+ * acaba quando a vez de quem se defendeu chega de novo.
+ */
+export function planNextTurn(
+  combatants: TurnCombatant[],
+  currentId: string | null,
+  round: number,
+) {
+  const slots = sortByInitiative(combatants).map((x) => ({
+    id: x.id,
+    out: x.kind === "monster" && x.hp_current <= 0,
+  }));
+  const next = nextTurn(slots, currentId, round);
+  const patches = combatants.flatMap((x) => {
+    const patch: TurnPatch = {};
+    let conditions = x.conditions;
+    if (x.id === currentId) conditions = conditions.filter((c) => c !== "Hesitante");
+    const durations = Object.entries(parseDurations(x.condition_durations));
+    if (next.round !== round && durations.length > 0) {
+      const expired = durations.filter(([, left]) => left <= 1).map(([name]) => name);
+      conditions = conditions.filter((c) => !expired.includes(c));
+      patch.condition_durations = Object.fromEntries(
+        durations.filter(([, left]) => left > 1).map(([name, left]) => [name, left - 1]),
+      );
+    }
+    if (conditions.length !== x.conditions.length) patch.conditions = conditions;
+    if (x.id === next.currentId && x.defending) patch.defending = false;
+    return Object.keys(patch).length > 0 ? [{ id: x.id, patch }] : [];
+  });
+  return { ...next, patches };
+}
+
 /** Volta a vez para o anterior (sem nunca ir abaixo da rodada 1). */
 export function previousTurn(order: TurnSlot[], currentId: string | null, round: number) {
   if (order.length === 0) return { currentId: null, round };

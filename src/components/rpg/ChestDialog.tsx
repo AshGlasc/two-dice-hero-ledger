@@ -39,13 +39,14 @@ export function ChestDialog({
   catalogItems: CatalogItemRow[];
   /** Quem pode receber o item (jogador: só o próprio personagem; mestre: qualquer um). */
   takers: { id: string; name: string }[];
-  onTake: (entry: ChestEntry, characterId: string) => void;
+  onTake: (entry: ChestEntry, characterId: string) => Promise<void>;
   onAdd: (catalogItemId: string) => void;
   onRemove: (uid: string) => void;
   onUpdate: (patch: { name?: string; image_url?: string }) => void;
   onDelete: () => void;
 }) {
   const [addId, setAddId] = useState("");
+  const [taking, setTaking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const taker = takers[0];
 
@@ -135,7 +136,14 @@ export function ChestDialog({
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{entry.name}</span>
                   {taker && (
-                    <Button size="sm" onClick={() => onTake(entry, taker.id)}>
+                    <Button
+                      size="sm"
+                      disabled={taking}
+                      onClick={() => {
+                        setTaking(true);
+                        void onTake(entry, taker.id).finally(() => setTaking(false));
+                      }}
+                    >
                       Pegar
                     </Button>
                   )}

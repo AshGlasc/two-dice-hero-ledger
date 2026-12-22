@@ -9,12 +9,42 @@ import { Button } from "@/components/ui/button";
 const TABLES = [
   "app_settings", "gm_notes", "characters", "catalog_items", "monsters",
   "character_skills", "body_parts", "weapons", "backpack_items",
-  "battle_map", "battle_map_items", "map_layouts", "combatants", "combat_state",
+  "battle_map", "battle_map_items", "map_layouts", "regional_maps", "regional_map_pins",
+  "combatants", "combat_state",
   "combat_events", "rolls", "phone_contacts", "messages", "phone_clues",
   "phone_gallery", "sanity_whispers", "whisper_presets",
 ] as const;
 
-type Backup = { version: 1; created_at: string; tables: Record<string, unknown[]> };
+type Table = (typeof TABLES)[number];
+type Row = Record<string, unknown>;
+
+/** O banco não deixa editar estas tabelas: linha que ainda existe é mantida, a que sumiu volta. */
+const APPEND_ONLY: Table[] = [
+  "rolls", "messages", "combat_events", "sanity_whispers", "phone_clues", "phone_gallery",
+];
+
+/** Tabelas com uma linha por personagem + chave: o id pode ter mudado desde o backup. */
+const CONFLICT_KEY: Partial<Record<Table, string>> = {
+  character_skills: "character_id,skill_key",
+  body_parts: "character_id,part_key",
+};
+
+const PAGE = 1000;
+const BATCH = 200;
+
+/** O banco devolve no máximo 1000 linhas por vez. */
+async function readAll(table: Table) {
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from(table).select("*").order("id").range(from, from + PAGE - 1);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    rows.push(...((data ?? []) as Row[]));
+    if ((data?.length ?? 0) < PAGE) return rows;
+  }
+}
+
+type Backup = { version: 1; created_at: string; tables: Record<string, Row[]> };
 
 export function BackupSection() {
   const qc = useQueryClient();
@@ -24,12 +54,8 @@ export function BackupSection() {
   async function exportAll() {
     setBusy(true);
     try {
-      const tables: Record<string, unknown[]> = {};
-      for (const t of TABLES) {
-        const { data, error } = await supabase.from(t).select("*");
-        if (error) throw new Error(`${t}: ${error.message}`);
-        tables[t] = data ?? [];
-      }
+      const tables: Record<string, Row[]> = {};
+      for (const t of TABLES) tables[t] = await readAll(t);
       const backup: Backup = { version: 1, created_at: new Date().toISOString(), tables };
       const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
       const a = document.createElement("a");
@@ -57,10 +83,18 @@ export function BackupSection() {
         const rows = backup.tables[t];
         if (!rows?.length) continue;
         const payload = t === "combat_state"
-          ? rows.map((r) => ({ ...(r as object), current_combatant_id: null }))
+          ? rows.map((r) => ({ ...r, current_combatant_id: null }))
           : rows;
-        const { error } = await supabase.from(t).upsert(payload as never, { onConflict: "id" });
-        if (error) failed.push(`${t}: ${error.message}`);
+        for (let i = 0; i < payload.length; i += BATCH) {
+          const { error } = await supabase.from(t).upsert(payload.slice(i, i + BATCH) as never, {
+            onConflict: CONFLICT_KEY[t] ?? "id",
+            ignoreDuplicates: APPEND_ONLY.includes(t),
+          });
+          if (error) {
+            failed.push(`${t}: ${error.message}`);
+            break;
+          }
+        }
       }
       const cs = backup.tables["combat_state"];
       if (cs?.length) await supabase.from("combat_state").upsert(cs as never, { onConflict: "id" });

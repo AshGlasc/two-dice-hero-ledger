@@ -29,38 +29,33 @@ export async function hashPin(pin: string, salt: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Busca as configurações de segurança do mestre no Supabase (gm_notes id: 2). */
+/**
+ * Busca as configurações de segurança do mestre no Supabase (gm_notes id: 2).
+ * Falha de rede lança erro: nunca pode parecer "PIN não configurado", ou a tela deixaria criar outro.
+ */
 export async function fetchMasterConfig(): Promise<MasterConfig> {
+  const { data, error } = await supabase
+    .from("gm_notes")
+    .select("id, content, updated_at")
+    .eq("id", MASTER_CONFIG_ID)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.content) return { configured: false };
+
   try {
-    const { data, error } = await supabase
-      .from("gm_notes")
-      .select("id, content, updated_at")
-      .eq("id", MASTER_CONFIG_ID)
-      .maybeSingle();
-
-    if (error || !data || !data.content) {
-      return { configured: false };
+    const parsed = JSON.parse(data.content) as { hash?: string; salt?: string };
+    if (parsed.hash && parsed.salt) {
+      return {
+        configured: true,
+        hash: parsed.hash,
+        salt: parsed.salt,
+        updated_at: data.updated_at,
+      };
     }
-
-    try {
-      const parsed = JSON.parse(data.content) as { hash?: string; salt?: string };
-      if (parsed.hash && parsed.salt) {
-        return {
-          configured: true,
-          hash: parsed.hash,
-          salt: parsed.salt,
-          updated_at: data.updated_at,
-        };
-      }
-    } catch {
-      // Conteúdo não é JSON válido
-      return { configured: false };
-    }
-
-    return { configured: false };
   } catch {
-    return { configured: false };
+    // Conteúdo não é JSON válido: trata como não configurado.
   }
+  return { configured: false };
 }
 
 /** Salva um novo PIN de mestre no banco. */

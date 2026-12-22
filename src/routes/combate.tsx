@@ -99,6 +99,8 @@ import {
   type Fog,
   type Terrain,
   tokenVisible,
+  parseDurations,
+  planNextTurn,
 } from "@/lib/combat";
 import { EFFECT_TO_CONDITION_NAME, isCustomAttack } from "@/lib/custom-attacks";
 import {
@@ -109,6 +111,7 @@ import {
 } from "@/lib/difficulty";
 import { getPlayerCharacterId } from "@/lib/player-character";
 import { postCombatStartToDiscord } from "@/lib/discord-webhook";
+import { updateChest } from "@/lib/chest";
 import { logRolls } from "@/lib/roll-log";
 import {
   defaultMonsterBodyParts,
@@ -160,16 +163,14 @@ export const Route = createFileRoute("/combate")({
   component: CombatPage,
 });
 
+const withHp = (x: Combatant) => ({ ...x, hp_current: x.hp_current ?? 0, hp_max: x.hp_max ?? 0 });
+
 function CombatPage() {
   const { data: raw } = useSuspenseQuery(combatQuery);
   const { data: combatEvents = [] } = useQuery(combatEventsQuery);
   const combat = {
     ...raw,
-    combatants: raw.combatants.map((x) => ({
-      ...x,
-      hp_current: x.hp_current ?? 0,
-      hp_max: x.hp_max ?? 0,
-    })),
+    combatants: raw.combatants.map(withHp),
   };
   const { data: group } = useSuspenseQuery(combatGroupQuery);
   const { data: monsters } = useSuspenseQuery(monstersQuery);
@@ -248,6 +249,13 @@ function CombatPage() {
   const { state } = combat;
   const terrain = (map.terrain ?? {}) as Terrain;
   const fog = (map.fog ?? {}) as Fog;
+  /** Monstro sob a névoa não aparece em listas, alvos nem avisos dos jogadores. */
+  const seenByPlayers = (x: Combatant) =>
+    x.kind !== "monster" ||
+    x.pos_x == null ||
+    x.pos_y == null ||
+    tokenVisible(fog, x.pos_x, x.pos_y, false, false);
+  const visibleToMe = (x: Combatant) => isMaster || seenByPlayers(x);
   const presenceContext = useRef({
     isMaster,
     myId,
@@ -430,14 +438,16 @@ function CombatPage() {
       toast.error("Não foi possível regenerar a energia.");
     });
   };
-  const conditionDurationsOf = (combatant: Combatant): Record<string, number> => {
-    const raw = combatant.condition_durations;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    return Object.fromEntries(
-      Object.entries(raw).filter(
-        (entry): entry is [string, number] => typeof entry[1] === "number",
-      ),
-    );
+  const conditionDurationsOf = (combatant: Combatant) =>
+    parseDurations(combatant.condition_durations);
+  /** Salva e espera o banco confirmar, para a troca de turno enxergar o resultado. */
+  const saveCombatants = async (changes: Parameters<typeof c.update.mutateAsync>[0]) => {
+    try {
+      await c.update.mutateAsync(changes);
+      return true;
+    } catch {
+      return false; // useCombat já avisou o erro na tela.
+    }
   };
   const logCombatEvent = async (combatant: Combatant, description: string) => {
     const { error } = await supabase.from("combat_events").insert({
@@ -513,7 +523,7 @@ function CombatPage() {
     const results = combat.combatants.map((x) => ({ x, r: roll2d6(x.initiative_bonus, null) }));
     c.update.mutate(results.map(({ x, r }) => ({ id: x.id, patch: { initiative: r.total } })));
     await logRolls(
-      results.map(({ x, r }) => ({
+      results.filter(({ x }) => seenByPlayers(x)).map(({ x, r }) => ({
         characterId: x.character_id,
         characterName: x.name,
         label: "Iniciativa",
@@ -532,15 +542,15 @@ function CombatPage() {
       recoverPassiveEnergy(sorted[0].id);
     }
     if (isMaster && sorted.length > 0) {
-      void postCombatStartToDiscord(sorted).catch((error: unknown) => {
+      void postCombatStartToDiscord(sorted.filter(seenByPlayers)).catch((error: unknown) => {
         console.error("Não foi possível publicar o início do combate no Discord.", error);
         toast.error("Não foi possível avisar o Discord sobre o início do combate.");
       });
     }
   };
 
-  const prepareTurnEffect = (combatantId: string) => {
-    const combatant = combat.combatants.find((item) => item.id === combatantId);
+  const prepareTurnEffect = (combatantId: string, combatants = combat.combatants) => {
+    const combatant = combatants.find((item) => item.id === combatantId);
     if (!combatant) return;
     const activeConditions = combatant.conditions.filter(
       (condition) => condition === "Sangrando" || condition === "Em chamas",
@@ -558,52 +568,22 @@ function CombatPage() {
   };
 
   const advanceTurn = () => {
-    const previous = combat.combatants.find((item) => item.id === state.current_combatant_id);
-    if (previous?.conditions.includes("Hesitante")) {
-      c.update.mutate([
-        {
-          id: previous.id,
-          patch: {
-            conditions: previous.conditions.filter((condition) => condition !== "Hesitante"),
-          },
-        },
-      ]);
-    }
-    const next = nextTurn(slots, state.current_combatant_id, state.round);
+    // Lê o estado mais novo: o ataque que acabou de ser salvo ainda não está nesta renderização.
+    const latest = qc.getQueryData(combatQuery.queryKey) ?? combat;
+    if (latest.state.current_combatant_id !== state.current_combatant_id) return; // já passou
+    const combatants = latest.combatants.map(withHp);
+    const next = planNextTurn(combatants, latest.state.current_combatant_id, latest.state.round);
+    if (next.patches.length > 0) c.update.mutate(next.patches);
     c.setState.mutate({ active: true, current_combatant_id: next.currentId, round: next.round });
-    if (next.round !== state.round) {
-      for (const combatant of combat.combatants) {
-        const durations = conditionDurationsOf(combatant);
-        const nextDurations: Record<string, number> = {};
-        const expired: string[] = [];
-        for (const [condition, remaining] of Object.entries(durations)) {
-          if (remaining <= 1) expired.push(condition);
-          else nextDurations[condition] = remaining - 1;
-        }
-        if (
-          expired.length > 0 ||
-          Object.keys(nextDurations).length !== Object.keys(durations).length
-        ) {
-          c.update.mutate([
-            {
-              id: combatant.id,
-              patch: {
-                conditions: combatant.conditions.filter(
-                  (condition) => !expired.includes(condition),
-                ),
-                condition_durations: nextDurations,
-              },
-            },
-          ]);
-        }
-      }
-    }
     if (next.currentId) {
-      prepareTurnEffect(next.currentId);
+      const patch = next.patches.find((p) => p.id === next.currentId)?.patch;
+      prepareTurnEffect(
+        next.currentId,
+        combatants.map((x) =>
+          x.id === next.currentId ? { ...x, conditions: patch?.conditions ?? x.conditions } : x,
+        ),
+      );
       recoverPassiveEnergy(next.currentId);
-      // "Defender" dura até a vez de quem se defendeu chegar de novo.
-      const upNext = combat.combatants.find((item) => item.id === next.currentId);
-      if (upNext?.defending) c.update.mutate([{ id: upNext.id, patch: { defending: false } }]);
     }
   };
 
@@ -625,7 +605,7 @@ function CombatPage() {
   /** Alvos possíveis: quem está do outro lado e ainda de pé, com a distância no mapa. */
   const attackTargetsOf = (x: Combatant): AttackTarget[] =>
     order
-      .filter((t) => t.id !== x.id && t.kind !== x.kind && t.hp_current > 0)
+      .filter((t) => t.id !== x.id && t.kind !== x.kind && t.hp_current > 0 && visibleToMe(t))
       .map((t) => {
         const monster = monsters.find((entry) => entry.id === t.monster_id);
         const bodyParts =
@@ -1067,7 +1047,7 @@ function CombatPage() {
     if (conditionAdded && option.durationRounds != null && option.durationRounds > 0) {
       durationMap[conditionAdded] = option.durationRounds;
     }
-    c.update.mutate([
+    const saved = await saveCombatants([
       {
         id: target.id,
         patch: {
@@ -1083,6 +1063,7 @@ function CombatPage() {
         },
       },
     ]);
+    if (!saved) return;
 
     const struckHand =
       bodyTarget === "right_arm" ? "right" : bodyTarget === "left_arm" ? "left" : null;
@@ -1263,7 +1244,7 @@ function CombatPage() {
         result: defenderRoll,
       },
     ]);
-    c.update.mutate([
+    const saved = await saveCombatants([
       {
         id: target.id,
         patch: {
@@ -1272,6 +1253,7 @@ function CombatPage() {
         },
       },
     ]);
+    if (!saved) return;
     if (state.active && state.current_combatant_id === attacker.id) advanceTurn();
     toast.success(message);
   };
@@ -1338,9 +1320,10 @@ function CombatPage() {
     if (success) {
       const appliedCondition = critical ? "Hostilidade Quebrada" : "Hesitante";
       if (!target.conditions.includes(appliedCondition)) {
-        c.update.mutate([
+        const saved = await saveCombatants([
           { id: target.id, patch: { conditions: [...target.conditions, appliedCondition] } },
         ]);
+        if (!saved) return;
       }
       toast.success(resultLabel);
     } else {
@@ -1350,8 +1333,8 @@ function CombatPage() {
     if (state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
 
-  const defend = (x: Combatant) => {
-    c.update.mutate([{ id: x.id, patch: { defending: true } }]);
+  const defend = async (x: Combatant) => {
+    if (!(await saveCombatants([{ id: x.id, patch: { defending: true } }]))) return;
     toast(`${x.name} se defende: +${DEFEND_BONUS} em defesa e esquiva até o próximo turno.`);
     if (state.active && state.current_combatant_id === x.id) advanceTurn();
   };
@@ -1449,7 +1432,7 @@ function CombatPage() {
       return;
     }
     const shield = Math.max(0, item.temp_shield ?? 0);
-    c.update.mutate([
+    const saved = await saveCombatants([
       {
         id: combatant.id,
         patch: {
@@ -1460,6 +1443,7 @@ function CombatPage() {
     ]);
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["sheet", character.id] });
+    if (!saved) return;
     toast.success(`${character.name} usou ${item.name}.`);
     const survivalEffect =
       item.survival_tag === "Ração"
@@ -1685,13 +1669,15 @@ function CombatPage() {
     setChestView({ itemId, tokenId });
   };
 
-  const saveChestItems = async (chestId: string, next: ChestEntry[]) => {
-    const { error } = await supabase
-      .from("battle_map_items")
-      .update({ chest_items: next })
-      .eq("id", chestId);
-    if (error) throw error;
-    void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+  const changeChest = async (
+    chestId: string,
+    change: (list: ChestEntry[]) => ChestEntry[] | null,
+  ) => {
+    try {
+      return await updateChest(chestId, change);
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+    }
   };
 
   const addToChest = async (chestId: string, catalogItemId: string) => {
@@ -1704,7 +1690,7 @@ function CombatPage() {
       name: catalogItem.name,
     };
     try {
-      await saveChestItems(chestId, [...parseChestItems(chest.chest_items), entry]);
+      await changeChest(chestId, (list) => [...list, entry]);
     } catch (error) {
       toast.error(`Não foi possível guardar o item: ${(error as Error).message}`);
     }
@@ -1721,22 +1707,6 @@ function CombatPage() {
       toast.error("Aguarde seu turno para pegar itens do baú.");
       return;
     }
-    // Lê o baú direto do banco para não entregar o mesmo item duas vezes.
-    const { data: fresh, error: readError } = await supabase
-      .from("battle_map_items")
-      .select("chest_items")
-      .eq("id", chestId)
-      .maybeSingle();
-    if (readError || !fresh) {
-      toast.error("Esse baú não existe mais.");
-      return;
-    }
-    const current = parseChestItems(fresh.chest_items);
-    if (!current.some((x) => x.uid === entry.uid)) {
-      toast("Alguém já pegou esse item.");
-      void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
-      return;
-    }
     let catalogItem = catalogItems.find((x) => x.id === entry.catalog_item_id);
     if (!catalogItem) {
       const { data } = await supabase
@@ -1751,8 +1721,19 @@ function CombatPage() {
       return;
     }
     try {
-      await saveChestItems(chestId, removeChestEntry(current, entry.uid));
-      const where = await giveCatalogItem(catalogItem, characterId);
+      // Primeiro tira do baú (só um jogador consegue), depois entrega.
+      const taken = await changeChest(chestId, (list) =>
+        list.some((x) => x.uid === entry.uid) ? removeChestEntry(list, entry.uid) : null,
+      );
+      if (!taken) {
+        toast("Alguém já pegou esse item.");
+        return;
+      }
+      const where = await giveCatalogItem(catalogItem, characterId).catch(async (error: unknown) => {
+        // A entrega falhou: devolve ao baú para o item não sumir.
+        await changeChest(chestId, (list) => [...list, entry]);
+        throw error;
+      });
       const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
       void qc.invalidateQueries({ queryKey: ["group"] });
       void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
@@ -2187,7 +2168,7 @@ function CombatPage() {
 
                     {/* Combatentes na Cena */}
                     <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 my-6">
-                      {order.map((x) => (
+                      {order.filter(visibleToMe).map((x) => (
                         <div
                           key={x.id}
                           className={cn(
@@ -2370,7 +2351,16 @@ function CombatPage() {
                 Adicione jogadores e monstros para começar.
               </p>
             )}
-            {(state.active ? rotateQueue(order, state.current_combatant_id) : order).map((x, i) => (
+            {state.active &&
+              order.some((x) => x.id === state.current_combatant_id && !visibleToMe(x)) && (
+                <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                  Algo se move na névoa…
+                </p>
+              )}
+            {(state.active ? rotateQueue(order, state.current_combatant_id) : order)
+              .map((x, i) => ({ x, i }))
+              .filter(({ x }) => visibleToMe(x))
+              .map(({ x, i }) => (
               <div
                 key={x.id}
                 className={cn(
@@ -2885,16 +2875,13 @@ function CombatPage() {
               isMaster={isMaster}
               catalogItems={catalogItems}
               takers={takers}
-              onTake={(entry, characterId) =>
-                chest && void takeFromChest(chest.id, entry, characterId)
-              }
+              onTake={async (entry, characterId) => {
+                if (chest) await takeFromChest(chest.id, entry, characterId);
+              }}
               onAdd={(catalogItemId) => chest && void addToChest(chest.id, catalogItemId)}
               onRemove={(uid) =>
                 chest &&
-                void saveChestItems(
-                  chest.id,
-                  removeChestEntry(parseChestItems(chest.chest_items), uid),
-                ).catch((error: Error) => toast.error(error.message))
+                void changeChest(chest.id, (list) => removeChestEntry(list, uid)).catch((error: Error) => toast.error(error.message))
               }
               onUpdate={async (patch) => {
                 if (!chest) return;

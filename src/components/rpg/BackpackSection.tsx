@@ -92,14 +92,17 @@ export function BackpackSection({
     }
   };
 
-  const updateSurvival = (patch: { hunger_state?: string; thirst_state?: string }) => {
+  const updateSurvival = (
+    patch: { hunger_state?: string; thirst_state?: string },
+    restoreEnergy = 0,
+  ) => {
     const character = sheet.character;
     const vigorBonus = sheet.skills.find((skill) => skill.skill_key === "vigor")?.bonus ?? 0;
     const willBonus = sheet.skills.find((skill) => skill.skill_key === "vontade")?.bonus ?? 0;
     const energyMax = maxEnergyFor({ ...character, ...patch }, vigorBonus, willBonus);
     mutations.updateCharacter.mutate({
       ...patch,
-      energia_atual: Math.min(character.energia_atual, energyMax),
+      energia_atual: Math.min(character.energia_atual + restoreEnergy, energyMax),
       energia_maxima: energyMax,
     });
   };
@@ -114,12 +117,24 @@ export function BackpackSection({
       it.name.toLowerCase().includes("água") ||
       it.name.toLowerCase().includes("cantil");
 
+    const energy = Math.max(0, it.restore_energy ?? 0);
+    const energyText = energy > 0 ? ` +${energy} de energia.` : "";
+
+    if (!isFood && !isWater && energy === 0 && ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)) {
+      // PV e escudo só existem no combate: aqui o item seria gasto à toa.
+      toast(`Use ${it.name} na tela de Combate: ele recupera PV ou dá escudo.`);
+      return;
+    }
+
     if (isFood) {
-      updateSurvival({ hunger_state: "satisfeito" });
-      toast.success(`${it.name} consumido. Fome saciada!`);
+      updateSurvival({ hunger_state: "satisfeito" }, energy);
+      toast.success(`${it.name} consumido. Fome saciada!${energyText}`);
     } else if (isWater) {
-      updateSurvival({ thirst_state: "satisfeito" });
-      toast.success(`${it.name} consumido. Sede saciada!`);
+      updateSurvival({ thirst_state: "satisfeito" }, energy);
+      toast.success(`${it.name} consumido. Sede saciada!${energyText}`);
+    } else if (energy > 0) {
+      updateSurvival({}, energy);
+      toast.success(`${it.name} consumido.${energyText}`);
     } else {
       toast.success(`1 unidade de ${it.name} consumida.`);
     }
