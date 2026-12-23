@@ -38,6 +38,20 @@ export const THIRST_LABELS: Record<SurvivalState, { label: string; badge: string
   },
 };
 
+/** Comida mata a fome e água mata a sede, pela marca do item ou pelo nome dele. */
+export function survivalEffectOf(item: {
+  name: string;
+  survival_tag?: string | null;
+}): "Ração" | "Hidratação" | null {
+  if (item.survival_tag === "Ração") return "Ração";
+  if (item.survival_tag === "Hidratação") return "Hidratação";
+  // Palavra inteira: "Soro de regeneração" não é ração.
+  const words = item.name.toLowerCase().split(/[^\p{L}]+/u);
+  if (words.some((w) => ["ração", "rações", "comida", "comidas"].includes(w))) return "Ração";
+  if (words.some((w) => ["água", "águas", "cantil", "cantis"].includes(w))) return "Hidratação";
+  return null;
+}
+
 export function survivalSkillPenalty(
   hungerState: string | undefined | null,
   thirstState: string | undefined | null,

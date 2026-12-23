@@ -29,9 +29,12 @@ type Result = { name: string; result: RollResult; masterBonus: number };
 export function QuickRollPanel({
   group,
   characterId,
+  simple = false,
 }: {
   group: CombatGroupData;
   characterId?: string;
+  /** Tela Agir: botões grandes com as melhores perícias, e as outras a um toque. */
+  simple?: boolean;
 }) {
   const { isMaster } = useMasterAuth();
   const myId = usePlayerCharacterId();
@@ -40,6 +43,7 @@ export function QuickRollPanel({
   const [picked, setPicked] = useState<string[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [title, setTitle] = useState("");
+  const [showAll, setShowAll] = useState(false);
 
   const rollers = characterId
     ? group.characters.filter((c) => c.id === characterId)
@@ -54,7 +58,12 @@ export function QuickRollPanel({
     }
     const rolled = rollers
       .map((c) => {
-        const test = applyMasterDifficulty(difficulty, appSettings?.difficulty_modifiers, c.id, key);
+        const test = applyMasterDifficulty(
+          difficulty,
+          appSettings?.difficulty_modifiers,
+          c.id,
+          key,
+        );
         return {
           id: c.id,
           name: c.name,
@@ -75,6 +84,80 @@ export function QuickRollPanel({
       })),
     );
   };
+
+  const resultList = results.length > 0 && (
+    <div className="border-t border-border pt-2" aria-live="polite">
+      <p className="mb-1 text-muted-foreground">{title}</p>
+      <ul className="space-y-0.5">
+        {results.map((r) => (
+          <li key={r.name} className="flex items-center justify-between gap-2">
+            <span className="font-semibold">{r.name}</span>
+            <span className="tabular">
+              {r.result.dice[0]}+{r.result.dice[1]}+{r.result.modifier} ={" "}
+              <b className="text-sm">{r.result.total}</b>{" "}
+              <span className={OUTCOME_CLASS[r.result.outcome]}>
+                {OUTCOME_TEXT[r.result.outcome]}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  if (simple && rollers[0]) {
+    const roller = rollers[0].id;
+    const ranked = ATTRIBUTES.flatMap((a) =>
+      a.skills.map((s) => ({ ...s, value: skillValueFor(group, roller, s.key) })),
+    );
+    const shown = showAll ? ranked : [...ranked].sort((a, b) => b.value - a.value).slice(0, 6);
+    return (
+      <section className="space-y-3 text-sm">
+        <label className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">Dificuldade</span>
+          <select
+            className="h-11 min-w-0 flex-1 rounded-md border border-border bg-card px-2"
+            value={difficulty ?? ""}
+            onChange={(e) => setDifficulty(e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Livre (o mestre decide)</option>
+            {DIFFICULTIES.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.name} ({d.value})
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-muted-foreground">
+          {showAll ? "Todas as perícias" : "Suas melhores perícias"}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {shown.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => roll(s.key, s.name)}
+              className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left hover:border-primary"
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
+              <b className="tabular-nums">
+                {s.value >= 0 ? "+" : ""}
+                {s.value}
+              </b>
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="min-h-11 text-primary underline-offset-4 hover:underline"
+          onClick={() => setShowAll((v) => !v)}
+        >
+          {showAll ? "Ver só as melhores" : `Ver as ${ranked.length} perícias`}
+        </button>
+        {resultList}
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
@@ -141,7 +224,9 @@ export function QuickRollPanel({
             onClick={() => setDifficulty(d.value)}
             className={cn(
               "rounded border px-1.5 py-0.5",
-              difficulty === d.value ? "border-primary bg-primary/15 text-primary" : "border-border",
+              difficulty === d.value
+                ? "border-primary bg-primary/15 text-primary"
+                : "border-border",
             )}
             title={`${d.name} — ${d.value}`}
           >
@@ -176,25 +261,7 @@ export function QuickRollPanel({
         })}
       </div>
 
-      {results.length > 0 && (
-        <div className="border-t border-border pt-2">
-          <p className="mb-1 text-muted-foreground">{title}</p>
-          <ul className="space-y-0.5">
-            {results.map((r) => (
-              <li key={r.name} className="flex items-center justify-between gap-2">
-                <span className="font-semibold">{r.name}</span>
-                <span className="tabular">
-                  {r.result.dice[0]}+{r.result.dice[1]}+{r.result.modifier} ={" "}
-                  <b className="text-sm">{r.result.total}</b>{" "}
-                  <span className={OUTCOME_CLASS[r.result.outcome]}>
-                    {OUTCOME_TEXT[r.result.outcome]}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {resultList}
     </section>
   );
 }

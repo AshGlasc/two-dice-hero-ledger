@@ -36,7 +36,7 @@ import { ALL_SKILLS, roll2d6 } from "@/lib/skills";
 import { skillValueFor } from "@/lib/combat";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
-import { maxEnergyFor } from "@/lib/survival";
+import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
 
@@ -47,6 +47,7 @@ export function BackpackSection({
   sheet: CharacterSheet;
   mutations: Mutations;
 }) {
+  const { isMaster } = useMasterAuth();
   const { data: appSettings } = useQuery(appSettingsQuery);
   const qc = useQueryClient();
   const { data: characters } = useQuery(charactersQuery);
@@ -108,21 +109,16 @@ export function BackpackSection({
   };
 
   const handleConsume = (it: BackpackItem) => {
-    const isFood =
-      it.survival_tag === "Ração" ||
-      it.name.toLowerCase().includes("ração") ||
-      it.name.toLowerCase().includes("comida");
-    const isWater =
-      it.survival_tag === "Hidratação" ||
-      it.name.toLowerCase().includes("água") ||
-      it.name.toLowerCase().includes("cantil");
+    const effect = survivalEffectOf(it);
+    const isFood = effect === "Ração";
+    const isWater = effect === "Hidratação";
 
     const energy = Math.max(0, it.restore_energy ?? 0);
     const energyText = energy > 0 ? ` +${energy} de energia.` : "";
 
     if (!isFood && !isWater && energy === 0 && ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)) {
       // PV e escudo só existem no combate: aqui o item seria gasto à toa.
-      toast(`Use ${it.name} na tela de Combate: ele recupera PV ou dá escudo.`);
+      toast(`Use ${it.name} na tela Agir, em combate: ele recupera PV ou dá escudo.`);
       return;
     }
 
@@ -223,52 +219,56 @@ export function BackpackSection({
   const totalItems = sheet.backpack.reduce((sum, it) => sum + it.quantity, 0);
   const otherCharacters = characters?.filter((c) => c.id !== sheet.character.id) ?? [];
 
+  const newItemForm = (
+    <form
+      onSubmit={submit}
+      className="grid gap-3 rounded-lg border border-border bg-card p-5 shadow-paint md:grid-cols-[2fr_auto_2fr_1fr_auto] md:items-end"
+    >
+      <label className="space-y-1.5">
+        <span className="label-caps text-muted-foreground">Novo item</span>
+        <Input
+          placeholder="Ex.: Isqueiro de prata"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+        />
+      </label>
+      <div className="space-y-1.5">
+        <span className="label-caps text-muted-foreground">Qtd.</span>
+        <Stepper
+          label="quantidade"
+          value={quantity}
+          min={1}
+          max={999}
+          onChange={setQuantity}
+          className="h-9"
+        />
+      </div>
+      <label className="space-y-1.5">
+        <span className="label-caps text-muted-foreground">Notas</span>
+        <Input placeholder="Opcional" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </label>
+      <label className="space-y-1.5">
+        <span className="label-caps text-muted-foreground">Sobrevivência</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm"
+          value={survivalTag}
+          onChange={(e) => setSurvivalTag(e.target.value)}
+        >
+          <option value="">Sem efeito</option>
+          <option value="Ração">Ração</option>
+          <option value="Hidratação">Hidratação</option>
+        </select>
+      </label>
+      <Button type="submit" variant="paint" disabled={mutations.addItem.isPending}>
+        <Plus /> Colocar
+      </Button>
+    </form>
+  );
+
   return (
     <div className="space-y-6">
-      <form
-        onSubmit={submit}
-        className="grid gap-3 rounded-lg border border-border bg-card p-5 shadow-paint md:grid-cols-[2fr_auto_2fr_1fr_auto] md:items-end"
-      >
-        <label className="space-y-1.5">
-          <span className="label-caps text-muted-foreground">Novo item</span>
-          <Input
-            placeholder="Ex.: Isqueiro de prata"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-        </label>
-        <div className="space-y-1.5">
-          <span className="label-caps text-muted-foreground">Qtd.</span>
-          <Stepper
-            label="quantidade"
-            value={quantity}
-            min={1}
-            max={999}
-            onChange={setQuantity}
-            className="h-9"
-          />
-        </div>
-        <label className="space-y-1.5">
-          <span className="label-caps text-muted-foreground">Notas</span>
-          <Input placeholder="Opcional" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </label>
-        <label className="space-y-1.5">
-          <span className="label-caps text-muted-foreground">Sobrevivência</span>
-          <select
-            className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm"
-            value={survivalTag}
-            onChange={(e) => setSurvivalTag(e.target.value)}
-          >
-            <option value="">Sem efeito</option>
-            <option value="Ração">Ração</option>
-            <option value="Hidratação">Hidratação</option>
-          </select>
-        </label>
-        <Button type="submit" variant="paint" disabled={mutations.addItem.isPending}>
-          <Plus /> Colocar
-        </Button>
-      </form>
+      {isMaster && newItemForm}
 
       {sheet.backpack.length === 0 ? (
         <EmptyState icon={<Backpack />} text="A mochila está vazia." />
@@ -390,6 +390,16 @@ export function BackpackSection({
             ))}
           </ul>
         </div>
+      )}
+
+      {/* O jogador abre a Mochila para usar o que tem; guardar algo novo é mais raro. */}
+      {!isMaster && (
+        <details className="print:hidden">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary">
+            Guardar um item novo
+          </summary>
+          <div className="mt-2">{newItemForm}</div>
+        </details>
       )}
 
       {/* Modal de Improviso */}

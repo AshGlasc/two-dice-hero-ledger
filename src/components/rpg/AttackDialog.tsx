@@ -1,5 +1,5 @@
 import { Shield, Swords } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { defaultAttack } from "@/lib/act";
 import type { AttackOption } from "@/lib/combat";
 import { BODY_TARGETS, type BodyTarget } from "@/lib/combat";
 import { COMBAT_SKILLS, EFFECT_CONDITIONS } from "@/lib/custom-attacks";
@@ -40,6 +41,8 @@ export function AttackDialog({
   getSkillValue,
   onAttack,
   onDefend,
+  trigger,
+  simple = false,
 }: {
   attackerName: string;
   options: AttackOption[];
@@ -50,11 +53,14 @@ export function AttackDialog({
   getSkillValue: (skillKey: string) => number;
   onAttack: (option: AttackOption, targetId: string, bodyTarget: BodyTarget) => void;
   onDefend: () => void;
+  trigger?: ReactNode;
+  /** Tela Agir: alvo e arma já escolhidos; golpe e mira ficam recolhidos. */
+  simple?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** Trava do clique duplo: a janela ainda recebe toques enquanto fecha. */
   const sent = useRef(false);
-  const [optId, setOptId] = useState(options[0]?.id ?? "");
+  const [optId, setOptId] = useState("");
   const [bodyTarget, setBodyTarget] = useState<BodyTarget>("general");
   const [targetId, setTargetId] = useState("");
   const [maneuver, setManeuver] = useState<string | null>(null);
@@ -68,7 +74,9 @@ export function AttackDialog({
   const availableOptions = options.filter(
     (option) => attackSource === "all" || option.kind === attackSource,
   );
-  const opt = availableOptions.find((o) => o.id === optId) ?? availableOptions[0];
+  const opt =
+    availableOptions.find((o) => o.id === optId) ??
+    (simple ? defaultAttack(options, targets) : availableOptions[0]);
   const improvSkillDetails = COMBAT_SKILLS.find((skill) => skill.key === improvSkill);
   const improvisedOption: AttackOption = {
     id: "improvised",
@@ -110,6 +118,257 @@ export function AttackDialog({
     (inRange(selectedTarget) || canIgnoreRange || selectedTarget.distance === null) &&
     !attackDisabledReason;
 
+  /** Na tela Agir, armas vêm antes de soco e chute. */
+  const listed = simple
+    ? [...availableOptions].sort((a, z) => Number(a.kind === "basic") - Number(z.kind === "basic"))
+    : availableOptions;
+  const optionBlock = !improvising && (
+    <div className="grid grid-cols-1 gap-1.5">
+      {!simple && (
+        <label className="mb-1 block max-w-xs space-y-1">
+          <span className="label-caps text-muted-foreground">Origem do ataque</span>
+          <select
+            className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+            value={attackSource}
+            onChange={(event) => setAttackSource(event.target.value)}
+          >
+            <option value="all">Todos</option>
+            <option value="weapon">Arma equipada</option>
+            <option value="basic">Natural / desarmado</option>
+            <option value="custom">Habilidade / sobrenatural</option>
+          </select>
+        </label>
+      )}
+      {listed.map((o) => {
+        const empty = (o.usesMax ?? 0) > 0 && (o.usesCurrent ?? 0) <= 0;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            disabled={empty || !!attackDisabledReason}
+            onClick={() => {
+              setOptId(o.id);
+              setManeuver(null);
+            }}
+            className={cn(
+              "flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm",
+              opt?.id === o.id ? "border-primary bg-primary/10" : "border-border",
+              (empty || attackDisabledReason) && "opacity-50",
+            )}
+          >
+            {o.imageUrl ? (
+              <img src={o.imageUrl} alt="" className="size-8 shrink-0 rounded object-cover" />
+            ) : null}
+            <span className="min-w-0">
+              <b>{o.name}</b>
+              {o.note && (
+                <span
+                  className={cn("text-xs text-muted-foreground", simple ? "line-clamp-2" : "ml-1")}
+                >
+                  {o.note}
+                </span>
+              )}
+            </span>
+            <span className="text-right text-xs text-muted-foreground">
+              {o.hitBonus >= 0 ? "+" : "−"}
+              {Math.abs(o.hitBonus)} · {dmgText(o.damage)} · {o.range} casa{o.range > 1 ? "s" : ""}
+              {(o.energyCost ?? 0) > 0 && ` · ${o.energyCost} energia`}
+              {(o.usesMax ?? 0) > 0 && (
+                <span className={cn("ml-1", empty && "text-destructive")}>
+                  · {o.usesCurrent}/{o.usesMax}
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const maneuverBlock = opt && maneuvers.length > 0 && (
+    <fieldset className="min-w-0 space-y-1.5" disabled={!!attackDisabledReason}>
+      <legend className="label-caps text-muted-foreground">Golpe (opcional)</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {maneuvers.map((m) => {
+          const active = chosenManeuver?.key === m.key;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              aria-pressed={active}
+              disabled={lacksAmmo(m.key)}
+              onClick={() => setManeuver(active ? null : m.key)}
+              className={cn(
+                "min-h-9 rounded-md border px-2.5 py-1 text-sm disabled:opacity-40",
+                active ? "border-primary bg-primary/10" : "border-border",
+              )}
+            >
+              <b>{m.name}</b>{" "}
+              <span className="text-xs text-muted-foreground">{maneuverCost(m, opt)} energia</span>
+            </button>
+          );
+        })}
+      </div>
+      {chosenManeuver && selectedOption && (
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {chosenManeuver.text} Ataque: {selectedOption.hitBonus >= 0 ? "+" : ""}
+          {selectedOption.hitBonus}
+          {selectedOption.noDamage ? "" : ` · ${dmgText(selectedOption.damage)}`}
+        </p>
+      )}
+    </fieldset>
+  );
+  const improviseBlock = improvising && (
+    <section className="grid gap-3 rounded-md border border-primary/30 bg-muted/20 p-3 sm:grid-cols-4">
+      <label className="space-y-1">
+        <span className="label-caps text-muted-foreground">Atributo / perícia</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          value={improvSkill}
+          onChange={(event) => setImprovSkill(event.target.value)}
+        >
+          {COMBAT_SKILLS.map((skill) => (
+            <option key={skill.key} value={skill.key}>
+              {skill.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1">
+        <span className="label-caps text-muted-foreground">Dado de dano</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          value={improvSides}
+          onChange={(event) => setImprovSides(Number(event.target.value))}
+        >
+          {[4, 6, 8, 10, 12].map((sides) => (
+            <option key={sides} value={sides}>
+              1d{sides}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1">
+        <span className="label-caps text-muted-foreground">Alcance</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          value={improvRange}
+          onChange={(event) => setImprovRange(Number(event.target.value))}
+        >
+          <option value={1}>Adjacente</option>
+          <option value={3}>Arremesso curto (3)</option>
+          <option value={6}>Arremesso longo (6)</option>
+        </select>
+      </label>
+      <label className="space-y-1">
+        <span className="label-caps text-muted-foreground">Efeito</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          value={improvEffect}
+          onChange={(event) => setImprovEffect(event.target.value as typeof improvEffect)}
+        >
+          {EFFECT_CONDITIONS.map((effect) => (
+            <option key={effect.value} value={effect.value}>
+              {effect.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
+  );
+  const targetBlock = selectedOption && (
+    <div className="space-y-1.5">
+      <p className="label-caps text-muted-foreground">Alvo</p>
+      {targets.length === 0 && (
+        <p className="text-sm text-muted-foreground">Ninguém para atacar.</p>
+      )}
+      {targets.map((t) => {
+        const targetIsInRange = inRange(t);
+        return (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={selectedTarget?.id === t.id}
+            disabled={!!attackDisabledReason}
+            onClick={() => setTargetId(t.id)}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm",
+              selectedTarget?.id === t.id
+                ? "border-primary bg-primary/10"
+                : targetIsInRange
+                  ? "border-destructive/60 hover:bg-destructive/10"
+                  : "border-border",
+              attackDisabledReason && "cursor-not-allowed opacity-40",
+            )}
+          >
+            <Avatar src={t.avatar} name={t.name} tone={t.tone} className="size-7 text-[10px]" />
+            <span className="min-w-0 flex-1 font-semibold">{t.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {t.distance === null
+                ? "sem posição no grid"
+                : targetIsInRange
+                  ? `${t.distance} casa${t.distance > 1 ? "s" : ""}`
+                  : `${t.distance} casa${t.distance > 1 ? "s" : ""} — Fora de alcance${canIgnoreRange ? " (mestre)" : ""}`}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const aimBlock = selectedOption && selectedTarget && (
+    <>
+      <label className="block min-w-0 space-y-1">
+        <span className="label-caps text-muted-foreground">Mirar em {selectedTarget.name}</span>
+        <select
+          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          value={selectedBodyTarget}
+          onChange={(event) => setBodyTarget(event.target.value as BodyTarget)}
+        >
+          {bodyTargets.map((part, index) => {
+            const modifier =
+              BODY_TARGETS.find((target) => target.key === part.target)?.defenseModifier ?? 0;
+            return (
+              <option key={`${part.target}-${index}`} value={part.target}>
+                {part.label}
+                {modifier > 0
+                  ? ` · +${modifier} dificuldade, crítico ampliado`
+                  : modifier < 0
+                    ? ` · ${modifier} dificuldade, menos dano`
+                    : " · dificuldade normal"}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      <p className="text-xs text-muted-foreground">
+        {selectedBodyOption?.label ?? "Geral"}:{" "}
+        {aimDifficulty > 0
+          ? `mais difícil de acertar (+${aimDifficulty}), mas amplia o dano crítico.`
+          : aimDifficulty < 0
+            ? `mais fácil de acertar (${aimDifficulty}), mas tira só dois terços do dano.${selectedTarget.tone === "player" && selectedBodyTarget.endsWith("_arm") ? " Um golpe forte pode derrubar a arma." : ""}`
+            : "acerto e dano normais; a proteção do tronco reduz o dano."}
+      </p>
+    </>
+  );
+  const attackButton = selectedOption && selectedTarget && (
+    <Button
+      variant="paint"
+      className="h-auto min-h-9 w-full whitespace-normal"
+      disabled={!canAttackSelected}
+      onClick={() => {
+        if (sent.current) return;
+        sent.current = true;
+        onAttack(selectedOption, selectedTarget.id, selectedBodyTarget);
+        setOpen(false);
+        setImprovising(false);
+      }}
+    >
+      <Swords />
+      {chosenManeuver
+        ? `${chosenManeuver.name} em ${selectedTarget.name}`
+        : `Atacar ${selectedTarget.name}`}
+    </Button>
+  );
+
   return (
     <Dialog
       open={open}
@@ -119,25 +378,34 @@ export function AttackDialog({
           sent.current = false;
           setTargetId("");
           setManeuver(null);
+          if (simple) {
+            // Cada vez começa do melhor ataque para agora, sem mira esquecida da vez passada.
+            setOptId("");
+            setBodyTarget("general");
+            setImprovising(false);
+          }
         }
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-8"
-          aria-label={`Atacar com ${attackerName}`}
-        >
-          <Swords />
-        </Button>
+        {trigger ?? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-8"
+            aria-label={`Atacar com ${attackerName}`}
+          >
+            <Swords />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
         <DialogHeader>
-          <DialogTitle>Ação de {attackerName}</DialogTitle>
+          <DialogTitle>{simple ? "Atacar" : `Ação de ${attackerName}`}</DialogTitle>
           <DialogDescription>
-            Escolha o ataque e o alvo; mirar em uma parte específica aumenta o risco, mas pode
-            trazer uma vantagem.
+            {simple
+              ? "Confira o alvo e a arma e confirme."
+              : "Escolha o ataque e o alvo; mirar em uma parte específica aumenta o risco, mas pode trazer uma vantagem."}
           </DialogDescription>
         </DialogHeader>
         {disabledReason ? (
@@ -149,274 +417,60 @@ export function AttackDialog({
                 {attackDisabledReason}
               </p>
             )}
-            {!improvising && (
-              <div className="grid grid-cols-1 gap-1.5">
-                <label className="mb-1 block max-w-xs space-y-1">
-                  <span className="label-caps text-muted-foreground">Origem do ataque</span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={attackSource}
-                    onChange={(event) => setAttackSource(event.target.value)}
-                  >
-                    <option value="all">Todos</option>
-                    <option value="weapon">Arma equipada</option>
-                    <option value="basic">Natural / desarmado</option>
-                    <option value="custom">Habilidade / sobrenatural</option>
-                  </select>
-                </label>
-                {availableOptions.map((o) => {
-                  const empty = (o.usesMax ?? 0) > 0 && (o.usesCurrent ?? 0) <= 0;
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      disabled={empty || !!attackDisabledReason}
-                      onClick={() => {
-                        setOptId(o.id);
-                        setManeuver(null);
-                      }}
-                      className={cn(
-                        "flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm",
-                        opt?.id === o.id ? "border-primary bg-primary/10" : "border-border",
-                        (empty || attackDisabledReason) && "opacity-50",
-                      )}
-                    >
-                      {o.imageUrl ? (
-                        <img
-                          src={o.imageUrl}
-                          alt=""
-                          className="size-8 shrink-0 rounded object-cover"
-                        />
-                      ) : null}
-                      <span className="min-w-0">
-                        <b>{o.name}</b>
-                        {o.note && (
-                          <span className="ml-1 text-xs text-muted-foreground">{o.note}</span>
-                        )}
-                      </span>
-                      <span className="text-right text-xs text-muted-foreground">
-                        +{o.hitBonus} · {dmgText(o.damage)} · {o.range} casa{o.range > 1 ? "s" : ""}
-                        {(o.energyCost ?? 0) > 0 && ` · ${o.energyCost} energia`}
-                        {(o.usesMax ?? 0) > 0 && (
-                          <span className={cn("ml-1", empty && "text-destructive")}>
-                            · {o.usesCurrent}/{o.usesMax}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {opt && maneuvers.length > 0 && (
-              <fieldset className="min-w-0 space-y-1.5" disabled={!!attackDisabledReason}>
-                <legend className="label-caps text-muted-foreground">Golpe (opcional)</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {maneuvers.map((m) => {
-                    const active = chosenManeuver?.key === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={lacksAmmo(m.key)}
-                        onClick={() => setManeuver(active ? null : m.key)}
-                        className={cn(
-                          "min-h-9 rounded-md border px-2.5 py-1 text-sm disabled:opacity-40",
-                          active ? "border-primary bg-primary/10" : "border-border",
-                        )}
-                      >
-                        <b>{m.name}</b>{" "}
-                        <span className="text-xs text-muted-foreground">
-                          {maneuverCost(m, opt)} energia
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {chosenManeuver && selectedOption && (
-                  <p className="text-xs text-muted-foreground" aria-live="polite">
-                    {chosenManeuver.text} Ataque: {selectedOption.hitBonus >= 0 ? "+" : ""}
-                    {selectedOption.hitBonus}
-                    {selectedOption.noDamage ? "" : ` · ${dmgText(selectedOption.damage)}`}
-                  </p>
-                )}
-              </fieldset>
-            )}
-
-            {improvising && (
-              <section className="grid gap-3 rounded-md border border-primary/30 bg-muted/20 p-3 sm:grid-cols-4">
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Atributo / perícia</span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={improvSkill}
-                    onChange={(event) => setImprovSkill(event.target.value)}
-                  >
-                    {COMBAT_SKILLS.map((skill) => (
-                      <option key={skill.key} value={skill.key}>
-                        {skill.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Dado de dano</span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={improvSides}
-                    onChange={(event) => setImprovSides(Number(event.target.value))}
-                  >
-                    {[4, 6, 8, 10, 12].map((sides) => (
-                      <option key={sides} value={sides}>
-                        1d{sides}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Alcance</span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={improvRange}
-                    onChange={(event) => setImprovRange(Number(event.target.value))}
-                  >
-                    <option value={1}>Adjacente</option>
-                    <option value={3}>Arremesso curto (3)</option>
-                    <option value={6}>Arremesso longo (6)</option>
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Efeito</span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={improvEffect}
-                    onChange={(event) => setImprovEffect(event.target.value as typeof improvEffect)}
-                  >
-                    {EFFECT_CONDITIONS.map((effect) => (
-                      <option key={effect.value} value={effect.value}>
-                        {effect.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </section>
-            )}
-
-            {selectedOption && (
-              <div className="space-y-1.5">
-                <p className="label-caps text-muted-foreground">Alvo</p>
-                {targets.length === 0 && (
-                  <p className="text-sm text-muted-foreground">Ninguém para atacar.</p>
-                )}
-                {targets.map((t) => {
-                  const targetIsInRange = inRange(t);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={selectedTarget?.id === t.id}
-                      disabled={!!attackDisabledReason}
-                      onClick={() => setTargetId(t.id)}
-                      className={cn(
-                        "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm",
-                        selectedTarget?.id === t.id
-                          ? "border-primary bg-primary/10"
-                          : targetIsInRange
-                            ? "border-destructive/60 hover:bg-destructive/10"
-                            : "border-border",
-                        attackDisabledReason && "cursor-not-allowed opacity-40",
-                      )}
-                    >
-                      <Avatar
-                        src={t.avatar}
-                        name={t.name}
-                        tone={t.tone}
-                        className="size-7 text-[10px]"
-                      />
-                      <span className="min-w-0 flex-1 font-semibold">{t.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {t.distance === null
-                          ? "sem posição no grid"
-                          : targetIsInRange
-                            ? `${t.distance} casa${t.distance > 1 ? "s" : ""}`
-                            : `${t.distance} casa${t.distance > 1 ? "s" : ""} — Fora de alcance${canIgnoreRange ? " (mestre)" : ""}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {selectedOption && selectedTarget && (
+            {simple ? (
               <>
-                <label className="block min-w-0 space-y-1">
-                  <span className="label-caps text-muted-foreground">
-                    Mirar em {selectedTarget.name}
-                  </span>
-                  <select
-                    className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                    value={selectedBodyTarget}
-                    onChange={(event) => setBodyTarget(event.target.value as BodyTarget)}
-                  >
-                    {bodyTargets.map((part, index) => {
-                      const modifier =
-                        BODY_TARGETS.find((target) => target.key === part.target)
-                          ?.defenseModifier ?? 0;
-                      return (
-                        <option key={`${part.target}-${index}`} value={part.target}>
-                          {part.label}
-                          {modifier > 0
-                            ? ` · +${modifier} dificuldade, crítico ampliado`
-                            : modifier < 0
-                              ? ` · ${modifier} dificuldade, menos dano`
-                              : " · dificuldade normal"}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  {selectedBodyOption?.label ?? "Geral"}:{" "}
-                  {aimDifficulty > 0
-                    ? `mais difícil de acertar (+${aimDifficulty}), mas amplia o dano crítico.`
-                    : aimDifficulty < 0
-                      ? `mais fácil de acertar (${aimDifficulty}), mas tira só dois terços do dano.${selectedTarget.tone === "player" && selectedBodyTarget.endsWith("_arm") ? " Um golpe forte pode derrubar a arma." : ""}`
-                      : "acerto e dano normais; a proteção do tronco reduz o dano."}
-                </p>
-                <Button
-                  variant="paint"
-                  className="h-auto min-h-9 w-full whitespace-normal"
-                  disabled={!canAttackSelected}
-                  onClick={() => {
-                    if (sent.current) return;
-                    sent.current = true;
-                    onAttack(selectedOption, selectedTarget.id, selectedBodyTarget);
-                    setOpen(false);
-                    setImprovising(false);
-                  }}
-                >
-                  <Swords />
-                  {chosenManeuver
-                    ? `${chosenManeuver.name} em ${selectedTarget.name}`
-                    : `Atacar ${selectedTarget.name}`}
-                </Button>
+                {targetBlock}
+                {optionBlock}
+                {improviseBlock}
+                {selectedTarget && (
+                  <details key={String(open)} className="rounded-md border border-border px-3">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+                      {maneuvers.length > 0 ? "Golpe e mira" : "Mira"} (opcional)
+                    </summary>
+                    <div className="space-y-3 pb-3">
+                      {maneuverBlock}
+                      {aimBlock}
+                    </div>
+                  </details>
+                )}
+                {/* Sempre à vista, mesmo com a lista de armas comprida. */}
+                <div className="sticky -bottom-6 z-10 -mx-1 space-y-2 border-t border-border bg-background px-1 py-3">
+                  {selectedTarget && !canAttackSelected && !attackDisabledReason && (
+                    <p className="text-sm text-warning" role="status">
+                      {selectedTarget.name} está longe demais para {selectedOption?.name}.{" "}
+                      {improvising
+                        ? "Aumente o alcance ou ande até perto."
+                        : "Ande até perto ou troque de arma."}
+                    </p>
+                  )}
+                  {attackButton}
+                </div>
+              </>
+            ) : (
+              <>
+                {optionBlock}
+                {maneuverBlock}
+                {improviseBlock}
+                {targetBlock}
+                {aimBlock}
+                {attackButton}
               </>
             )}
 
-            <Button
-              variant="outline"
-              className="h-auto min-h-9 w-full whitespace-normal"
-              onClick={() => {
-                if (sent.current) return;
-                sent.current = true;
-                onDefend();
-                setOpen(false);
-              }}
-            >
-              <Shield /> Defender (+2 defesa e esquiva até a próxima vez)
-            </Button>
+            {!simple && (
+              <Button
+                variant="outline"
+                className="h-auto min-h-9 w-full whitespace-normal"
+                onClick={() => {
+                  if (sent.current) return;
+                  sent.current = true;
+                  onDefend();
+                  setOpen(false);
+                }}
+              >
+                <Shield /> Defender (+2 defesa e esquiva até a próxima vez)
+              </Button>
+            )}
             <Button
               variant={improvising ? "secondary" : "outline"}
               className="w-full"

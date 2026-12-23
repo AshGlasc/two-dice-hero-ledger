@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
+  Backpack,
   Crown,
   Lock,
   LogOut,
@@ -10,6 +11,7 @@ import {
   Smartphone,
   Theater,
   Users,
+  Zap,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -28,8 +30,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { messagesQuery } from "@/lib/rpg-queries";
-import { getPlayerCharacterId, usePlayerCharacterId } from "@/lib/player-character";
+import { usePlayerCharacterId } from "@/lib/player-character";
 import { unreadPhoneMessages } from "@/lib/phone";
+import { cn } from "@/lib/utils";
 import { AudioControlPill } from "@/components/rpg/AudioSyncGlobal";
 
 const LINKS = [
@@ -79,18 +82,21 @@ const LINKS = [
 const linkClass =
   "font-display text-lg font-semibold text-muted-foreground transition-colors hover:text-foreground data-[status=active]:text-primary flex items-center gap-1.5";
 
+const playerLinkClass =
+  "font-display text-lg font-semibold text-muted-foreground transition-colors hover:text-foreground flex items-center gap-1.5";
+
 export function TopNav() {
   const { isMaster, lock } = useMasterAuth();
   const location = useLocation();
   const { data: messages } = useQuery(messagesQuery);
-  const [characterId, setCharacterId] = useState<string | null>(null);
+  const characterId = usePlayerCharacterId();
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = getPlayerCharacterId();
-    setCharacterId(id);
-    setLastReadAt(id ? localStorage.getItem(`eco_caidos_phone_read_${id}`) : null);
-  }, [location.pathname]);
+    setLastReadAt(
+      characterId ? localStorage.getItem(`eco_caidos_phone_read_${characterId}`) : null,
+    );
+  }, [characterId, location.pathname]);
 
   useEffect(() => {
     if (!characterId || !messages) return;
@@ -116,9 +122,21 @@ export function TopNav() {
   const unreadCount = unreadPhoneMessages(messages ?? [], characterId, lastReadAt);
 
   const characterLink = characterId ? `/personagem/${characterId}` : "/";
+  const onBackpack = (location.search as { aba?: string }).aba === "mochila";
+  const onSheet = location.pathname === characterLink;
 
-  // Se for mestre, exibe todas as abas. Se for jogador comum, exibe estritamente: Personagem, Combate e Linha.
-  const navLinks = isMaster
+  // Mestre vê todas as abas; jogador vê Agir, Ficha, Mochila e Linha.
+  const navLinks: {
+    to: string;
+    search?: { aba: "mochila" };
+    /** Ficha e Mochila moram no mesmo endereço, então o jogador marca a aba atual à mão. */
+    active?: boolean;
+    label: string;
+    short: string;
+    icon: typeof Users;
+    exact: boolean;
+    restricted: boolean;
+  }[] = isMaster
     ? [
         { to: "/", label: "Fichas", short: "Fichas", icon: Users, exact: true, restricted: false },
         { to: "/bestiario", label: "Bestiário", short: "Monstros", icon: Skull, exact: false, restricted: true },
@@ -128,9 +146,13 @@ export function TopNav() {
         { to: "/mestre", label: "Mestre", short: "Mestre", icon: Theater, exact: false, restricted: true },
       ]
     : [
-        { to: characterLink, label: "Personagem", short: "Personagem", icon: Users, exact: false, restricted: false },
-        { to: "/combate", label: "Combate", short: "Combate", icon: MapIcon, exact: false, restricted: false },
-        { to: "/celular", label: "Linha", short: "Linha", icon: Smartphone, exact: false, restricted: false },
+        { to: "/combate", active: location.pathname === "/combate", label: "Agir", short: "Agir", icon: Zap, exact: false, restricted: false },
+        { to: characterLink, active: onSheet && !onBackpack, label: "Ficha", short: "Ficha", icon: Users, exact: true, restricted: false },
+        // Sem personagem neste aparelho não há mochila para abrir.
+        ...(characterId
+          ? [{ to: characterLink, search: { aba: "mochila" as const }, active: onSheet && onBackpack, label: "Mochila", short: "Mochila", icon: Backpack, exact: true, restricted: false }]
+          : []),
+        { to: "/celular", active: location.pathname === "/celular", label: "Linha", short: "Linha", icon: Smartphone, exact: false, restricted: false },
       ];
 
   return (
@@ -143,7 +165,14 @@ export function TopNav() {
 
           <nav className="hidden items-center gap-5 md:flex">
             {navLinks.map((l) => (
-              <Link key={l.to} to={l.to} className={linkClass} activeOptions={{ exact: l.exact }}>
+              <Link
+                key={l.label}
+                to={l.to}
+                {...(l.search ? { search: l.search } : {})}
+                className={isMaster ? linkClass : cn(playerLinkClass, l.active && "text-primary")}
+                activeOptions={{ exact: l.exact }}
+                aria-current={isMaster ? undefined : l.active ? "page" : false}
+              >
                 <span>{l.label}</span>
                 {l.to === "/celular" && unreadCount > 0 && (
                   <span className="rounded-full bg-destructive px-1.5 text-[10px] leading-4 text-destructive-foreground">
@@ -232,15 +261,20 @@ export function TopNav() {
       <nav
         aria-label="Navegação"
         className={`fixed inset-x-0 bottom-0 z-40 grid ${
-          isMaster ? "grid-cols-6" : "grid-cols-3"
+          isMaster ? "grid-cols-6" : navLinks.length === 4 ? "grid-cols-4" : "grid-cols-3"
         } border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden`}
       >
         {navLinks.map((l) => (
           <Link
-            key={l.to}
+            key={l.label}
             to={l.to}
+            {...(l.search ? { search: l.search } : {})}
             activeOptions={{ exact: l.exact }}
-            className="relative flex flex-col items-center gap-0.5 py-2 font-display text-xs font-semibold text-muted-foreground data-[status=active]:text-primary"
+            aria-current={isMaster ? undefined : l.active ? "page" : false}
+            className={cn(
+              "relative flex flex-col items-center gap-0.5 py-2 font-display text-xs font-semibold text-muted-foreground",
+              isMaster ? "data-[status=active]:text-primary" : l.active && "text-primary",
+            )}
           >
             <div className="relative">
               <l.icon className="size-5" />

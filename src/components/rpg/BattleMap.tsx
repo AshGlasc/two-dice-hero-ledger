@@ -6,7 +6,6 @@ import {
   Eye,
   Image as ImageIcon,
   ImagePlus,
-  Lock,
   LogOut,
   Move,
   Paintbrush,
@@ -24,7 +23,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { ClueEditor, InvestigateDialog, SearchDialog } from "@/components/rpg/ClueDialogs";
 import { AttackFxLayer } from "@/components/rpg/AttackFxLayer";
 import { Avatar } from "@/components/rpg/AvatarUpload";
-import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
 import { PieceArt } from "@/components/rpg/PieceArt";
 import { PieceCatalog } from "@/components/rpg/PieceCatalog";
 import { SceneDarkness } from "@/components/rpg/SceneDarkness";
@@ -142,6 +140,8 @@ export function BattleMap({
   placement = null,
   people = [],
   skillValue = () => 0,
+  request = null,
+  onRequestDone,
 }: {
   onOpenChest?: (itemId: string, tokenId: string | null) => void;
   map: MapRow;
@@ -150,6 +150,9 @@ export function BattleMap({
   /** Personagens da mesa e o valor de cada perícia, para os pontos de investigação. */
   people?: { id: string; name: string }[];
   skillValue?: (characterId: string, skillKey: string) => number;
+  /** Pedido da tela Agir: preparar um personagem para andar ou abrir "Perto de você". */
+  request?: { kind: "move" | "around"; tokenId: string } | null;
+  onRequestDone?: () => void;
   currentCombatantId?: string | null;
   combatActive?: boolean;
   items?: BattleMapItem[];
@@ -597,6 +600,15 @@ export function BattleMap({
   } | null>(null);
   const [examining, setExamining] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [aroundOpen, setAroundOpen] = useState(false);
+  useEffect(() => {
+    if (!request) return;
+    // No mapa, o personagem já fica pronto sozinho; fora dele, precisa ser escolhido.
+    const token = tokens.find((t) => t.id === request.tokenId);
+    setSelected(token?.x == null ? request.tokenId : null);
+    setAroundOpen(request.kind === "around");
+    onRequestDone?.();
+  }, [request, onRequestDone, tokens]);
   const cluesOnMap = useMemo(
     () =>
       Object.entries(clues).flatMap(([cell, point]) => {
@@ -614,6 +626,14 @@ export function BattleMap({
     t.y != null &&
     canReachClue({ x: t.x, y: t.y }, c, c.point.range, map.cols, map.rows, terrain);
   const explorer = sel?.characterId && !sel.out ? people.find((p) => p.id === sel.characterId) : null;
+
+  // Sem quem investigue (a vez passou), as janelas fecham de vez e não reabrem sozinhas.
+  const canExplore = !!explorer;
+  useEffect(() => {
+    if (canExplore) return;
+    setAroundOpen(false);
+    setSearching(false);
+  }, [canExplore]);
 
   const saveClues = (next: CluePoints) =>
     saveMap.mutate({ clue_points: next as unknown as MapRow["clue_points"] });
@@ -1163,7 +1183,7 @@ export function BattleMap({
                 ))}
             </select>
           )}
-          {isMaster ? (
+          {isMaster && (
             <Button
               variant={editing ? "paint" : "outline"}
               size="sm"
@@ -1172,19 +1192,6 @@ export function BattleMap({
             >
               <Paintbrush /> {editing ? "Pronto" : "Editar mapa"}
             </Button>
-          ) : (
-            <MasterUnlockModal
-              trigger={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 opacity-80"
-                  title="Apenas o mestre pode alterar o terreno"
-                >
-                  <Lock className="size-3.5 text-muted-foreground" /> Editar mapa (Mestre)
-                </Button>
-              }
-            />
           )}
         </div>
       </div>
@@ -1722,7 +1729,11 @@ export function BattleMap({
 
       {!editing && !placement && (nearby.length > 0 || (explorer && sel?.x != null)) && (
         <div
-          className="sticky bottom-28 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2 shadow-paint md:bottom-14"
+          className={cn(
+            "flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2",
+            // Só acompanha a tela quando há mesmo algo ao alcance.
+            nearby.length > 0 && "sticky bottom-28 z-20 shadow-paint md:bottom-14",
+          )}
           role="group"
           aria-label="Ações por perto"
         >
@@ -1831,6 +1842,43 @@ export function BattleMap({
           onClose={() => setExamining(null)}
         />
       )}
+      <Dialog open={aroundOpen && !!explorer} onOpenChange={setAroundOpen}>
+        <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Perto de você</DialogTitle>
+            <DialogDescription>
+              {nearby.length > 0
+                ? "O que está ao alcance, ou o que mais pode estar escondido."
+                : "Nada à vista daqui. Procure em volta ou ande até outro lugar."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {nearby.map((action) => (
+              <Button
+                key={action.key}
+                variant="secondary"
+                className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+                onClick={() => {
+                  setAroundOpen(false);
+                  action.run();
+                }}
+              >
+                {action.label}
+              </Button>
+            ))}
+            <Button
+              variant="outline"
+              className="h-11 w-full justify-start"
+              onClick={() => {
+                setAroundOpen(false);
+                setSearching(true);
+              }}
+            >
+              <Search /> Procurar em volta
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {searching && explorer && (
         <SearchDialog
           person={explorer}

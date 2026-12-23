@@ -1,5 +1,5 @@
 import { Skull } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import {
@@ -18,26 +18,30 @@ export function IntimidateDialog({
   targets,
   disabled,
   onIntimidate,
+  trigger,
 }: {
   attackerName: string;
   targets: AttackTarget[];
   disabled: boolean;
   onIntimidate: (targetId: string) => void;
+  trigger?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-8 text-warning hover:bg-warning/10 hover:text-warning"
-          aria-label={`Intimidar com ${attackerName}`}
-          disabled={disabled}
-          title={disabled ? "Ação indisponível neste momento." : "Intimidar um alvo próximo"}
-        >
-          <Skull />
-        </Button>
+        {trigger ?? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-8 text-warning hover:bg-warning/10 hover:text-warning"
+            aria-label={`Intimidar com ${attackerName}`}
+            disabled={disabled}
+            title={disabled ? "Ação indisponível neste momento." : "Intimidar um alvo próximo"}
+          >
+            <Skull />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>

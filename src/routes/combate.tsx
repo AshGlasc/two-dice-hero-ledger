@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronLeft,
@@ -10,7 +10,6 @@ import {
   Ghost,
   Grid,
   ImagePlus,
-  Lock,
   Map,
   MessageSquareQuote,
   Minus,
@@ -22,9 +21,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ActPanel, type Actor } from "@/components/rpg/ActPanel";
+import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { AttackDialog, type AttackTarget } from "@/components/rpg/AttackDialog";
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { rotateQueue } from "@/lib/progression";
@@ -43,7 +44,6 @@ import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
 import { ConvinceDialog } from "@/components/rpg/ConvinceDialog";
-import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
 import { QuickRollPanel } from "@/components/rpg/QuickRollPanel";
 import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 import { ALL_SKILLS, type AttributeKey } from "@/lib/skills";
@@ -126,7 +126,7 @@ import {
   monsterBodyTargetOptions,
   monsterBodyType,
 } from "@/lib/monster-body";
-import { HUNGER_LABELS, maxEnergyFor, THIRST_LABELS } from "@/lib/survival";
+import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 import { fileToSmallImage } from "@/lib/image";
 import {
   battleMapQuery,
@@ -139,8 +139,6 @@ import {
   type Combatant,
   type CombatGroupData,
   type Character,
-  type BackpackItem,
-  type BodyPart,
   type BattleMapItem,
 } from "@/lib/rpg-queries";
 import { roll2d6, rollD6 } from "@/lib/skills";
@@ -214,6 +212,11 @@ function CombatPage() {
   const qc = useQueryClient();
   const [hpDelta, setHpDelta] = useState(1);
   const [quickRollOpen, setQuickRollOpen] = useState(false);
+  const mapArea = useRef<HTMLDivElement>(null);
+  const [mapRequest, setMapRequest] = useState<{ kind: "move" | "around"; tokenId: string } | null>(
+    null,
+  );
+  const clearMapRequest = useCallback(() => setMapRequest(null), []);
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState("");
   const [chestView, setChestView] = useState<{ itemId: string; tokenId: string | null } | null>(
     null,
@@ -833,7 +836,9 @@ function CombatPage() {
   const attackBlockedReason = (x: Combatant) => {
     if (x.kind === "monster" && (x.hp_current ?? 0) <= 0) return `${x.name} está fora de combate.`;
     if (x.conditions.includes("Hostilidade Quebrada"))
-      return "O alvo perdeu a intenção hostil até sofrer dano direto.";
+      return isMaster
+        ? "O alvo perdeu a intenção hostil até sofrer dano direto."
+        : `${x.character_id === myId ? "Você" : x.name} perdeu a vontade de lutar até sofrer dano.`;
     if (state.active && !isMaster && state.current_combatant_id !== x.id) {
       return "Aguarde a sua vez para agir.";
     }
@@ -1461,10 +1466,13 @@ function CombatPage() {
     return Math.max(1, moveRangeFor(character?.motor) - (character?.energia_atual === 0 ? 1 : 0));
   };
 
+  /** Toques repetidos enquanto grava não contam de novo. */
+  const breathing = useRef(false);
   const recoverBreath = async (combatant: Combatant) => {
-    if (combatant.kind !== "character" || !combatant.character_id) return;
+    if (breathing.current || combatant.kind !== "character" || !combatant.character_id) return;
     const character = group.characters.find((item) => item.id === combatant.character_id);
     if (!character) return;
+    breathing.current = true;
     try {
       await persistEnergy(
         character.id,
@@ -1477,16 +1485,20 @@ function CombatPage() {
       toast.error(
         `Não foi possível recuperar energia: ${error instanceof Error ? error.message : "erro desconhecido"}`,
       );
+    } finally {
+      breathing.current = false;
     }
   };
 
+  /** Sem combatente (personagem fora da cena), só valem comida, água e energia. */
   const consumeItemInCombat = async (
-    combatant: Combatant,
+    combatant: Combatant | null,
     item: (typeof group.backpack)[number],
   ) => {
-    if (combatant.kind !== "character" || !combatant.character_id || item.quantity <= 0) return;
-    const character = group.characters.find((entry) => entry.id === combatant.character_id);
+    if ((combatant && combatant.character_id !== item.character_id) || item.quantity <= 0) return;
+    const character = group.characters.find((entry) => entry.id === item.character_id);
     if (!character) return;
+    const effect = survivalEffectOf(item);
     const nextQuantity = item.quantity - 1;
     const inventoryUpdate =
       nextQuantity > 0
@@ -1514,9 +1526,9 @@ function CombatPage() {
       return;
     }
     const hunger_state =
-      item.survival_tag === "Ração" ? "satisfeito" : character.hunger_state;
+      effect === "Ração" ? "satisfeito" : character.hunger_state;
     const thirst_state =
-      item.survival_tag === "Hidratação" ? "satisfeito" : character.thirst_state;
+      effect === "Hidratação" ? "satisfeito" : character.thirst_state;
     const energyMax = maxEnergy(character.id, { hunger_state, thirst_state });
     const nextEnergy = Math.min(energyMax, character.energia_atual + item.restore_energy);
     const { error: characterError } = await supabase
@@ -1546,7 +1558,9 @@ function CombatPage() {
       return;
     }
     const shield = Math.max(0, item.temp_shield ?? 0);
-    const saved = await saveCombatants([
+    const saved =
+      !combatant ||
+      (await saveCombatants([
       {
         id: combatant.id,
         patch: {
@@ -1554,15 +1568,16 @@ function CombatPage() {
           temporary_shield: combatant.temporary_shield + shield,
         },
       },
-    ]);
+    ]));
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["sheet", character.id] });
     if (!saved) return;
     toast.success(`${character.name} usou ${item.name}.`);
+    if (!combatant) return;
     const survivalEffect =
-      item.survival_tag === "Ração"
+      effect === "Ração"
         ? " Fome saciada."
-        : item.survival_tag === "Hidratação"
+        : effect === "Hidratação"
           ? " Sede saciada."
           : "";
     void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}`);
@@ -2005,27 +2020,73 @@ function CombatPage() {
   };
   const inCombat = new Set(combat.combatants.map((x) => x.character_id));
   const myCombatant = combat.combatants.find((entry) => entry.character_id === myId) ?? null;
-  const canUseQuickItems = !!myCombatant && !attackBlockedReason(myCombatant);
+  const me = isMaster ? null : (group.characters.find((entry) => entry.id === myId) ?? null);
+  const inFight = state.active;
+  const onTurn = order.find((x) => x.id === state.current_combatant_id) ?? null;
+  /** Em combate, quem está na vez (se for deste jogador); fora dele, o próprio personagem. */
+  const acting = inFight ? (onTurn && commandedBy(onTurn, myId) ? onTurn : null) : myCombatant;
+  const queue = (inFight ? rotateQueue(order, state.current_combatant_id) : order).filter(
+    visibleToMe,
+  );
+  const actor: Actor | null = acting && {
+    id: acting.id,
+    name: acting.name,
+    isSelf: acting.character_id === myId,
+    onMap:
+      acting.pos_x != null &&
+      acting.pos_y != null &&
+      acting.pos_x < map.cols &&
+      acting.pos_y < map.rows,
+    stepsLeft: tokens.find((t) => t.id === acting.id)?.stepsLeft ?? null,
+    blocked: attackBlockedReason(acting),
+  };
+  const imNext =
+    !!onTurn && !!myCombatant && queue.find((x) => x.id !== onTurn.id)?.id === myCombatant.id;
+  const turnText = !onTurn
+    ? "O combate vai começar"
+    : `${visibleToMe(onTurn) ? `Vez de ${onTurn.name}` : "Algo se move na névoa"}${
+        imNext ? ". Você é o próximo" : visibleToMe(onTurn) ? "" : "…"
+      }`;
+  const askMap = (kind: "move" | "around") => {
+    if (!acting) return;
+    setCombatMapTab("tactical");
+    setViewMode("grid");
+    setMapRequest({ kind, tokenId: acting.id });
+    if (kind === "move")
+      requestAnimationFrame(() =>
+        mapArea.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+  };
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-3 md:p-6">
-      <header className="flex flex-wrap items-center gap-2">
+      {!isMaster && <h1 className="sr-only">Agir</h1>}
+      {me && (
+        <PlayerStrip
+          energy={me.energia_atual}
+          energyMax={maxEnergy(me.id)}
+          hp={
+            myCombatant && (inFight || myCombatant.hp_current < myCombatant.hp_max)
+              ? {
+                  current: myCombatant.hp_current,
+                  max: myCombatant.hp_max,
+                  shield: myCombatant.temporary_shield,
+                }
+              : null
+          }
+          hunger={me.hunger_state}
+          thirst={me.thirst_state}
+        />
+      )}
+      {isMaster && <header className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2">
           <h1 className="font-display text-3xl font-bold uppercase">Combate</h1>
-          {isMaster ? (
-            <span className="flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
-              <Crown className="size-3" /> Mestre Ativo
-            </span>
-          ) : (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock className="size-3" /> Jogador
-            </span>
-          )}
+          <span className="flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
+            <Crown className="size-3" /> Mestre Ativo
+          </span>
         </div>
         {state.active && <span className="label-caps text-primary">Rodada {state.round}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {isMaster ? (
-            <>
               <select
                 className="h-9 rounded-md border border-border bg-card px-2 text-sm"
                 value=""
@@ -2106,25 +2167,72 @@ function CombatPage() {
               >
                 <X /> Encerrar
               </Button>
-            </>
-          ) : (
-            <MasterUnlockModal
-              trigger={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  <Lock className="size-3.5" /> Controle do Mestre
-                </Button>
-              }
-            />
-          )}
         </div>
-      </header>
+      </header>}
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-3">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]",
+          !isMaster && "lg:grid-rows-[auto_1fr]",
+        )}
+      >
+          {/* No celular os botões vêm antes do mapa; no computador ficam ao lado dele. */}
+          {!isMaster && (
+            <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+              {me ? (
+                <ActPanel
+                  key={me.id}
+                  characterId={me.id}
+                  group={group}
+                  fighting={inFight}
+                  round={state.round}
+                  tired={me.energia_atual < maxEnergy(me.id)}
+                  actor={actor}
+                  turnText={turnText}
+                  inScene={!!myCombatant}
+                  backpack={group.backpack.filter((item) => item.character_id === me.id)}
+                  breath={3 + energyValue(me.id, "vigor")}
+                  intimidationTargets={acting ? intimidationTargetsOf(acting) : []}
+                  attack={
+                    acting && {
+                      attackerName: acting.name,
+                      options: attackOptionsOf(acting),
+                      targets: attackTargetsOf(acting),
+                      canIgnoreRange: false,
+                      disabledReason: attackBlockedReason(acting),
+                      getSkillValue: (skillKey) =>
+                        acting.character_id
+                          ? skillValueFor(group, acting.character_id, skillKey)
+                          : acting.attack_bonus,
+                      onAttack: (option, targetId, bodyTarget) =>
+                        void resolveAttack(acting, option, targetId, bodyTarget),
+                      onDefend: () => void defend(acting),
+                    }
+                  }
+                  onMove={() => askMap("move")}
+                  onInvestigate={() => askMap("around")}
+                  onUse={(item) => void consumeItemInCombat(myCombatant, item)}
+                  onBreathe={() => acting && void recoverBreath(acting)}
+                  onIntimidate={(id) => acting && void resolveIntimidation(acting, id)}
+                  onConvince={(id) => acting && void resolveConvince(acting, id)}
+                />
+              ) : (
+                <p className="rounded-md border border-border bg-card p-3 text-sm">
+                  Para agir, você precisa de um personagem neste aparelho.{" "}
+                  <Link to="/" className="font-semibold text-primary underline">
+                    Criar ou entrar com PIN
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
+          <div
+            ref={mapArea}
+            className={cn(
+              "min-w-0 scroll-mt-52 space-y-3",
+              !isMaster && "lg:col-start-1 lg:row-span-2 lg:row-start-1",
+            )}
+          >
             {/* Alternador de visualização de mapas */}
             <div className="flex items-center justify-between border-b border-border pb-2">
               <div className="flex items-center gap-1.5">
@@ -2351,6 +2459,8 @@ function CombatPage() {
                     onMove={moveCombatant}
                     people={group.characters}
                     skillValue={(characterId, key) => skillValueFor(group, characterId, key)}
+                    request={mapRequest}
+                    onRequestDone={clearMapRequest}
                     items={mapItemsWithIcons}
                     onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
                     onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}
@@ -2375,20 +2485,9 @@ function CombatPage() {
                 )}
               </>
             )}
-            {myId && !isMaster && (
-              <CombatCharacterPanel
-                character={group.characters.find((entry) => entry.id === myId) ?? null}
-                combatant={myCombatant}
-                backpack={group.backpack.filter((item) => item.character_id === myId)}
-                body={myBodyParts}
-                group={group}
-                canUseItems={canUseQuickItems}
-                onUseItem={(combatant, item) => void consumeItemInCombat(combatant, item)}
-              />
-            )}
           </div>
 
-          <aside className="space-y-2">
+          <aside className={cn("space-y-2", !isMaster && "lg:col-start-2 lg:row-start-2")}>
             {isMaster && (
               <div className="flex gap-2 rounded border border-border bg-card p-2">
                 <select
@@ -2424,7 +2523,7 @@ function CombatPage() {
                 </Button>
               </div>
             )}
-            <Collapsible open={quickRollOpen} onOpenChange={setQuickRollOpen}>
+            {isMaster && <Collapsible open={quickRollOpen} onOpenChange={setQuickRollOpen}>
               <CollapsibleTrigger asChild>
                 <Button variant="outline" size="sm" className="w-full justify-between">
                   <span className="flex items-center gap-2">
@@ -2438,8 +2537,8 @@ function CombatPage() {
               <CollapsibleContent className="pt-2">
                 <QuickRollPanel group={group} />
               </CollapsibleContent>
-            </Collapsible>
-            <section className="space-y-2 rounded-lg border border-border bg-card p-3">
+            </Collapsible>}
+            {(isMaster || combatEvents.length > 0) && <section className="space-y-2 rounded-lg border border-border bg-card p-3">
               <h2 className="label-caps text-primary">Registro de combate</h2>
               {combatEvents.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Nenhuma ação especial registrada.</p>
@@ -2456,7 +2555,7 @@ function CombatPage() {
                   ))}
                 </ol>
               )}
-            </section>
+            </section>}
             {isMaster && (
               <div className="flex items-center gap-2 text-sm">
                 <span className="label-caps">Dano/cura:</span>
@@ -2481,7 +2580,7 @@ function CombatPage() {
             )}
             {order.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                Adicione jogadores e monstros para começar.
+                {isMaster ? "Adicione jogadores e monstros para começar." : "Ninguém em cena ainda."}
               </p>
             )}
             {state.active &&
@@ -2490,8 +2589,7 @@ function CombatPage() {
                   Algo se move na névoa…
                 </p>
               )}
-            {(state.active ? rotateQueue(order, state.current_combatant_id) : order)
-              .filter(visibleToMe)
+            {queue
               // A contagem pula quem está na névoa, para o número não entregar que há alguém ali.
               .map((x, i, seen) => ({
                 x,
@@ -2587,7 +2685,7 @@ function CombatPage() {
                       ))}
                     {renderCustomConditions(x)}
                   </div>
-                  {mine(x) && (
+                  {isMaster && (
                     <>
                       <AttackDialog
                         attackerName={x.name}
@@ -2635,7 +2733,9 @@ function CombatPage() {
                     </Button>
                   )}
                 </div>
-                {x.kind === "character" &&
+                {/* Para o jogador, energia e ações ficam na faixa e nos botões da tela Agir. */}
+                {isMaster &&
+                  x.kind === "character" &&
                   x.character_id &&
                   (() => {
                     const character = group.characters.find((entry) => entry.id === x.character_id);
@@ -2795,6 +2895,17 @@ function CombatPage() {
                 )}
               </div>
             ))}
+            {me && (
+              <details className="rounded-lg border border-border bg-card px-3">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                  Corpo e vozes da mente
+                </summary>
+                <div className="space-y-3 pb-3">
+                  <BodyMap characterId={me.id} body={myBodyParts} compact readOnly />
+                  <AskSkillVoicePanel character={me} group={group} />
+                </div>
+              </details>
+            )}
           </aside>
         <Dialog
           open={Boolean(presencePrompt)}
@@ -3070,129 +3181,6 @@ function CombatPage() {
         })()}
       </div>
     </div>
-      );
-}
-
-      function CombatCharacterPanel({
-        character,
-        combatant,
-        backpack,
-        body,
-        group,
-        canUseItems,
-        onUseItem,
-}: {
-        character: Character | null;
-      combatant: Combatant | null;
-      backpack: BackpackItem[];
-      body: BodyPart[];
-      group: CombatGroupData;
-      canUseItems: boolean;
-  onUseItem: (combatant: Combatant, item: BackpackItem) => void;
-}) {
-  if (!character) return null;
-
-      const maxEnergy = character.energia_maxima;
-      const consumables = backpack.filter(
-    (item) =>
-      item.quantity > 0 &&
-      ((item.heal_hp ?? 0) > 0 ||
-        (item.restore_energy ?? 0) > 0 ||
-        (item.temp_shield ?? 0) > 0 ||
-      item.survival_tag === "Ração" ||
-      item.survival_tag === "Hidratação"),
-      );
-      const hunger =
-      character.hunger_state === "amarelo"
-      ? HUNGER_LABELS.amarelo
-      : character.hunger_state === "vermelho"
-      ? HUNGER_LABELS.vermelho
-      : HUNGER_LABELS.satisfeito;
-      const thirst =
-      character.thirst_state === "amarelo"
-      ? THIRST_LABELS.amarelo
-      : character.thirst_state === "vermelho"
-      ? THIRST_LABELS.vermelho
-      : THIRST_LABELS.satisfeito;
-
-      return (
-      <section className="mt-3 space-y-3 rounded-lg border border-border bg-card p-3">
-        <header className="flex flex-wrap items-center gap-3 border-b border-border pb-3">
-          <Avatar src={character.avatar_url} name={character.name} className="size-12" />
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate font-display text-xl font-bold uppercase">{character.name}</h2>
-            <p className="text-xs text-muted-foreground">
-              {combatant
-                ? `PV ${combatant.hp_current}/${combatant.hp_max}`
-                : "Fora do combate — PV indisponíveis"}
-            </p>
-          </div>
-          <div className="min-w-32 flex-1">
-            <div className="mb-1 flex justify-between text-xs">
-              <span className="text-sky-300">Energia</span>
-              <span>{character.energia_atual}/{maxEnergy}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded bg-muted">
-              <div
-                className="h-full bg-sky-400"
-                style={{ width: `${Math.min(100, (character.energia_atual / Math.max(1, maxEnergy)) * 100)}%` }}
-              />
-            </div>
-          </div>
-        </header>
-
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className={cn("rounded border px-2 py-1", hunger.color)}>
-            Fome: {hunger.label}
-          </span>
-          <span className={cn("rounded border px-2 py-1", thirst.color)}>
-            Sede: {thirst.label}
-          </span>
-          <span className="rounded border border-border px-2 py-1 text-muted-foreground">
-            Fadiga: {character.energia_atual <= 0 ? "Exausto" : "Energia disponível"}
-          </span>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-          <div className="rounded border border-border p-2">
-            <h3 className="mb-1 label-caps text-muted-foreground">Condição corporal</h3>
-            <BodyMap characterId={character.id} body={body} compact readOnly />
-          </div>
-          <div className="space-y-3">
-            <div className="space-y-2 rounded border border-border p-2">
-              <h3 className="label-caps text-muted-foreground">Consumíveis rápidos</h3>
-              {consumables.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {consumables.map((item) => (
-                    <Button
-                      key={item.id}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs"
-                      disabled={!combatant || !canUseItems}
-                      title={
-                        !combatant
-                          ? "Coloque seu personagem no combate para usar itens."
-                          : !canUseItems
-                            ? "Aguarde sua vez para usar itens."
-                            : undefined
-                      }
-                      onClick={() => combatant && onUseItem(combatant, item)}
-                    >
-                      Usar {item.name} ×{item.quantity}
-                    </Button>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">Nenhum consumível disponível.</p>
-              )}
-            </div>
-            <QuickRollPanel group={group} characterId={character.id} />
-            <AskSkillVoicePanel character={character} group={group} />
-          </div>
-        </div>
-      </section>
       );
 }
 

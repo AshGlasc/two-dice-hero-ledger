@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { Backpack, Brain, Crosshair, Printer, Swords, Trash2, Users } from "lucide-react";
+import { Backpack, Brain, ChevronDown, Crosshair, Printer, Swords, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -8,6 +8,7 @@ import { AttacksSection } from "@/components/rpg/AttacksSection";
 import { DecisionTrail } from "@/components/rpg/DecisionTrail";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { BackpackSection } from "@/components/rpg/BackpackSection";
+import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MoneyField } from "@/components/rpg/MoneyField";
@@ -32,11 +33,19 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { supabase } from "@/integrations/supabase/client";
 import { clearPlayerCharacterId, getPlayerCharacterId } from "@/lib/player-character";
-import { sheetQuery } from "@/lib/rpg-queries";
+import { combatQuery, sheetQuery } from "@/lib/rpg-queries";
 import { maxEnergyFor } from "@/lib/survival";
 import { cn } from "@/lib/utils";
 
+const TABS = ["ficha", "armas", "ataques", "mochila"] as const;
+type SheetTab = (typeof TABS)[number];
+
 export const Route = createFileRoute("/personagem/$id")({
+  // A Mochila do menu do jogador abre a ficha direto nesta aba.
+  validateSearch: (search: Record<string, unknown>): { aba?: SheetTab } => {
+    const aba = TABS.find((tab) => tab === search["aba"]);
+    return aba && aba !== "ficha" ? { aba } : {};
+  },
   loader: async ({ context, params }) => {
     const sheet = await context.queryClient.ensureQueryData(sheetQuery(params.id));
     if (!sheet) throw notFound();
@@ -75,8 +84,11 @@ export const Route = createFileRoute("/personagem/$id")({
 
 function CharacterPage() {
   const { id } = Route.useParams();
+  const { aba: tab = "ficha" } = Route.useSearch();
+  const [aboutChoice, setAboutOpen] = useState<boolean | null>(null);
   const { data: sheet } = useSuspenseQuery(sheetQuery(id));
   const mutations = useSheetMutations(id);
+  const { data: combat } = useQuery(combatQuery);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isMaster, isLoading: masterAuthLoading } = useMasterAuth();
@@ -117,6 +129,11 @@ function CharacterPage() {
   if (!sheet) return null;
   if (!isMaster && (!ownsCharacter || masterAuthLoading)) return null;
   const { character } = sheet;
+  const aboutOpen = aboutChoice ?? isMaster;
+  /** Para o jogador, a Mochila é uma tela própria, sem o topo da ficha. */
+  const backpackView = !isMaster && tab === "mochila";
+  const fighter = combat?.combatants.find((x) => x.character_id === id);
+  const needsCare = (level: string | null | undefined) => isMaster || (level ?? "satisfeito") !== "satisfeito";
   const updateSurvival = (patch: { hunger_state?: string; thirst_state?: string }) => {
     const nextCharacter = { ...character, ...patch };
     const nextMax = maxEnergyFor(nextCharacter, characterVigor, characterWill);
@@ -148,54 +165,34 @@ function CharacterPage() {
         }
       `}</style>
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground">
-            <Link to="/">
-              <Users className="size-3.5" /> Trocar personagem
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground"
-          >
-            <Printer className="size-3.5" /> Imprimir / PDF
-          </Button>
-        </div>
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 /> Apagar ficha
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Apagar {character.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                A ficha, as armas e a mochila serão apagadas para sempre.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => remove.mutate()}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                Apagar
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
+      {backpackView && (
+        <>
+          <PlayerStrip
+            energy={energyCurrent}
+            energyMax={energyMax}
+            hp={
+              fighter &&
+              (combat?.state.active || (fighter.hp_current ?? 0) < (fighter.hp_max ?? 0))
+                ? {
+                    current: fighter.hp_current ?? 0,
+                    max: fighter.hp_max ?? 0,
+                    shield: fighter.temporary_shield,
+                  }
+                : null
+            }
+            hunger={character.hunger_state}
+            thirst={character.thirst_state}
+          />
+          <h1 className="mb-6 mt-3 text-4xl font-bold uppercase print:hidden">Mochila</h1>
+        </>
+      )}
 
-      <header className="mb-8 border-b border-border pb-6 print:border-b-2 print:pb-4">
+      <header
+        className={cn(
+          "mb-6 border-b border-border pb-4 print:border-b-2 print:pb-4",
+          backpackView && "hidden print:block",
+        )}
+      >
         <div className="flex items-center gap-4 md:gap-6">
           <AvatarUpload
             src={character.avatar_url}
@@ -204,18 +201,13 @@ function CharacterPage() {
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="label-caps px-1 text-muted-foreground print:hidden">
-                Rosto aparece no mapa de combate
-              </p>
               {(character.skill_points ?? 0) > 0 && (
                 <Badge
                   variant="outline"
-                  className="animate-pulse border-primary/60 bg-primary/20 text-xs font-semibold text-primary shadow-sm print:hidden"
+                  className="border-primary/60 bg-primary/20 text-sm font-semibold text-primary print:hidden"
                 >
-                  ✨ Nível {character.level ?? 1} — {character.skill_points}{" "}
-                  {character.skill_points === 1
-                    ? "Ponto de Habilidade Disponível"
-                    : "Pontos de Habilidade Disponíveis"}
+                  {character.skill_points}{" "}
+                  {character.skill_points === 1 ? "ponto" : "pontos"} de habilidade para gastar
                 </Badge>
               )}
             </div>
@@ -234,16 +226,27 @@ function CharacterPage() {
             canEdit={isMaster}
             onSave={(v) => mutations.updateCharacter.mutate({ money: v })}
           />
-          <Button asChild variant="outline" size="sm">
-            <Link to="/celular">📱 Abrir Linha</Link>
-          </Button>
-          <SetPinDialog characterId={character.id} hasPin={!!character.pin_hash} />
+          <span className="text-sm text-muted-foreground">Nível {character.level ?? 1}</span>
           {!character.pin_hash && (
-            <span className="text-xs text-muted-foreground">
-              Crie um PIN para abrir esta ficha em outro aparelho.
-            </span>
+            <>
+              <SetPinDialog characterId={character.id} hasPin={false} />
+              <span className="text-xs text-muted-foreground">
+                Crie um PIN para abrir esta ficha em outro aparelho.
+              </span>
+            </>
           )}
         </div>
+        <button
+          type="button"
+          className="mt-3 flex min-h-11 items-center gap-2 px-1 font-semibold text-muted-foreground hover:text-foreground print:hidden"
+          aria-expanded={aboutOpen}
+          aria-controls="sobre-o-personagem"
+          onClick={() => setAboutOpen(!aboutOpen)}
+        >
+          Sobre o personagem
+          <ChevronDown className={cn("size-4 transition-transform", aboutOpen && "rotate-180")} />
+        </button>
+        <div id="sobre-o-personagem" className={cn(!aboutOpen && "hidden print:block")}>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="block">
             <span className="label-caps px-1 text-muted-foreground">Jogador</span>
@@ -289,13 +292,62 @@ function CharacterPage() {
           </label>
         </div>
         <DecisionTrail characterId={character.id} marks={character.marks ?? 0} />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground">
+            <Link to="/">
+              <Users className="size-3.5" /> Trocar personagem
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <Printer className="size-3.5" /> Imprimir / PDF
+          </Button>
+          {character.pin_hash && <SetPinDialog characterId={character.id} hasPin />}
+        </div>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 /> Apagar ficha
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Apagar {character.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                A ficha, as armas e a mochila serão apagadas para sempre.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => remove.mutate()}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                Apagar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+        </div>
       </header>
 
-      <div className="mb-6 grid gap-3 md:grid-cols-3 print:hidden">
+      <div className={cn("mb-6 grid gap-3 md:grid-cols-3 print:hidden", backpackView && "hidden")}>
       <SurvivalStatusBars
         hunger={character.hunger_state ?? "satisfeito"}
         thirst={character.thirst_state ?? "satisfeito"}
         editable={isMaster}
+        show={needsCare}
         onHungerChange={(hunger_state) => updateSurvival({ hunger_state })}
         onThirstChange={(thirst_state) => updateSurvival({ thirst_state })}
       />
@@ -309,8 +361,20 @@ function CharacterPage() {
       />
       </div>
 
-      <Tabs defaultValue="ficha">
-        <TabsList className="mb-6 grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex rounded-md border border-border bg-card p-1 sm:w-auto">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          const next = TABS.find((entry) => entry === value);
+          void navigate({
+            to: "/personagem/$id",
+            params: { id },
+            search: next && next !== "ficha" ? { aba: next } : {},
+            replace: true,
+            resetScroll: false,
+          });
+        }}
+      >
+        <TabsList className={cn("mb-6 grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex rounded-md border border-border bg-card p-1 sm:w-auto", backpackView && "hidden sm:hidden")}>
           <TabsTrigger
             value="ficha"
             className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
@@ -329,12 +393,14 @@ function CharacterPage() {
           >
             <Swords className="mr-1.5 size-4" /> Ataques e Ações
           </TabsTrigger>
+          {isMaster && (
           <TabsTrigger
             value="mochila"
             className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Backpack className="mr-1.5 size-4" /> Mochila ({sheet.backpack.length})
           </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="ficha" className="space-y-6">
@@ -390,12 +456,15 @@ function SurvivalStatusBars({
   hunger,
   thirst,
   editable,
+  show,
   onHungerChange,
   onThirstChange,
 }: {
   hunger: string;
   thirst: string;
   editable: boolean;
+  /** Para o jogador, fome e sede só aparecem quando atrapalham. */
+  show: (level: string) => boolean;
   onHungerChange: (v: string) => void;
   onThirstChange: (v: string) => void;
 }) {
@@ -405,7 +474,7 @@ function SurvivalStatusBars({
   ];
   return (
     <>
-      {rows.map((row) => {
+      {rows.filter((row) => show(row.value)).map((row) => {
         const level: SurvivalLevel = row.value in row.levels ? (row.value as SurvivalLevel) : "vermelho";
         return (
           <section key={row.title} className="rounded-md border border-border bg-card p-3">

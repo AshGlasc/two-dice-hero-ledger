@@ -1,5 +1,5 @@
 import { MessageCircle } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import type { AttackTarget } from "@/components/rpg/AttackDialog";
@@ -18,33 +18,37 @@ export function ConvinceDialog({
   targets,
   disabled,
   onConvince,
+  trigger,
 }: {
   attackerName: string;
   targets: AttackTarget[];
   disabled: boolean;
   onConvince: (targetId: string) => void;
+  trigger?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-8 text-sky-300 hover:bg-sky-900/30"
-          aria-label={`Convencer alvo com ${attackerName}`}
-          disabled={disabled}
-          title={disabled ? "Ação indisponível neste momento." : "Convencer um alvo (2 energia)"}
-        >
-          <MessageCircle />
-        </Button>
+        {trigger ?? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-8 text-sky-300 hover:bg-sky-900/30"
+            aria-label={`Convencer alvo com ${attackerName}`}
+            disabled={disabled}
+            title={disabled ? "Ação indisponível neste momento." : "Convencer um alvo (2 energia)"}
+          >
+            <MessageCircle />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Convencer — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 2 de energia. Empatia + Sugestão contra a defesa do alvo; um sucesso deixa o
-            alvo Hesitante por uma rodada.
+            Custa 2 de energia. Empatia + Sugestão contra a defesa do alvo; um sucesso deixa o alvo
+            Hesitante por uma rodada.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (
