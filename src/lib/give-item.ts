@@ -19,6 +19,7 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
       uses_current: item.uses_max ?? 0,
       hand_slot: item.hand_slot,
       image_url: item.image_url,
+      ...(item.traits?.length ? { traits: item.traits } : {}),
     });
     if (error) throw error;
     return "weapon" as const;

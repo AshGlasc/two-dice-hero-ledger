@@ -25,17 +25,18 @@ const BY_NAME: [RegExp, FxKind][] = [
   [/veneno|\bgas\b|acido|toxic|esporo/, "veneno"],
   [/mord|dentada|presas/, "mordida"],
   [/escopeta|espingarda|shotgun|calibre 12/, "escopeta"],
+  [/tiro de aviso|(rifle|fuzil) de caca/, "tiro"],
   [/rifle|fuzil|metralhadora|submetralhadora|rajada|\buzi\b|\bak\b/, "rajada"],
   [/\barco\b|flecha|\bbesta\b|zarabatana|dardo/, "flecha"],
   [/pistola|revolver|\btiro\b/, "tiro"],
-  [/faca|facao|lamina|\bkeris\b|\bkris\b|golok|parang|espada|machado|navalha|punhal|adaga|\bgarras?\b|\bcorte\b|foice/, "corte"],
+  [/faca|facao|lamina|\bkeris\b|\bkris\b|golok|parang|espada|machado|navalha|punhal|adaga|\bgarras?\b|\bcorte\b|foice|karambit|celurit|tombak|\blanca\b/, "corte"],
   [/taco|bastao|martelo|\bcano\b|porrete|pe de cabra|marreta|\bbarra\b|corrente/, "contusao"],
   [/soco|chute|punho|cabecada|joelhada/, "soco"],
 ];
 
 /** Escolhe o efeito pelo nome da arma; sem pista no nome, pelo tipo de dano e pelo alcance. */
 export function fxKindFor(
-  option: Pick<AttackOption, "name" | "range" | "damageType" | "effectCondition" | "reach">,
+  option: Pick<AttackOption, "name" | "range" | "damageType" | "effectCondition" | "reach" | "traits">,
 ): FxKind {
   if (option.damageType === "Mental" || option.damageType === "Social/Moral") return "mental";
   const name = option.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -43,7 +44,9 @@ export function fxKindFor(
   if (option.effectCondition === "burning") return "fogo";
   if (option.effectCondition === "poisoned") return "veneno";
   if (option.damageType === "Mágico") return "magico";
-  if (option.reach === "area") return "explosao";
+  // Golpe em área com arma (Giro, Rajada) continua com a cara da arma.
+  if (option.reach === "area" && !option.traits) return "explosao";
+  if (option.traits?.includes("lamina")) return "corte";
   if (option.effectCondition === "bleeding") return "corte";
   return option.range > 2 ? "tiro" : "contusao";
 }

@@ -26,11 +26,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import { giveCatalogItem } from "@/lib/give-item";
 import { charactersQuery } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
-import { GENERIC_STARTER_ITEMS } from "@/lib/starter-catalog";
+import { WeaponTraitPicker, WeaponTraitTags } from "@/components/rpg/WeaponTraits";
+import { GENERIC_STARTER_ITEMS, TRAIT_WEAPONS } from "@/lib/starter-catalog";
+import { isKind, weaponKind, weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
 
 export const Route = createFileRoute("/itens")({
   head: () => ({
@@ -63,6 +65,7 @@ type ItemForm = {
   armor_part: string;
   armor_reduction: string;
   hand_slot: string;
+  traits: WeaponTrait[];
   is_movable: boolean;
   requires_roll_to_interact: boolean;
   interaction_skill_key: string;
@@ -87,11 +90,16 @@ const emptyForm: ItemForm = {
   armor_part: "",
   armor_reduction: "0",
   hand_slot: "none",
+  traits: [],
   is_movable: false,
   requires_roll_to_interact: false,
   interaction_skill_key: "",
   interaction_difficulty: "",
 };
+
+/** Sem nada marcado, o tipo da arma é deduzido pelo nome e pelo alcance que estão no formulário. */
+const formTraits = (form: ItemForm) =>
+  weaponTraits({ name: form.name, range: Number(form.range) || 1, traits: form.traits });
 
 const categories: { value: ItemCategory | "all"; label: string }[] = [
   { value: "all", label: "Todas as categorias" },
@@ -160,6 +168,7 @@ function ItemsPageContent() {
         armor_reduction: Number(values.armor_reduction) || 0,
         hand_slot:
           values.category === "weapon" && values.hand_slot === "none" ? "right" : values.hand_slot,
+        ...(values.category === "weapon" ? { traits: formTraits(values) } : {}),
         is_movable: values.is_movable,
         requires_roll_to_interact: values.requires_roll_to_interact,
         interaction_skill_key: values.interaction_skill_key.trim() || null,
@@ -210,11 +219,17 @@ function ItemsPageContent() {
   const seedStarterKit = useMutation({
     mutationFn: async () => {
       const existingNames = new Set(items.map((it) => it.name));
-      const toInsert = GENERIC_STARTER_ITEMS.filter((it) => !existingNames.has(it.name));
-      if (toInsert.length === 0) return 0;
-      const { error: seedError } = await supabase.from("catalog_items").insert(toInsert);
-      if (seedError) throw seedError;
-      return toInsert.length;
+      const isNew = (it: { name: string }) => !existingNames.has(it.name);
+      const basics = GENERIC_STARTER_ITEMS.filter(isNew);
+      const weapons = TRAIT_WEAPONS.filter(isNew);
+      // Dois envios: num envio só, o campo que falta numa linha iria como nulo.
+      const batches: TablesInsert<"catalog_items">[][] = [basics, weapons];
+      for (const rows of batches) {
+        if (rows.length === 0) continue;
+        const { error: seedError } = await supabase.from("catalog_items").insert(rows);
+        if (seedError) throw seedError;
+      }
+      return basics.length + weapons.length;
     },
     onSuccess: (count) => {
       void qc.invalidateQueries({ queryKey: ["catalog_items"] });
@@ -262,6 +277,7 @@ function ItemsPageContent() {
       armor_part: item.armor_part,
       armor_reduction: String(item.armor_reduction),
       hand_slot: item.hand_slot,
+      traits: item.category === "weapon" ? weaponTraits(item) : [],
       is_movable: item.is_movable,
       requires_roll_to_interact: item.requires_roll_to_interact,
       interaction_skill_key: item.interaction_skill_key ?? "",
@@ -378,6 +394,24 @@ function ItemsPageContent() {
                 </select>
               </label>
             </div>
+            {form.category === "weapon" && (
+              <fieldset className="space-y-2">
+                <legend className="label-caps text-primary">Características da arma</legend>
+                <WeaponTraitPicker
+                  traits={formTraits(form)}
+                  onChange={(traits) => {
+                    // Tipo só deduzido não é gravado: ele segue o nome e o alcance até o mestre escolher.
+                    const picked = weaponKind(traits) !== weaponKind(formTraits(form));
+                    const extras = traits.filter((t) => !isKind(t));
+                    // "Faca" desmarcada por inteiro: sem gravar o tipo, a lâmina deduzida voltaria.
+                    const guessesExtras = formTraits({ ...form, traits: [] }).length > 1;
+                    const keepKind =
+                      picked || form.traits.some(isKind) || (extras.length === 0 && guessesExtras);
+                    setForm({ ...form, traits: keepKind ? traits : extras });
+                  }}
+                />
+              </fieldset>
+            )}
             <fieldset className="space-y-2">
               <legend className="label-caps text-primary">Equipamento e recursos</legend>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -664,6 +698,7 @@ function ItemsPageContent() {
                         {item.description}
                       </p>
                     )}
+                    {item.category === "weapon" && <WeaponTraitTags traits={weaponTraits(item)} />}
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                       {item.damage && <span>Dano: {item.damage}</span>}
                       {(item.heal_hp ?? 0) > 0 && <span>PV +{item.heal_hp ?? 0}</span>}

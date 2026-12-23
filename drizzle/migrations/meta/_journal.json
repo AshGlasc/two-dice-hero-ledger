@@ -204,6 +204,13 @@
       "when": 1793930000007,
       "tag": "0028_dilemmas",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793930000008,
+      "tag": "0029_weapon_traits",
+      "breakpoints": true
     }
   ]
 }

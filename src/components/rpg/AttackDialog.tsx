@@ -1,5 +1,5 @@
 import { Shield, Swords } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
 import type { AttackOption } from "@/lib/combat";
 import { BODY_TARGETS, type BodyTarget } from "@/lib/combat";
 import { COMBAT_SKILLS, EFFECT_CONDITIONS } from "@/lib/custom-attacks";
+import { applyManeuver, maneuverCost, maneuversFor } from "@/lib/maneuvers";
 import { cn } from "@/lib/utils";
 
 export type AttackTarget = {
@@ -51,9 +52,12 @@ export function AttackDialog({
   onDefend: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  /** Trava do clique duplo: a janela ainda recebe toques enquanto fecha. */
+  const sent = useRef(false);
   const [optId, setOptId] = useState(options[0]?.id ?? "");
   const [bodyTarget, setBodyTarget] = useState<BodyTarget>("general");
   const [targetId, setTargetId] = useState("");
+  const [maneuver, setManeuver] = useState<string | null>(null);
   const [improvising, setImprovising] = useState(false);
   const [improvSkill, setImprovSkill] = useState<string>(COMBAT_SKILLS[0].key);
   const [improvSides, setImprovSides] = useState(6);
@@ -78,7 +82,16 @@ export function AttackDialog({
     effectCondition: improvEffect,
     ...(improvSkillDetails ? { note: improvSkillDetails.name } : {}),
   };
-  const selectedOption = improvising ? improvisedOption : opt;
+  const maneuvers = improvising ? [] : maneuversFor(opt);
+  const chosenManeuver = maneuvers.find((m) => m.key === maneuver);
+  const selectedOption = improvising
+    ? improvisedOption
+    : opt && applyManeuver(opt, chosenManeuver?.key ?? null);
+  /** Rajada pede 3 munições: sem elas o golpe fica apagado. */
+  const lacksAmmo = (key: string) => {
+    if (!opt || (opt.usesMax ?? 0) <= 0) return false;
+    return (opt.usesCurrent ?? 0) < (applyManeuver(opt, key).usesCost ?? 1);
+  };
   const inRange = (target: AttackTarget) =>
     target.distance !== null && target.distance <= (selectedOption?.range ?? 1);
   const selectedTarget =
@@ -102,7 +115,11 @@ export function AttackDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (nextOpen) setTargetId("");
+        if (nextOpen) {
+          sent.current = false;
+          setTargetId("");
+          setManeuver(null);
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -154,7 +171,10 @@ export function AttackDialog({
                       key={o.id}
                       type="button"
                       disabled={empty || !!attackDisabledReason}
-                      onClick={() => setOptId(o.id)}
+                      onClick={() => {
+                        setOptId(o.id);
+                        setManeuver(null);
+                      }}
                       className={cn(
                         "flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm",
                         opt?.id === o.id ? "border-primary bg-primary/10" : "border-border",
@@ -187,6 +207,42 @@ export function AttackDialog({
                   );
                 })}
               </div>
+            )}
+
+            {opt && maneuvers.length > 0 && (
+              <fieldset className="min-w-0 space-y-1.5" disabled={!!attackDisabledReason}>
+                <legend className="label-caps text-muted-foreground">Golpe (opcional)</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {maneuvers.map((m) => {
+                    const active = chosenManeuver?.key === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={lacksAmmo(m.key)}
+                        onClick={() => setManeuver(active ? null : m.key)}
+                        className={cn(
+                          "min-h-9 rounded-md border px-2.5 py-1 text-sm disabled:opacity-40",
+                          active ? "border-primary bg-primary/10" : "border-border",
+                        )}
+                      >
+                        <b>{m.name}</b>{" "}
+                        <span className="text-xs text-muted-foreground">
+                          {maneuverCost(m, opt)} energia
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {chosenManeuver && selectedOption && (
+                  <p className="text-xs text-muted-foreground" aria-live="polite">
+                    {chosenManeuver.text} Ataque: {selectedOption.hitBonus >= 0 ? "+" : ""}
+                    {selectedOption.hitBonus}
+                    {selectedOption.noDamage ? "" : ` · ${dmgText(selectedOption.damage)}`}
+                  </p>
+                )}
+              </fieldset>
             )}
 
             {improvising && (
@@ -334,13 +390,17 @@ export function AttackDialog({
                   className="h-auto min-h-9 w-full whitespace-normal"
                   disabled={!canAttackSelected}
                   onClick={() => {
+                    if (sent.current) return;
+                    sent.current = true;
                     onAttack(selectedOption, selectedTarget.id, selectedBodyTarget);
                     setOpen(false);
                     setImprovising(false);
                   }}
                 >
                   <Swords />
-                  Atacar {selectedTarget.name}
+                  {chosenManeuver
+                    ? `${chosenManeuver.name} em ${selectedTarget.name}`
+                    : `Atacar ${selectedTarget.name}`}
                 </Button>
               </>
             )}
@@ -349,6 +409,8 @@ export function AttackDialog({
               variant="outline"
               className="h-auto min-h-9 w-full whitespace-normal"
               onClick={() => {
+                if (sent.current) return;
+                sent.current = true;
                 onDefend();
                 setOpen(false);
               }}

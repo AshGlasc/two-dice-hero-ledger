@@ -2,13 +2,16 @@ import { Crosshair, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { InlineField } from "@/components/rpg/InlineField";
+import { WeaponTraitPicker, WeaponTraitTags } from "@/components/rpg/WeaponTraits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { Stepper } from "@/components/rpg/Stepper";
 import { isCustomAttack } from "@/lib/custom-attacks";
 import type { CharacterSheet, Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
+import { weaponTraits } from "@/lib/weapon-traits";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
 
@@ -29,6 +32,7 @@ export function WeaponsSection({
   sheet: CharacterSheet;
   mutations: Mutations;
 }) {
+  const { isMaster } = useMasterAuth();
   const [form, setForm] = useState(EMPTY);
 
   const submit = (e: FormEvent) => {
@@ -137,6 +141,20 @@ export function WeaponsSection({
                   <Trash2 />
                 </Button>
               </div>
+              <WeaponTraitTags traits={weaponTraits(w)} />
+              {isMaster && (
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer text-xs text-muted-foreground">
+                    Mudar características (mestre)
+                  </summary>
+                  <div className="mt-2">
+                    <WeaponTraitPicker
+                      traits={weaponTraits(w)}
+                      onChange={(traits) => save(w, { traits })}
+                    />
+                  </div>
+                </details>
+              )}
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {(
                   [

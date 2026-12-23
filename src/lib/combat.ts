@@ -9,6 +9,7 @@ import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, rollD6, roll2d6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { survivalSkillPenalty } from "@/lib/survival";
+import { weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
 
 export const CONDITIONS = [
   "Atordoado",
@@ -326,10 +327,21 @@ export const dodges = (attackTotal: number, dodgeTotal: number) => dodgeTotal >=
  * Rola os d6 do ataque. Com 2 dados vale a regra normal (duplo 6 acerta, duplo 1 erra);
  * outras quantidades não têm crítico. Os dados além dos dois primeiros entram no modificador,
  * assim "dado1 + dado2 + modificador = total" continua valendo no histórico de rolagens.
+ * `critFrom` é a menor soma dos dois dados que já vale como crítico (12 = só duplo 6).
  */
-export function rollHit(hitDice: number, modifier: number, difficulty: number | null): RollResult {
+export function rollHit(
+  hitDice: number,
+  modifier: number,
+  difficulty: number | null,
+  critFrom = 12,
+): RollResult {
   const count = Math.max(1, Math.floor(hitDice));
-  if (count === 2) return roll2d6(modifier, difficulty);
+  if (count === 2) {
+    const roll = roll2d6(modifier, difficulty);
+    return roll.dice[0] + roll.dice[1] >= critFrom
+      ? { ...roll, outcome: "critical-success" }
+      : roll;
+  }
   const dice = Array.from({ length: count }, () => rollD6());
   const extra = dice.slice(2).reduce((sum, d) => sum + d, 0);
   const total = dice.reduce((sum, d) => sum + d, 0) + modifier;
@@ -363,11 +375,11 @@ export function rollDamage(d: { count: number; sides: number; bonus: number }, r
   return Math.max(1, total);
 }
 
-/** Arma gasta 1 uso (munição ou durabilidade). usesMax 0 = sem limite. */
-export function consumeUse(usesCurrent: number, usesMax: number) {
+/** Arma gasta `cost` usos (munição ou durabilidade), normalmente 1. usesMax 0 = sem limite. */
+export function consumeUse(usesCurrent: number, usesMax: number, cost = 1) {
   if (usesMax <= 0) return { ok: true, next: usesCurrent };
-  if (usesCurrent <= 0) return { ok: false, next: 0 };
-  return { ok: true, next: usesCurrent - 1 };
+  if (usesCurrent < cost) return { ok: false, next: Math.max(0, usesCurrent) };
+  return { ok: true, next: usesCurrent - cost };
 }
 
 export type AttackOption = {
@@ -395,6 +407,17 @@ export type AttackOption = {
   reach?: "corpo-a-corpo" | "distancia" | "adjacente" | "area";
   damageType?: "Físico" | "Mágico" | "Mental" | "Social/Moral";
   turnsCost?: number;
+  /** Características da arma: decidem os golpes possíveis. */
+  traits?: WeaponTrait[];
+  twoHands?: boolean;
+  /** Menor soma dos dois dados que já é crítico (padrão 12). */
+  critFrom?: number;
+  /** Quantas casas o alvo é empurrado quando o ataque acerta. */
+  push?: number;
+  /** Quantos usos da arma o ataque gasta (padrão 1). */
+  usesCost?: number;
+  /** Só causa o efeito, sem tirar PV. */
+  noDamage?: boolean;
 };
 
 /** Soco e Chute: todo jogador já começa com eles, baseados no Físico. */
@@ -501,7 +524,15 @@ export function attackOptionsForCharacter(
       offhand: "mão secundária",
       two_hands: "duas mãos",
     };
-    const weaponNote = [w.weapon_type, handLabel[w.hand_slot] ?? ""].filter(Boolean).join(" · ");
+    const traits = weaponTraits(w);
+    const weaponNote = [
+      w.weapon_type,
+      handLabel[w.hand_slot] ?? "",
+      traits.includes("critico") ? "crítico 11+" : "",
+      traits.includes("atordoa") ? "atordoa" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     options.push({
       id: w.id,
       name: w.name,
@@ -516,6 +547,12 @@ export function attackOptionsForCharacter(
       ...(weaponNote ? { note: weaponNote } : {}),
       usesCurrent: w.uses_current,
       usesMax: w.uses_max,
+      traits,
+      twoHands: w.hand_slot === "two_hands",
+      ...(traits.includes("critico") ? { critFrom: 11 } : {}),
+      ...(traits.includes("atordoa")
+        ? { effectCondition: "stunned" as const, durationRounds: 2 }
+        : {}),
     });
   }
   const levelBonus = levelDamageBonus(character.level);
@@ -684,7 +721,31 @@ export function intimidationRetreatCell(
   const dy = Math.sign(target.y - attacker.y);
   if (dx === 0 && dy === 0) return null;
   const next = { x: target.x + dx, y: target.y + dy };
+  // Como no movimento: ninguém passa pela quina entre duas paredes.
+  const open = (x: number, y: number) => canMoveTo(x, y, cols, rows, terrain, new Set());
+  if (dx && dy && !open(next.x, target.y) && !open(target.x, next.y)) return null;
   return canMoveTo(next.x, next.y, cols, rows, terrain, occupied) ? next : null;
+}
+
+/** Empurra o alvo para longe do atacante, casa por casa, até bater em algo. null = nem saiu do lugar. */
+export function pushedCell(
+  attacker: { x: number; y: number },
+  target: { x: number; y: number },
+  steps: number,
+  cols: number,
+  rows: number,
+  terrain: Terrain,
+  occupied: Set<string>,
+) {
+  let cell = target;
+  let moved = 0;
+  while (moved < steps) {
+    const next = intimidationRetreatCell(attacker, cell, cols, rows, terrain, occupied);
+    if (!next) break;
+    cell = next;
+    moved += 1;
+  }
+  return moved > 0 ? { ...cell, moved } : null;
 }
 
 /** Primeira casa livre: jogadores entram pela esquerda, monstros pela direita. */

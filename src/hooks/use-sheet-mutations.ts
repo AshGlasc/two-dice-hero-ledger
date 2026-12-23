@@ -37,7 +37,10 @@ type CharacterPatch = Partial<
 >;
 type WeaponInput = Pick<Weapon, "name" | "weapon_type" | "damage" | "ammo" | "notes"> &
   Partial<
-    Pick<Weapon, "skill_key" | "range" | "uses_max" | "uses_current" | "hand_slot" | "image_url">
+    Pick<
+      Weapon,
+      "skill_key" | "range" | "uses_max" | "uses_current" | "hand_slot" | "image_url" | "traits"
+    >
   >;
 type BackpackInput = Pick<BackpackItem, "name" | "quantity" | "notes"> &
   Partial<

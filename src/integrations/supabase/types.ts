@@ -293,6 +293,7 @@ export type Database = {
           skill_key: string | null
           survival_tag: string
           temp_shield: number | null
+          traits: string[]
           uses_max: number | null
         }
         Insert: {
@@ -319,6 +320,7 @@ export type Database = {
           skill_key?: string | null
           survival_tag?: string
           temp_shield?: number | null
+          traits?: string[]
           uses_max?: number | null
         }
         Update: {
@@ -345,6 +347,7 @@ export type Database = {
           skill_key?: string | null
           survival_tag?: string
           temp_shield?: number | null
+          traits?: string[]
           uses_max?: number | null
         }
         Relationships: []
@@ -1225,6 +1228,7 @@ export type Database = {
           notes: string
           range: number
           skill_key: string
+          traits: string[]
           uses_current: number
           uses_max: number
           weapon_type: string
@@ -1241,6 +1245,7 @@ export type Database = {
           notes?: string
           range?: number
           skill_key?: string
+          traits?: string[]
           uses_current?: number
           uses_max?: number
           weapon_type?: string
@@ -1257,6 +1262,7 @@ export type Database = {
           notes?: string
           range?: number
           skill_key?: string
+          traits?: string[]
           uses_current?: number
           uses_max?: number
           weapon_type?: string

@@ -89,6 +89,7 @@ import {
   gridDistance,
   groupEvents,
   intimidationRetreatCell,
+  pushedCell,
   MOVEMENT_RANGE,
   moveRangeFor,
   monsterMoveRange,
@@ -863,6 +864,21 @@ function CombatPage() {
       return;
     }
 
+    // Confere a munição antes de cobrar a energia.
+    const usesCost = option.usesCost ?? 1;
+    const weaponUse =
+      option.weaponId && (option.usesMax ?? 0) > 0
+        ? consumeUse(option.usesCurrent ?? 0, option.usesMax ?? 0, usesCost)
+        : null;
+    if (weaponUse && !weaponUse.ok) {
+      toast.error(
+        usesCost > 1 && (option.usesCurrent ?? 0) > 0
+          ? `${option.name} precisa de ${usesCost} munições; restam ${option.usesCurrent}.`
+          : `${option.name} está sem munição/durabilidade.`,
+      );
+      return;
+    }
+
     if (option.reach === "area" && !areaSubattack) {
       const payment = await spendEnergy(attacker, option.energyCost ?? 0);
       if (!payment.accepted) return;
@@ -876,6 +892,8 @@ function CombatPage() {
           },
         ]);
       }
+      if (option.weaponId && weaponUse)
+        c.spendWeaponUse.mutate({ id: option.weaponId, usesCurrent: weaponUse.next });
       const affected = combat.combatants.filter((candidate) => {
         if (candidate.hp_current <= 0 || candidate.id === attacker.id) return false;
         if (sameSide(candidate, attacker)) return false;
@@ -887,7 +905,8 @@ function CombatPage() {
       for (const candidate of affected) {
         await resolveAttack(
           attacker,
-          { ...option, energyCost: 0 },
+          // Energia e munição já foram pagas uma vez, acima.
+          { ...option, energyCost: 0, usesMax: 0 },
           candidate.id,
           bodyTarget,
           true,
@@ -917,14 +936,8 @@ function CombatPage() {
       ]);
     }
 
-    if (option.weaponId && (option.usesMax ?? 0) > 0) {
-      const use = consumeUse(option.usesCurrent ?? 0, option.usesMax ?? 0);
-      if (!use.ok) {
-        toast.error(`${option.name} está sem munição/durabilidade.`);
-        return;
-      }
-      c.spendWeaponUse.mutate({ id: option.weaponId, usesCurrent: use.next });
-    }
+    if (option.weaponId && weaponUse)
+      c.spendWeaponUse.mutate({ id: option.weaponId, usesCurrent: weaponUse.next });
 
     const mods = appSettings?.difficulty_modifiers
       ? parseDifficultyModifiers(appSettings.difficulty_modifiers)
@@ -966,7 +979,12 @@ function CombatPage() {
       toast(`Penalidades aplicadas: ataque −${attackerPenalty}, defesa do alvo −${targetPenalty}.`);
     }
 
-    const r = rollHit(option.hitDice, option.hitBonus - attackerPenalty, defense);
+    const r = rollHit(
+      option.hitDice,
+      option.hitBonus - attackerPenalty,
+      defense,
+      option.critFrom,
+    );
     const crit = r.outcome === "critical-success";
     const hit = r.outcome === "success" || crit;
     const armorPart = armorPartForTarget(bodyTarget);
@@ -989,7 +1007,7 @@ function CombatPage() {
               ],
             )
             : 0;
-    const rolledDamage = hit
+    const rolledDamage = hit && !option.noDamage
       ? bodyTargetDamage(
         bodyTarget,
         rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0),
@@ -997,7 +1015,7 @@ function CombatPage() {
       : 0;
     const mentalHit = option.damageType === "Mental" || option.damageType === "Social/Moral";
     const passiveReduction =
-      hit && target.character_id
+      hit && !option.noDamage && target.character_id
         ? mentalHit
           ? mentalReduction(
             skillValueFor(group, target.character_id, "vontade"),
@@ -1032,12 +1050,19 @@ function CombatPage() {
     const dodged = dodgeRoll !== null && dodges(r.total, dodgeRoll.total);
 
     let conditionAdded: string | null = null;
+    const durationMap = conditionDurationsOf(target);
+    let conditionRenewed: string | null = null;
     const nextConditions = [...target.conditions];
     if (hit && !dodged && option.effectCondition && option.effectCondition !== "none") {
       const mapped = EFFECT_TO_CONDITION_NAME[option.effectCondition];
       if (mapped && !nextConditions.includes(mapped)) {
         nextConditions.push(mapped);
         conditionAdded = mapped;
+        if (option.durationRounds) durationMap[mapped] = option.durationRounds;
+      } else if (mapped && (durationMap[mapped] ?? Infinity) < (option.durationRounds ?? 0)) {
+        // Já tinha a condição, perto de acabar: o golpe renova o prazo.
+        conditionRenewed = mapped;
+        durationMap[mapped] = option.durationRounds!;
       }
     }
 
@@ -1054,8 +1079,35 @@ function CombatPage() {
       nextDefense = Math.max(0, target.defense - defenseDebuffed);
     }
 
+    let pushed: ReturnType<typeof pushedCell> = null;
+    if (
+      hit &&
+      !dodged &&
+      option.push &&
+      attacker.pos_x != null &&
+      attacker.pos_y != null &&
+      target.pos_x != null &&
+      target.pos_y != null
+    ) {
+      const blocked = occupied();
+      for (const mapItem of mapItems) blocked.add(cellKey(mapItem.x, mapItem.y));
+      pushed = pushedCell(
+        { x: attacker.pos_x, y: attacker.pos_y },
+        { x: target.pos_x, y: target.pos_y },
+        option.push,
+        map.cols,
+        map.rows,
+        terrain,
+        blocked,
+      );
+    }
+
     const effectsSummary: string[] = [];
+    if (pushed)
+      effectsSummary.push(`empurrou ${pushed.moved} casa${pushed.moved > 1 ? "s" : ""}`);
+    else if (option.push && hit && !dodged) effectsSummary.push("não havia espaço para empurrar");
     if (conditionAdded) effectsSummary.push(`causou ${conditionAdded}`);
+    if (conditionRenewed) effectsSummary.push(`prolongou ${conditionRenewed}`);
     if (defenseDebuffed > 0) effectsSummary.push(`reduziu a defesa do alvo em ${defenseDebuffed}`);
     const effectsText = effectsSummary.length > 0 ? ` (${effectsSummary.join(" e ")}!)` : "";
 
@@ -1067,7 +1119,7 @@ function CombatPage() {
           ? " — errou"
           : dodged
             ? " — esquivado"
-            : ` — ${damage} de dano${passiveText}${effectsText}`
+            : ` — ${option.noDamage ? "sem dano" : `${damage} de dano`}${passiveText}${effectsText}`
           }`,
         result: r,
         ...(masterBonus !== 0 ? { masterBonus } : {}),
@@ -1108,10 +1160,6 @@ function CombatPage() {
     }
 
     const shieldAbsorbed = Math.min(target.temporary_shield, damage);
-    const durationMap = conditionDurationsOf(target);
-    if (conditionAdded && option.durationRounds != null && option.durationRounds > 0) {
-      durationMap[conditionAdded] = option.durationRounds;
-    }
     const saved = await saveCombatants([
       {
         id: target.id,
@@ -1125,6 +1173,7 @@ function CombatPage() {
           conditions: nextConditions.filter((condition) => condition !== "Hostilidade Quebrada"),
           condition_durations: durationMap,
           ...(defenseDebuffed > 0 ? { defense: nextDefense } : {}),
+          ...(pushed ? { pos_x: pushed.x, pos_y: pushed.y } : {}),
         },
       },
     ]);
@@ -1202,7 +1251,7 @@ function CombatPage() {
     }
 
     if (tell) toast.success(
-      `${attacker.name} acertou ${target.name} em ${BODY_TARGETS.find((part) => part.key === bodyTarget)?.label ?? "Geral"}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name} em ${BODY_TARGETS.find((part) => part.key === bodyTarget)?.label ?? "Geral"}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
