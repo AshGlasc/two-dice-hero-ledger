@@ -85,6 +85,7 @@ export function ActPanel({
   inScene,
   backpack,
   breath,
+  wounded,
   intimidationTargets,
   attack,
   onMove,
@@ -106,6 +107,8 @@ export function ActPanel({
   inScene: boolean;
   backpack: BackpackItem[];
   breath: number;
+  /** Ferido: curativo serve até fora da cena. */
+  wounded: boolean;
   intimidationTargets: AttackTarget[];
   attack: Omit<ComponentProps<typeof AttackDialog>, "trigger" | "simple"> | null;
   onMove: () => void;
@@ -181,7 +184,8 @@ export function ActPanel({
       <div className="space-y-2">
         {fighting && <p className="text-sm text-muted-foreground">Usar um item gasta a sua vez.</p>}
         {usable.map((item) => {
-          const useless = !inScene && onlyHelpsInScene(item);
+          const useless =
+            !inScene && onlyHelpsInScene(item) && !(wounded && (item.heal_hp ?? 0) > 0);
           return (
             <Row
               key={item.id}

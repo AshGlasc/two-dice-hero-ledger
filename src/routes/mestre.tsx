@@ -190,7 +190,7 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
       {/* Ataques pendentes — seção de aprovação */}
       <PendingAttacks group={group} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <NpcGenerator />
           <PassivePerceptions group={group} />
@@ -410,7 +410,18 @@ function PartyRestButton({ group }: { group: GroupData }) {
           .eq("id", fighter.id);
         if (healError) throw healError;
       }
-      // 3. Limpa condições temporárias dos combatentes
+      // 3. Cada ferimento melhora um nível (primeiro os leves, para um grave não pular dois)
+      for (const [from, to] of [
+        [1, 0],
+        [2, 1],
+      ] as const) {
+        const { error: woundError } = await supabase
+          .from("body_parts")
+          .update({ state: to })
+          .eq("state", from);
+        if (woundError) throw woundError;
+      }
+      // 4. Limpa condições temporárias dos combatentes
       const { error } = await supabase
         .from("combatants")
         .update({ conditions: [], condition_durations: {} })
@@ -421,8 +432,11 @@ function PartyRestButton({ group }: { group: GroupData }) {
       await qc.invalidateQueries({ queryKey: ["characters"] });
       await qc.invalidateQueries({ queryKey: ["group"] });
       await qc.invalidateQueries({ queryKey: ["combat"] });
+      await qc.invalidateQueries({ queryKey: ["combat_group"] });
+      await qc.invalidateQueries({ queryKey: ["body_parts"] });
+      await qc.invalidateQueries({ queryKey: ["sheet"] });
       toast.success(
-        "Descanso da Cena aplicado! Energia recuperada, +2 PV para quem está em combate e condições limpas.",
+        "Descanso da Cena aplicado! Energia recuperada, +2 PV para quem está em combate, ferimentos melhores e condições limpas.",
       );
     },
     onError: (err: Error) => toast.error(`Erro ao aplicar descanso: ${err.message}`),
@@ -435,7 +449,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
       onClick={() => restMutation.mutate()}
       disabled={restMutation.isPending}
       className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/20"
-      title="Restaura a energia de todos, dá +2 PV aos personagens em combate e limpa condições temporárias"
+      title="Restaura a energia de todos, dá +2 PV aos personagens em combate, melhora cada ferimento em um nível e limpa condições temporárias"
     >
       <Coffee className="size-3.5" /> Descanso da Cena
     </Button>
@@ -1499,7 +1513,7 @@ function RollFeed() {
                 <span className="block truncate font-display font-semibold uppercase">
                   {r.character_name || "—"}
                 </span>
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block break-words text-xs text-muted-foreground">
                   {r.label} ·{" "}
                   {new Date(r.created_at).toLocaleTimeString("pt-BR", {
                     hour: "2-digit",

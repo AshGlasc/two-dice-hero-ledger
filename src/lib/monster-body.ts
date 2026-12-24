@@ -98,14 +98,12 @@ export function monsterBodyTargetOptions(parts: string[]) {
     mapped.set(target, labels);
   }
 
-  const generalParts = mapped.get("general") ?? [];
-  return [
-    {
-      target: "general" as const,
-      label: generalParts.length ? `Geral · ${generalParts.join(" / ")}` : "Geral",
-    },
-    ...Array.from(mapped)
-      .filter(([target]) => target !== "general")
-      .map(([target, labels]) => ({ target, label: labels.join(" / ") })),
-  ];
+  // Parte sem região conhecida (ferrão, tentáculo) conta como tronco; sem nada, sobra "Corpo".
+  const strange = mapped.get("general") ?? [];
+  const known = Array.from(mapped)
+    .filter(([target]) => target !== "general")
+    .map(([target, labels]) => ({ target, label: labels.join(" / ") }));
+  if (strange.length > 0 || known.length === 0)
+    known.push({ target: "general", label: strange.join(" / ") || "Corpo" });
+  return known;
 }

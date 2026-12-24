@@ -1,6 +1,7 @@
 import { Shield, Swords } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
+import { BodyAim, type AimShape } from "@/components/rpg/BodyAim";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ import { BODY_TARGETS, type BodyTarget } from "@/lib/combat";
 import { COMBAT_SKILLS, EFFECT_CONDITIONS } from "@/lib/custom-attacks";
 import { applyManeuver, maneuverCost, maneuversFor } from "@/lib/maneuvers";
 import { cn } from "@/lib/utils";
+import type { Wounds } from "@/lib/wounds";
 
 export type AttackTarget = {
   id: string;
@@ -25,6 +27,9 @@ export type AttackTarget = {
   tone: "player" | "monster";
   distance: number | null;
   bodyTargets?: { target: BodyTarget; label: string }[];
+  wounds?: Wounds;
+  /** Desenho para mirar; null = só a lista de partes. */
+  shape?: AimShape;
 };
 
 const dmgText = (d: AttackOption["damage"]) =>
@@ -39,6 +44,7 @@ export function AttackDialog({
   disabledReason,
   attackDisabledReason,
   getSkillValue,
+  penalty = 0,
   onAttack,
   onDefend,
   trigger,
@@ -51,17 +57,19 @@ export function AttackDialog({
   disabledReason?: string | null;
   attackDisabledReason?: string | null;
   getSkillValue: (skillKey: string) => number;
+  /** Quanto ferimentos e condições tiram do ataque; os bônus da lista não descontam isso. */
+  penalty?: number;
   onAttack: (option: AttackOption, targetId: string, bodyTarget: BodyTarget) => void;
   onDefend: () => void;
   trigger?: ReactNode;
-  /** Tela Agir: alvo e arma já escolhidos; golpe e mira ficam recolhidos. */
+  /** Tela Agir: alvo e arma já escolhidos; só o golpe fica recolhido. */
   simple?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** Trava do clique duplo: a janela ainda recebe toques enquanto fecha. */
   const sent = useRef(false);
   const [optId, setOptId] = useState("");
-  const [bodyTarget, setBodyTarget] = useState<BodyTarget>("general");
+  const [bodyTarget, setBodyTarget] = useState<BodyTarget>("torso");
   const [targetId, setTargetId] = useState("");
   const [maneuver, setManeuver] = useState<string | null>(null);
   const [improvising, setImprovising] = useState(false);
@@ -105,13 +113,20 @@ export function AttackDialog({
   const selectedTarget =
     targets.find((target) => target.id === targetId) ?? targets.find(inRange) ?? targets[0];
   const bodyTargets =
-    selectedTarget?.bodyTargets ?? BODY_TARGETS.map(({ key, label }) => ({ target: key, label }));
-  const selectedBodyTarget = bodyTargets.some((option) => option.target === bodyTarget)
+    selectedTarget?.bodyTargets ??
+    BODY_TARGETS.filter(({ key }) => key !== "general").map(({ key, label }) => ({
+      target: key,
+      label,
+    }));
+  const has = (target: BodyTarget) => bodyTargets.some((option) => option.target === target);
+  const selectedBodyTarget: BodyTarget = has(bodyTarget)
     ? bodyTarget
-    : (bodyTargets[0]?.target ?? "general");
-  const selectedBodyOption = bodyTargets.find((option) => option.target === selectedBodyTarget);
-  const aimDifficulty =
-    BODY_TARGETS.find((part) => part.key === selectedBodyTarget)?.defenseModifier ?? 0;
+    : has("torso")
+      ? "torso"
+      : has("general")
+        ? "general"
+        : (bodyTargets[0]?.target ?? "general");
+  const aimLabel = bodyTargets.find((option) => option.target === selectedBodyTarget)?.label;
   const canAttackSelected =
     !!selectedTarget &&
     !!selectedOption &&
@@ -315,39 +330,22 @@ export function AttackDialog({
     </div>
   );
   const aimBlock = selectedOption && selectedTarget && (
-    <>
-      <label className="block min-w-0 space-y-1">
-        <span className="label-caps text-muted-foreground">Mirar em {selectedTarget.name}</span>
-        <select
-          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-          value={selectedBodyTarget}
-          onChange={(event) => setBodyTarget(event.target.value as BodyTarget)}
-        >
-          {bodyTargets.map((part, index) => {
-            const modifier =
-              BODY_TARGETS.find((target) => target.key === part.target)?.defenseModifier ?? 0;
-            return (
-              <option key={`${part.target}-${index}`} value={part.target}>
-                {part.label}
-                {modifier > 0
-                  ? ` · +${modifier} dificuldade, crítico ampliado`
-                  : modifier < 0
-                    ? ` · ${modifier} dificuldade, menos dano`
-                    : " · dificuldade normal"}
-              </option>
-            );
-          })}
-        </select>
-      </label>
-      <p className="text-xs text-muted-foreground">
-        {selectedBodyOption?.label ?? "Geral"}:{" "}
-        {aimDifficulty > 0
-          ? `mais difícil de acertar (+${aimDifficulty}), mas amplia o dano crítico.`
-          : aimDifficulty < 0
-            ? `mais fácil de acertar (${aimDifficulty}), mas tira só dois terços do dano.${selectedTarget.tone === "player" && selectedBodyTarget.endsWith("_arm") ? " Um golpe forte pode derrubar a arma." : ""}`
-            : "acerto e dano normais; a proteção do tronco reduz o dano."}
-      </p>
-    </>
+    <div className="space-y-1.5">
+      <p className="label-caps text-muted-foreground">Onde mirar</p>
+      <BodyAim
+        options={bodyTargets}
+        value={selectedBodyTarget}
+        onChange={setBodyTarget}
+        wounds={selectedTarget.wounds ?? {}}
+        shape={selectedTarget.shape === undefined ? "human" : selectedTarget.shape}
+        isMonster={selectedTarget.tone === "monster"}
+        harmless={
+          !!selectedOption.noDamage ||
+          selectedOption.damageType === "Mental" ||
+          selectedOption.damageType === "Social/Moral"
+        }
+      />
+    </div>
   );
   const attackButton = selectedOption && selectedTarget && (
     <Button
@@ -378,10 +376,11 @@ export function AttackDialog({
           sent.current = false;
           setTargetId("");
           setManeuver(null);
+          // Sem mira esquecida da vez passada.
+          setBodyTarget("torso");
           if (simple) {
-            // Cada vez começa do melhor ataque para agora, sem mira esquecida da vez passada.
+            // Cada vez começa do melhor ataque para agora.
             setOptId("");
-            setBodyTarget("general");
             setImprovising(false);
           }
         }
@@ -404,8 +403,8 @@ export function AttackDialog({
           <DialogTitle>{simple ? "Atacar" : `Ação de ${attackerName}`}</DialogTitle>
           <DialogDescription>
             {simple
-              ? "Confira o alvo e a arma e confirme."
-              : "Escolha o ataque e o alvo; mirar em uma parte específica aumenta o risco, mas pode trazer uma vantagem."}
+              ? "Escolha o alvo, toque onde quer acertar e confirme."
+              : "Escolha o ataque, o alvo e a parte do corpo. Um golpe forte fere a parte atingida."}
           </DialogDescription>
         </DialogHeader>
         {disabledReason ? (
@@ -420,17 +419,15 @@ export function AttackDialog({
             {simple ? (
               <>
                 {targetBlock}
+                {aimBlock}
                 {optionBlock}
                 {improviseBlock}
-                {selectedTarget && (
+                {maneuvers.length > 0 && (
                   <details key={String(open)} className="rounded-md border border-border px-3">
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
-                      {maneuvers.length > 0 ? "Golpe e mira" : "Mira"} (opcional)
+                      Golpe (opcional)
                     </summary>
-                    <div className="space-y-3 pb-3">
-                      {maneuverBlock}
-                      {aimBlock}
-                    </div>
+                    <div className="pb-3">{maneuverBlock}</div>
                   </details>
                 )}
                 {/* Sempre à vista, mesmo com a lista de armas comprida. */}
@@ -443,6 +440,17 @@ export function AttackDialog({
                         : "Ande até perto ou troque de arma."}
                     </p>
                   )}
+                  {selectedOption && selectedTarget && canAttackSelected && (
+                    <p className="text-sm text-muted-foreground" aria-live="polite">
+                      {selectedOption.name} · {aimLabel}
+                      {penalty > 0 && (
+                        <span className="text-warning">
+                          {" "}
+                          · −{penalty} no ataque por ferimento ou condição
+                        </span>
+                      )}
+                    </p>
+                  )}
                   {attackButton}
                 </div>
               </>
@@ -453,6 +461,11 @@ export function AttackDialog({
                 {improviseBlock}
                 {targetBlock}
                 {aimBlock}
+                {penalty > 0 && (
+                  <p className="text-sm text-warning">
+                    −{penalty} no ataque por ferimento ou condição
+                  </p>
+                )}
                 {attackButton}
               </>
             )}

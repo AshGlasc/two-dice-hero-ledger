@@ -106,7 +106,7 @@ export function SkillsSection({
 
   const valueOf = (key: string) =>
     skillValueFor(
-      { characters: [character], skills, backpack: sheet.backpack },
+      { characters: [character], skills, backpack: sheet.backpack, body: sheet.body },
       character.id,
       key,
     );
@@ -283,7 +283,7 @@ export function SkillsSection({
                           {penalty !== 0 && (
                             <p
                               className="text-[10px] font-bold text-destructive"
-                              title="Fome, sede e exaustão"
+                              title="Fome, sede, exaustão e ferimentos"
                             >
                               {penalty} estado
                             </p>
@@ -426,11 +426,13 @@ export function SkillsSection({
 
         <div className="rounded-lg border border-border bg-card p-5 shadow-paint">
           <p className="label-caps text-primary">Corpo</p>
-          <h2 className="mb-1 text-2xl font-bold uppercase">Estado dos membros</h2>
+          <h2 className="mb-1 text-2xl font-bold uppercase">Ferimentos</h2>
           <p className="mb-4 text-xs text-muted-foreground">
-            Clique num membro: amarelo = ferido, vermelho = grave, de novo = normal.
+            {isMaster
+              ? "Clique num membro: amarelo = ferido, vermelho = grave, de novo = normal."
+              : "Golpes fortes ferem a parte atingida. Curativo e Descanso da Cena melhoram um nível."}
           </p>
-          <BodyMap characterId={character.id} body={sheet.body} />
+          <BodyMap characterId={character.id} body={sheet.body} readOnly={!isMaster} />
         </div>
       </aside>
     </div>

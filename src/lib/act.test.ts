@@ -45,7 +45,7 @@ describe("itens usáveis", () => {
   });
   it("não confunde pedaço de palavra com comida", () => {
     const soro = { ...item, name: "Soro de Regeneração", heal_hp: 4 };
-    expect(usableText(soro)).toBe("+4 PV");
+    expect(usableText(soro)).toBe("+4 PV e trata um ferimento");
     expect(onlyHelpsInScene(soro)).toBe(true);
   });
   it("consumível só de história pode ser usado em qualquer lugar", () => {

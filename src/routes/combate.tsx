@@ -68,8 +68,6 @@ import {
   BODY_TARGETS,
   armorPartForTarget,
   armorReductionForTarget,
-  bodyTargetDamage,
-  DISARM_DAMAGE,
   bodyTargetDefenseModifier,
   commandedBy,
   CONDITIONS,
@@ -117,6 +115,7 @@ import {
   calculateDifficultyBonus,
   parseDifficultyModifiers,
 } from "@/lib/difficulty";
+import { useBodyPart } from "@/hooks/use-body-part";
 import { getPlayerCharacterId } from "@/lib/player-character";
 import { postCombatStartToDiscord } from "@/lib/discord-webhook";
 import { updateChest } from "@/lib/chest";
@@ -141,8 +140,20 @@ import {
   type Character,
   type BattleMapItem,
 } from "@/lib/rpg-queries";
-import { roll2d6, rollD6 } from "@/lib/skills";
+import { BODY_PARTS, roll2d6, rollD6 } from "@/lib/skills";
 import { cn } from "@/lib/utils";
+import {
+  characterWounds,
+  parseWounds,
+  partOfTarget,
+  severeCondition,
+  WOUND_ROUNDS,
+  woundAfterHit,
+  woundName,
+  woundPenalties,
+  worstWound,
+  type Wounds,
+} from "@/lib/wounds";
 
 export const Route = createFileRoute("/combate")({
   head: () => ({
@@ -493,6 +504,11 @@ function CombatPage() {
       toast.error("Não foi possível regenerar a energia.");
     });
   };
+  const bodyPart = useBodyPart();
+  /** Ferimentos de personagem ficam na ficha; os de inimigo, no próprio combatente. */
+  const woundsOf = (x: Combatant): Wounds =>
+    x.character_id ? characterWounds(group.body, x.character_id) : parseWounds(x.wounds);
+  const penaltiesOf = (x: Combatant) => woundPenalties(woundsOf(x), x.kind === "monster");
   const conditionDurationsOf = (combatant: Combatant) =>
     parseDurations(combatant.condition_durations);
   /** Salva e espera o banco confirmar, para a troca de turno enxergar o resultado. */
@@ -670,22 +686,32 @@ function CombatPage() {
         x.attack_bonus,
       );
 
+  /** Partes que dá para acertar num monstro; undefined = corpo humano completo. */
+  const monsterTargetsOf = (x: Combatant) => {
+    if (x.kind !== "monster") return undefined;
+    const monster = monsters.find((entry) => entry.id === x.monster_id);
+    return monsterBodyTargetOptions(
+      monster?.body_parts ?? defaultMonsterBodyParts(monsterBodyType(monster?.body_type ?? "human")),
+    );
+  };
+
   /** Alvos possíveis: quem está do outro lado e ainda de pé, com a distância no mapa. */
   const attackTargetsOf = (x: Combatant): AttackTarget[] =>
     order
       .filter((t) => t.id !== x.id && !sameSide(t, x) && t.hp_current > 0 && visibleToMe(t))
       .map((t) => {
         const monster = monsters.find((entry) => entry.id === t.monster_id);
-        const bodyParts =
-          monster?.body_parts ??
-          defaultMonsterBodyParts(monsterBodyType(monster?.body_type ?? "human"));
+        const bodyType = monsterBodyType(monster?.body_type ?? "human");
+        const bodyTargets = monsterTargetsOf(t);
         return {
           id: t.id,
           name: t.name,
           avatar: avatarOf(t),
           tone: t.kind === "monster" ? "monster" : "player",
           distance: distanceBetween(x, t),
-          ...(t.kind === "monster" ? { bodyTargets: monsterBodyTargetOptions(bodyParts) } : {}),
+          wounds: woundsOf(t),
+          shape: t.kind === "monster" && bodyType === "custom" ? null : bodyType === "insect" ? "insect" : "human",
+          ...(bodyTargets ? { bodyTargets } : {}),
         };
       });
 
@@ -853,13 +879,23 @@ function CombatPage() {
     attacker: Combatant,
     option: AttackOption,
     targetId: string,
-    bodyTarget: BodyTarget = "general",
+    aimedAt: BodyTarget = "general",
     areaSubattack = false,
     skipRange = false,
     consumeAction = true,
   ) => {
     const target = combat.combatants.find((t) => t.id === targetId);
     if (!target || target.hp_current <= 0) return;
+
+    // Explosão mirada num braço também pega quem não tem braço: aí conta como tronco.
+    const monsterTargets = monsterTargetsOf(target);
+    const hasPart = (part: BodyTarget) =>
+      !monsterTargets || monsterTargets.some(({ target: key }) => key === part);
+    const bodyTarget: BodyTarget =
+      aimedAt !== "general" && hasPart(aimedAt) ? aimedAt : hasPart("torso") ? "torso" : "general";
+    const partLabel =
+      monsterTargets?.find((part) => part.target === bodyTarget)?.label ??
+      (monsterTargets ? "Corpo" : BODY_TARGETS.find((part) => part.key === bodyTarget)!.label);
 
     const dist = distanceBetween(attacker, target);
     if (!skipRange && !isMaster && dist !== null && dist > option.range) {
@@ -913,7 +949,7 @@ function CombatPage() {
           // Energia e munição já foram pagas uma vez, acima.
           { ...option, energyCost: 0, usesMax: 0 },
           candidate.id,
-          bodyTarget,
+          aimedAt,
           true,
           true,
           false,
@@ -953,7 +989,7 @@ function CombatPage() {
         ? calculateDifficultyBonus(mods, attacker.character_id, option.skillKey)
         : 0;
 
-    const attackerPenalty = conditionPenalty(attacker.conditions);
+    const attackerPenalty = conditionPenalty(attacker.conditions) + penaltiesOf(attacker).attack;
     const targetPenalty = conditionPenalty(target.conditions);
     const defendBonus = target.defending ? DEFEND_BONUS : 0;
     const resistanceSkill =
@@ -966,6 +1002,9 @@ function CombatPage() {
       resistanceSkill && target.character_id
         ? skillValueFor(group, target.character_id, resistanceSkill)
         : target.defense;
+    // Tronco ferido baixa a defesa do corpo, não a resistência por perícia.
+    const woundDefense =
+      resistanceSkill && target.character_id ? 0 : penaltiesOf(target).defense;
     const defense =
       resistanceValue == null
         ? null
@@ -974,14 +1013,24 @@ function CombatPage() {
           resistanceValue +
           target.temporary_shield +
           defendBonus -
-          targetPenalty +
+          targetPenalty -
+          woundDefense +
           masterBonus +
           bodyTargetDefenseModifier(bodyTarget),
         );
     // Explosão que pega alguém escondido na névoa não avisa nem registra nada para os jogadores.
     const tell = visibleToMe(target);
-    if (tell && (attackerPenalty || targetPenalty)) {
-      toast(`Penalidades aplicadas: ataque −${attackerPenalty}, defesa do alvo −${targetPenalty}.`);
+    if (tell && (attackerPenalty || targetPenalty || woundDefense)) {
+      toast(
+        `Penalidades: ${[
+          attackerPenalty ? `ataque −${attackerPenalty}` : "",
+          targetPenalty + woundDefense
+            ? `defesa do alvo −${targetPenalty + woundDefense}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(", ")}.`,
+      );
     }
 
     const r = rollHit(
@@ -1013,10 +1062,7 @@ function CombatPage() {
             )
             : 0;
     const rolledDamage = hit && !option.noDamage
-      ? bodyTargetDamage(
-        bodyTarget,
-        rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0),
-      )
+      ? rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0)
       : 0;
     const mentalHit = option.damageType === "Mental" || option.damageType === "Social/Moral";
     const passiveReduction =
@@ -1071,6 +1117,30 @@ function CombatPage() {
       }
     }
 
+    // Ferimento: conta só o que passou da armadura e do escudo; dano mental não fere o corpo.
+    const shieldAbsorbed = Math.min(target.temporary_shield, damage);
+    const struckPart = partOfTarget(bodyTarget);
+    const oldLevel = woundsOf(target)[struckPart] ?? 0;
+    // Sem a migração 0030 o inimigo não tem onde guardar o ferimento: não anuncia o que não grava.
+    const woundLevel =
+      (target.character_id || "wounds" in target) && hit && !dodged && !option.noDamage && !mentalHit
+        ? woundAfterHit(oldLevel, damage - shieldAbsorbed, target.hp_max ?? 0)
+        : null;
+    let woundCondition: string | null = null;
+    if (woundLevel === 2) {
+      const severe = severeCondition(struckPart);
+      if (severe) {
+        const had = nextConditions.includes(severe);
+        // Sem prazo guardado, a condição dura até o mestre tirar: não encurta.
+        if (!had || durationMap[severe] !== undefined)
+          durationMap[severe] = Math.max(durationMap[severe] ?? 0, WOUND_ROUNDS);
+        if (!had) {
+          nextConditions.push(severe);
+          woundCondition = severe;
+        }
+      }
+    }
+
     let defenseDebuffed = 0;
     let nextDefense = target.defense;
     if (
@@ -1111,6 +1181,9 @@ function CombatPage() {
     if (pushed)
       effectsSummary.push(`empurrou ${pushed.moved} casa${pushed.moved > 1 ? "s" : ""}`);
     else if (option.push && hit && !dodged) effectsSummary.push("não havia espaço para empurrar");
+    if (woundLevel !== null && woundLevel > oldLevel)
+      effectsSummary.push(`${woundName(woundLevel)}: ${partLabel}`);
+    if (woundCondition) effectsSummary.push(`deixou o alvo ${woundCondition}`);
     if (conditionAdded) effectsSummary.push(`causou ${conditionAdded}`);
     if (conditionRenewed) effectsSummary.push(`prolongou ${conditionRenewed}`);
     if (defenseDebuffed > 0) effectsSummary.push(`reduziu a defesa do alvo em ${defenseDebuffed}`);
@@ -1146,7 +1219,7 @@ function CombatPage() {
     showAttackFx(attacker, target, {
       kind: areaSubattack ? "numero" : fxKindFor(option),
       outcome: !hit ? "miss" : dodged ? "dodge" : crit ? "crit" : "hit",
-      damage: damage - Math.min(target.temporary_shield, damage),
+      damage: damage - shieldAbsorbed,
     });
 
     if (!hit) {
@@ -1164,7 +1237,6 @@ function CombatPage() {
       return;
     }
 
-    const shieldAbsorbed = Math.min(target.temporary_shield, damage);
     const saved = await saveCombatants([
       {
         id: target.id,
@@ -1179,17 +1251,24 @@ function CombatPage() {
           condition_durations: durationMap,
           ...(defenseDebuffed > 0 ? { defense: nextDefense } : {}),
           ...(pushed ? { pos_x: pushed.x, pos_y: pushed.y } : {}),
+          ...(woundLevel !== null && !target.character_id
+            ? { wounds: { ...woundsOf(target), [struckPart]: woundLevel } }
+            : {}),
         },
       },
     ]);
     if (!saved) return;
+    if (woundLevel !== null && woundLevel !== oldLevel && target.character_id)
+      bodyPart.mutate([
+        { characterId: target.character_id, partKey: struckPart, state: woundLevel },
+      ]);
 
     const struckHand =
       bodyTarget === "right_arm" ? "right" : bodyTarget === "left_arm" ? "left" : null;
     const disarmedWeapon =
       hit &&
         !dodged &&
-        (damage - shieldAbsorbed >= DISARM_DAMAGE ||
+        (woundLevel === 2 ||
           conditionAdded === "Atordoado" ||
           conditionAdded === "Caído") &&
         struckHand &&
@@ -1256,7 +1335,7 @@ function CombatPage() {
     }
 
     if (tell) toast.success(
-      option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name} em ${BODY_TARGETS.find((part) => part.key === bodyTarget)?.label ?? "Geral"}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name} (${partLabel}): −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
@@ -1296,7 +1375,7 @@ function CombatPage() {
           skillValueFor(group, targetCharacterId, "vontade"),
           skillValueFor(group, targetCharacterId, "compostura"),
         ) - conditionPenalty(target.conditions)
-        : (target.defense ?? 0);
+        : (target.defense ?? 0) - penaltiesOf(target).mental;
     const attackerRoll = roll2d6(attackerModifier, null);
     const defenderRoll = roll2d6(defenderModifier, null);
     const succeeded =
@@ -1402,7 +1481,8 @@ function CombatPage() {
     const empathy = skillValueFor(group, attacker.character_id, "empatia");
     const suggestion = skillValueFor(group, attacker.character_id, "sugestao");
     const attackerRoll = roll2d6(
-      empathy + suggestion - conditionPenalty(attacker.conditions),
+      // As duas perícias já vêm com o −1 da cabeça ferida; aqui ele conta uma vez só.
+      empathy + suggestion + penaltiesOf(attacker).mental - conditionPenalty(attacker.conditions),
       null,
     );
     const targetCharacterId = target.character_id;
@@ -1412,7 +1492,7 @@ function CombatPage() {
           skillValueFor(group, targetCharacterId, "vontade"),
           skillValueFor(group, targetCharacterId, "compostura"),
         ) - conditionPenalty(target.conditions)
-        : (target.defense ?? 0);
+        : (target.defense ?? 0) - penaltiesOf(target).mental;
     const defenderRoll = roll2d6(defense, null);
     const success =
       attackerRoll.outcome === "critical-success" || attackerRoll.total > defenderRoll.total;
@@ -1461,9 +1541,12 @@ function CombatPage() {
   /** Casas por turno: Motor do personagem; monstro sem Motor definido anda 3. */
   const moveRangeOf = (x: Combatant) => {
     if (x.kind !== "character")
-      return monsterMoveRange(monsters.find((m) => m.id === x.monster_id)?.motor);
+      return Math.max(
+        1,
+        monsterMoveRange(monsters.find((m) => m.id === x.monster_id)?.motor) - penaltiesOf(x).move,
+      );
     const character = group.characters.find((ch) => ch.id === x.character_id);
-    return Math.max(1, moveRangeFor(character?.motor) - (character?.energia_atual === 0 ? 1 : 0));
+    return Math.max(1, moveRangeFor(character?.motor) - (character?.energia_atual === 0 ? 1 : 0) - penaltiesOf(x).move);
   };
 
   /** Toques repetidos enquanto grava não contam de novo. */
@@ -1499,6 +1582,17 @@ function CombatPage() {
     const character = group.characters.find((entry) => entry.id === item.character_id);
     if (!character) return;
     const effect = survivalEffectOf(item);
+    if (
+      (item.heal_hp ?? 0) > 0 &&
+      !effect &&
+      !item.restore_energy &&
+      !item.temp_shield &&
+      (!combatant || (combatant.hp_current ?? 0) >= (combatant.hp_max ?? 0)) &&
+      !worstWound(characterWounds(group.body, character.id))
+    ) {
+      toast(`${character.name} não tem PV nem ferimento para tratar. ${item.name} continua na mochila.`);
+      return;
+    }
     const nextQuantity = item.quantity - 1;
     const inventoryUpdate =
       nextQuantity > 0
@@ -1572,7 +1666,20 @@ function CombatPage() {
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["sheet", character.id] });
     if (!saved) return;
-    toast.success(`${character.name} usou ${item.name}.`);
+    const wounds = characterWounds(group.body, character.id);
+    let treated = (item.heal_hp ?? 0) > 0 ? worstWound(wounds) : null;
+    if (treated)
+      try {
+        await bodyPart.mutateAsync([
+          { characterId: character.id, partKey: treated, state: (wounds[treated] ?? 1) - 1 },
+        ]);
+      } catch {
+        treated = null; // useBodyPart já avisou o erro na tela.
+      }
+    const treatedText = treated
+      ? ` Tratou: ${BODY_PARTS.find((p) => p.key === treated)!.name} (${woundName((wounds[treated] ?? 1) - 1)}).`
+      : "";
+    toast.success(`${character.name} usou ${item.name}.${treatedText}`);
     if (!combatant) return;
     const survivalEffect =
       effect === "Ração"
@@ -1580,7 +1687,7 @@ function CombatPage() {
         : effect === "Hidratação"
           ? " Sede saciada."
           : "";
-    void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}`);
+    void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}${treatedText}`);
     if (state.active && state.current_combatant_id === combatant.id) advanceTurn();
   };
 
@@ -1979,6 +2086,54 @@ function CombatPage() {
     Array.isArray(x.custom_conditions)
       ? x.custom_conditions.filter((condition): condition is string => typeof condition === "string")
       : [];
+  /** Partes feridas; o mestre toca para melhorar um nível. */
+  const renderWounds = (x: Combatant) => {
+    const wounds = woundsOf(x);
+    const targets = monsterTargetsOf(x);
+    const hurt = BODY_PARTS.filter((p) => (wounds[p.key] ?? 0) > 0);
+    if (hurt.length === 0) return null;
+    return (
+      <div className="mt-1 flex flex-wrap items-center gap-1">
+        {hurt.map((p) => {
+          const level = wounds[p.key]!;
+          const name =
+            targets
+              ?.filter((t) => partOfTarget(t.target) === p.key)
+              .map((t) => t.label)
+              .join(" / ") || p.name;
+          const text = `${name}: ${woundName(level)}`;
+          const style = cn(
+            "rounded-sm border px-1.5 text-xs",
+            level === 2 ? "border-destructive text-destructive" : "border-warning text-warning",
+          );
+          return isMaster ? (
+            <button
+              key={p.key}
+              type="button"
+              className={cn(style, "min-h-7")}
+              title="Melhorar um nível"
+              aria-label={`${text}. Melhorar um nível`}
+              onClick={() =>
+                x.character_id
+                  ? bodyPart.mutate([
+                      { characterId: x.character_id, partKey: p.key, state: level - 1 },
+                    ])
+                  : c.update.mutate([
+                      { id: x.id, patch: { wounds: { ...wounds, [p.key]: level - 1 } } },
+                    ])
+              }
+            >
+              {text}
+            </button>
+          ) : (
+            <span key={p.key} className={style}>
+              {text}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
   const renderCustomConditions = (x: Combatant) => {
     const conditions = customConditionsOf(x);
     return (
@@ -2076,6 +2231,7 @@ function CombatPage() {
           }
           hunger={me.hunger_state}
           thirst={me.thirst_state}
+          wounds={characterWounds(group.body, me.id)}
         />
       )}
       {isMaster && <header className="flex flex-wrap items-center gap-2">
@@ -2192,6 +2348,7 @@ function CombatPage() {
                   inScene={!!myCombatant}
                   backpack={group.backpack.filter((item) => item.character_id === me.id)}
                   breath={3 + energyValue(me.id, "vigor")}
+                  wounded={worstWound(characterWounds(group.body, me.id)) !== null}
                   intimidationTargets={acting ? intimidationTargetsOf(acting) : []}
                   attack={
                     acting && {
@@ -2200,6 +2357,7 @@ function CombatPage() {
                       targets: attackTargetsOf(acting),
                       canIgnoreRange: false,
                       disabledReason: attackBlockedReason(acting),
+                      penalty: conditionPenalty(acting.conditions) + penaltiesOf(acting).attack,
                       getSkillValue: (skillKey) =>
                         acting.character_id
                           ? skillValueFor(group, acting.character_id, skillKey)
@@ -2649,9 +2807,11 @@ function CombatPage() {
                     <p className="text-xs text-muted-foreground">
                       Inic. {x.initiative ?? "—"} · Def {x.defense}
                       {x.defending && ` (+${DEFEND_BONUS})`}
-                      {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
+                      {conditionPenalty(x.conditions) + penaltiesOf(x).defense > 0 &&
+                        ` (−${conditionPenalty(x.conditions) + penaltiesOf(x).defense})`}
                       {" · "}Atq +{x.attack_bonus}
-                      {conditionPenalty(x.conditions) > 0 && ` (−${conditionPenalty(x.conditions)})`}
+                      {conditionPenalty(x.conditions) + penaltiesOf(x).attack > 0 &&
+                        ` (−${conditionPenalty(x.conditions) + penaltiesOf(x).attack})`}
                     </p>
                     {x.kind === "monster" &&
                       (isMaster ? (
@@ -2683,6 +2843,7 @@ function CombatPage() {
                           </p>
                         )
                       ))}
+                    {renderWounds(x)}
                     {renderCustomConditions(x)}
                   </div>
                   {isMaster && (
@@ -2693,6 +2854,7 @@ function CombatPage() {
                         targets={attackTargetsOf(x)}
                         canIgnoreRange={isMaster}
                         disabledReason={attackBlockedReason(x)}
+                        penalty={conditionPenalty(x.conditions) + penaltiesOf(x).attack}
                         getSkillValue={(skillKey) =>
                           x.character_id
                             ? skillValueFor(group, x.character_id, skillKey)

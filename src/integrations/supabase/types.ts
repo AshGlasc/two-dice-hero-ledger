@@ -562,6 +562,7 @@ export type Database = {
           pos_x: number | null
           pos_y: number | null
           temporary_shield: number
+          wounds: Json
         }
         Insert: {
           attack_bonus?: number
@@ -586,6 +587,7 @@ export type Database = {
           pos_x?: number | null
           pos_y?: number | null
           temporary_shield?: number
+          wounds?: Json
         }
         Update: {
           attack_bonus?: number
@@ -610,6 +612,7 @@ export type Database = {
           pos_x?: number | null
           pos_y?: number | null
           temporary_shield?: number
+          wounds?: Json
         }
         Relationships: [
           {

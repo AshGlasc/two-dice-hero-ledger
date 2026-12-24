@@ -30,7 +30,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
-import { itemBonusFor } from "@/lib/combat";
+import { skillValueFor } from "@/lib/combat";
 import {
   attackToWeaponPayload,
   COMBAT_SKILLS,
@@ -44,7 +44,7 @@ import {
   type EffectCondition,
 } from "@/lib/custom-attacks";
 import type { CharacterSheet } from "@/lib/rpg-queries";
-import { ALL_SKILLS, ATTRIBUTES, skillTotal } from "@/lib/skills";
+import { ATTRIBUTES } from "@/lib/skills";
 import { attackBudget, attackCost, attackCostBreakdown } from "@/lib/progression";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -101,13 +101,17 @@ export function AttacksSection({
     .map(equippedWeaponToAttack);
   const attacks: CustomAttack[] = [...equippedAttacks, ...customAttacks];
 
-  const getCharacterSkillBonus = (key: string): number => {
-    const s = ALL_SKILLS.find((sk) => sk.key === key);
-    if (!s) return 0;
-    const base = sheet.character[s.attribute];
-    const extra = sheet.skills.find((sk) => sk.skill_key === key)?.bonus ?? 0;
-    return skillTotal(base, extra) + itemBonusFor(sheet.backpack, sheet.character.id, key);
-  };
+  const getCharacterSkillBonus = (key: string): number =>
+    skillValueFor(
+      {
+        characters: [sheet.character],
+        skills: sheet.skills,
+        backpack: sheet.backpack,
+        body: sheet.body,
+      },
+      sheet.character.id,
+      key,
+    );
 
   const budget = attackBudget(sheet.character.level ?? 1, form.turnsCost);
   const cost = attackCost(form);

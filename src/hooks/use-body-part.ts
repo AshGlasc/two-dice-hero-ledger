@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { sheetQueryKey, type BodyPart, type CharacterSheet, type GroupData } from "@/lib/rpg-queries";
+import { sheetQueryKey, type BodyPart, type CharacterSheet, type CombatGroupData, type GroupData } from "@/lib/rpg-queries";
 
 function upsertLocal(list: BodyPart[], characterId: string, partKey: string, state: number) {
   const exists = list.some((b) => b.character_id === characterId && b.part_key === partKey);
@@ -42,6 +42,12 @@ export function useBodyPart() {
         qc.setQueryData<GroupData>(["group"], (old) =>
           old ? { ...old, body: upsertLocal(old.body, characterId, partKey, state) } : old,
         );
+        qc.setQueryData<CombatGroupData>(["combat_group"], (old) =>
+          old ? { ...old, body: upsertLocal(old.body ?? [], characterId, partKey, state) } : old,
+        );
+        qc.setQueryData<BodyPart[]>(["body_parts", characterId], (old) =>
+          old ? upsertLocal(old, characterId, partKey, state) : old,
+        );
       }
     },
     onError: (e) => {
@@ -49,6 +55,8 @@ export function useBodyPart() {
       toast.error("Não foi possível salvar o estado do corpo.");
       qc.invalidateQueries({ queryKey: ["sheet"] });
       qc.invalidateQueries({ queryKey: ["group"] });
+      qc.invalidateQueries({ queryKey: ["combat_group"] });
+      qc.invalidateQueries({ queryKey: ["body_parts"] });
     },
   });
 }

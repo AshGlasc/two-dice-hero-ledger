@@ -9,6 +9,7 @@ import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, rollD6, roll2d6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { survivalSkillPenalty } from "@/lib/survival";
+import { characterWounds, woundPenalties } from "@/lib/wounds";
 import { weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
 
 export const CONDITIONS = [
@@ -47,10 +48,10 @@ export const MOVEMENT_RANGE = 6;
 
 export const BODY_TARGETS = [
   { key: "general", label: "Geral", defenseModifier: 0 },
-  { key: "left_arm", label: "Braço esquerdo", defenseModifier: -2 },
-  { key: "right_arm", label: "Braço direito", defenseModifier: -2 },
-  { key: "left_leg", label: "Perna esquerda", defenseModifier: -2 },
-  { key: "right_leg", label: "Perna direita", defenseModifier: -2 },
+  { key: "left_arm", label: "Braço esquerdo", defenseModifier: 1 },
+  { key: "right_arm", label: "Braço direito", defenseModifier: 1 },
+  { key: "left_leg", label: "Perna esquerda", defenseModifier: 1 },
+  { key: "right_leg", label: "Perna direita", defenseModifier: 1 },
   { key: "torso", label: "Peito / tronco", defenseModifier: 0 },
   { key: "head", label: "Cabeça", defenseModifier: 2 },
 ] as const;
@@ -59,15 +60,6 @@ export type BodyTarget = (typeof BODY_TARGETS)[number]["key"];
 export function bodyTargetDefenseModifier(target: BodyTarget) {
   return BODY_TARGETS.find((part) => part.key === target)?.defenseModifier ?? 0;
 }
-
-/** Braço e perna são mais fáceis de acertar, então o golpe tira dois terços do dano (mínimo 1). */
-export function bodyTargetDamage(target: BodyTarget, damage: number) {
-  const limb = target.endsWith("_arm") || target.endsWith("_leg");
-  return limb && damage > 0 ? Math.max(1, Math.floor((damage * 2) / 3)) : damage;
-}
-
-/** Dano no braço, já reduzido, que derruba a arma (5 antes da redução). */
-export const DISARM_DAMAGE = bodyTargetDamage("left_arm", 5);
 
 /** Ataque geral, sem mirar, pega no tronco. */
 export function armorPartForTarget(target: BodyTarget) {
@@ -270,7 +262,7 @@ export function itemBonusFor(
  * Única fonte desse cálculo para todas as telas.
  */
 export function skillValueFor(
-  group: Pick<CombatGroupData, "characters" | "skills" | "backpack">,
+  group: Pick<CombatGroupData, "characters" | "skills" | "backpack" | "body">,
   characterId: string,
   skillKey: string,
 ) {
@@ -284,6 +276,9 @@ export function skillValueFor(
     skillTotal(character[skill.attribute], bonus) +
     itemBonusFor(group.backpack ?? [], characterId, skillKey) +
     survivalSkillPenalty(character.hunger_state, character.thirst_state, skillKey) -
+    (skill.attribute === "intelecto" || skill.attribute === "psique"
+      ? woundPenalties(characterWounds(group.body, characterId)).mental
+      : 0) -
     (character.energia_atual <= 0 ? 2 : 0)
   );
 }

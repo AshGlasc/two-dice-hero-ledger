@@ -36,6 +36,7 @@ import { clearPlayerCharacterId, getPlayerCharacterId } from "@/lib/player-chara
 import { combatQuery, sheetQuery } from "@/lib/rpg-queries";
 import { maxEnergyFor } from "@/lib/survival";
 import { cn } from "@/lib/utils";
+import { characterWounds } from "@/lib/wounds";
 
 const TABS = ["ficha", "armas", "ataques", "mochila"] as const;
 type SheetTab = (typeof TABS)[number];
@@ -182,6 +183,7 @@ function CharacterPage() {
             }
             hunger={character.hunger_state}
             thirst={character.thirst_state}
+            wounds={characterWounds(sheet.body, id)}
           />
           <h1 className="mb-6 mt-3 text-4xl font-bold uppercase print:hidden">Mochila</h1>
         </>

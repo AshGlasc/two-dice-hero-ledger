@@ -1,6 +1,7 @@
-import { Droplet, Utensils } from "lucide-react";
+import { Bandage, Droplet, Utensils } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { woundSummary, type Wounds } from "@/lib/wounds";
 
 const NEEDS = {
   hunger: { icon: Utensils, amarelo: "Com fome", vermelho: "Desnutrido" },
@@ -50,13 +51,16 @@ export function PlayerStrip({
   hp,
   hunger,
   thirst,
+  wounds,
 }: {
   energy: number;
   energyMax: number;
   hp: { current: number; max: number; shield: number } | null;
   hunger: string | null | undefined;
   thirst: string | null | undefined;
+  wounds: Wounds;
 }) {
+  const hurt = woundSummary(wounds);
   const current = Math.min(energy, energyMax);
   const needs = [
     { ...NEEDS.hunger, level: hunger },
@@ -78,8 +82,13 @@ export function PlayerStrip({
         )}
         <Meter label="Energia" value={current} max={energyMax} bar="bg-intellect" />
       </div>
-      {(needs.length > 0 || current <= 0) && (
+      {(needs.length > 0 || current <= 0 || hurt) && (
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {hurt && (
+            <span className="flex items-center gap-1 text-destructive">
+              <Bandage className="size-4 shrink-0" /> Ferimentos: {hurt}
+            </span>
+          )}
           {needs.map((n) => {
             const severe = n.level === "vermelho";
             return (

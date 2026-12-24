@@ -84,7 +84,7 @@ export type GroupData = {
   weapons: Weapon[];
   backpack: BackpackItem[];
 };
-export type CombatGroupData = Omit<GroupData, "body">;
+export type CombatGroupData = Omit<GroupData, "body"> & { body?: BodyPart[] };
 
 /** Todos os personagens com skills e corpo — para o painel do mestre. */
 export const groupQuery = queryOptions({
@@ -111,18 +111,20 @@ export const groupQuery = queryOptions({
 export const combatGroupQuery = queryOptions({
   queryKey: ["combat_group"],
   queryFn: async (): Promise<CombatGroupData> => {
-    const [characters, skills, weapons, backpack] = await Promise.all([
+    const [characters, skills, body, weapons, backpack] = await Promise.all([
       supabase.from("characters").select("*").order("created_at", { ascending: true }),
       supabase.from("character_skills").select("*"),
+      supabase.from("body_parts").select("*"),
       supabase.from("weapons").select("*").order("created_at", { ascending: true }),
       supabase.from("backpack_items").select("*"),
     ]);
-    for (const result of [characters, skills, weapons, backpack]) {
+    for (const result of [characters, skills, body, weapons, backpack]) {
       if (result.error) throw result.error;
     }
     return {
       characters: characters.data ?? [],
       skills: skills.data ?? [],
+      body: body.data ?? [],
       weapons: weapons.data ?? [],
       backpack: backpack.data ?? [],
     };

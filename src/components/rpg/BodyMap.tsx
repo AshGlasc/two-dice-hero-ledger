@@ -5,9 +5,10 @@ import { useBodyPart } from "@/hooks/use-body-part";
 import type { BodyPart } from "@/lib/rpg-queries";
 import { BODY_PARTS, BODY_STATES, nextBodyState, type BodyPartKey } from "@/lib/skills";
 import { cn } from "@/lib/utils";
+import { partEffects } from "@/lib/wounds";
 
 // Personagem de frente: o braço direito dele fica à esquerda de quem olha.
-const SHAPES: Record<BodyPartKey, React.ReactNode> = {
+export const SHAPES: Record<BodyPartKey, React.ReactNode> = {
   cabeca: <ellipse cx="60" cy="24" rx="15" ry="18" />,
   tronco: <path d="M38 48 Q60 42 82 48 L84 120 Q60 128 36 120 Z" />,
   braco_dir: <path d="M34 50 L22 56 L12 118 L22 121 L34 76 Z" />,
@@ -102,7 +103,14 @@ export function BodyMap({
             >
               <span className="flex items-center gap-2">
                 <span className={cn("h-2.5 w-2.5 rounded-full", DOT[state])} />
-                {p.name}
+                <span>
+                  {p.name}
+                  {state > 0 && (
+                    <span className="block text-xs text-muted-foreground">
+                      {partEffects(p.key).hurt}
+                    </span>
+                  )}
+                </span>
               </span>
               <span className={cn("label-caps", TEXT[state])}>{BODY_STATES[state]}</span>
             </button>

@@ -28,7 +28,6 @@ describe("monster body presets", () => {
     expect(
       monsterBodyTargetOptions(["Cabeça", "Tórax", "Patas dianteiras", "Patas traseiras"]),
     ).toEqual([
-      { target: "general", label: "Geral" },
       { target: "head", label: "Cabeça" },
       { target: "torso", label: "Tórax" },
       { target: "left_arm", label: "Patas dianteiras" },
@@ -38,7 +37,8 @@ describe("monster body presets", () => {
 
   it("keeps unfamiliar custom parts selectable without assigning invented modifiers", () => {
     expect(monsterBodyTargetOptions(["Ferrão"])).toEqual([
-      { target: "general", label: "Geral · Ferrão" },
+      { target: "general", label: "Ferrão" },
     ]);
+    expect(monsterBodyTargetOptions([])).toEqual([{ target: "general", label: "Corpo" }]);
   });
 });

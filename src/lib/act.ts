@@ -47,7 +47,7 @@ export const isUsable = (item: Usable) =>
 export function usableText(item: Usable): string {
   const effect = survivalEffectOf(item);
   const text = [
-    (item.heal_hp ?? 0) > 0 ? `+${item.heal_hp} PV` : "",
+    (item.heal_hp ?? 0) > 0 ? `+${item.heal_hp} PV e trata um ferimento` : "",
     (item.restore_energy ?? 0) > 0 ? `+${item.restore_energy} energia` : "",
     (item.temp_shield ?? 0) > 0 ? `+${item.temp_shield} de escudo` : "",
     effect === "Ração" ? "Mata a fome" : effect === "Hidratação" ? "Mata a sede" : "",

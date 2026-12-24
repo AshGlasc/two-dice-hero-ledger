@@ -32,8 +32,10 @@ import {
   type BackpackItem,
   type CharacterSheet,
 } from "@/lib/rpg-queries";
-import { ALL_SKILLS, roll2d6 } from "@/lib/skills";
+import { ALL_SKILLS, BODY_PARTS, roll2d6 } from "@/lib/skills";
+import { useBodyPart } from "@/hooks/use-body-part";
 import { skillValueFor } from "@/lib/combat";
+import { characterWounds, worstWound, woundName } from "@/lib/wounds";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
@@ -108,6 +110,9 @@ export function BackpackSection({
     });
   };
 
+  const bodyPart = useBodyPart();
+  const wounds = characterWounds(sheet.body, sheet.character.id);
+
   const handleConsume = (it: BackpackItem) => {
     const effect = survivalEffectOf(it);
     const isFood = effect === "Ração";
@@ -118,7 +123,7 @@ export function BackpackSection({
 
     if (!isFood && !isWater && energy === 0 && ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)) {
       // PV e escudo só existem no combate: aqui o item seria gasto à toa.
-      toast(`Use ${it.name} na tela Agir, em combate: ele recupera PV ou dá escudo.`);
+      toast(`Use ${it.name} na tela Agir: ele recupera PV, trata ferimentos ou dá escudo.`);
       return;
     }
 
@@ -135,6 +140,16 @@ export function BackpackSection({
       toast.success(`1 unidade de ${it.name} consumida.`);
     }
 
+    // Kit que dá energia e cura também trata, como na tela Agir.
+    const treated = (it.heal_hp ?? 0) > 0 ? worstWound(wounds) : null;
+    if (treated) {
+      const state = (wounds[treated] ?? 1) - 1;
+      const part = BODY_PARTS.find((p) => p.key === treated)!.name;
+      bodyPart.mutate([{ characterId: sheet.character.id, partKey: treated, state }], {
+        onSuccess: () => toast.success(`Tratou: ${part} (${woundName(state)}).`),
+      });
+    }
+
     // Regra rígida: dec se > 1, deleta se <= 1
     if (it.quantity > 1) {
       mutations.updateItem.mutate({ id: it.id, quantity: it.quantity - 1 });
@@ -149,7 +164,12 @@ export function BackpackSection({
     if (!skill) return;
 
     const mod = skillValueFor(
-      { characters: [sheet.character], skills: sheet.skills, backpack: sheet.backpack },
+      {
+        characters: [sheet.character],
+        skills: sheet.skills,
+        backpack: sheet.backpack,
+        body: sheet.body,
+      },
       sheet.character.id,
       skill.key,
     );

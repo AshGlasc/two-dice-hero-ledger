@@ -8,9 +8,7 @@ import {
   canMoveTo,
   walkSteps,
   changeHp,
-  bodyTargetDamage,
   bodyTargetDefenseModifier,
-  DISARM_DAMAGE,
   conditionPenalty,
   dodges,
   findFreeCell,
@@ -197,9 +195,9 @@ describe("rolagem de acerto", () => {
   });
 
   describe("partes do corpo e proteção", () => {
-    it("aplica alvos fáceis nos membros, alvo difícil na cabeça e RD somente na região atingida", () => {
-      expect(bodyTargetDefenseModifier("left_arm")).toBe(-2);
-      expect(bodyTargetDefenseModifier("right_leg")).toBe(-2);
+    it("membros e cabeça são mais difíceis de acertar e RD somente na região atingida", () => {
+      expect(bodyTargetDefenseModifier("left_arm")).toBe(1);
+      expect(bodyTargetDefenseModifier("right_leg")).toBe(1);
       expect(bodyTargetDefenseModifier("torso")).toBe(0);
       expect(bodyTargetDefenseModifier("head")).toBe(2);
       const armor = [
@@ -216,14 +214,6 @@ describe("rolagem de acerto", () => {
       expect(armorReductionForTarget(vest, "right_arm")).toBe(0);
     });
 
-    it("membro tira menos dano, mas nunca zero; tronco e cabeça ficam iguais", () => {
-      expect(bodyTargetDamage("left_arm", 6)).toBe(4);
-      expect(bodyTargetDamage("right_leg", 1)).toBe(1);
-      expect(bodyTargetDamage("right_leg", 0)).toBe(0);
-      expect(bodyTargetDamage("general", 6)).toBe(6);
-      expect(bodyTargetDamage("head", 6)).toBe(6);
-      expect(DISARM_DAMAGE).toBe(3);
-    });
   });
 
   it("3 dados somam tudo e mantêm dado1 + dado2 + modificador = total", () => {
