@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ActPanel, type Actor } from "@/components/rpg/ActPanel";
+import { MasterEye } from "@/components/rpg/Eye";
 import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { AttackDialog, type AttackTarget } from "@/components/rpg/AttackDialog";
 import { BodyMap } from "@/components/rpg/BodyMap";
@@ -2359,6 +2360,7 @@ function CombatPage() {
               </Button>
         </div>
       </header>}
+      {isMaster && <MasterEye />}
 
       <div
         className={cn(

@@ -2,6 +2,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { PushButton } from "@/components/rpg/Eye";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,11 +18,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   clueId,
   findOf,
+  hasExtra,
+  hasPushed,
   newReading,
   successChance,
   type CluePoint,
   type ClueReading,
 } from "@/lib/clues";
+import { canPush } from "@/lib/eye";
 import { passesPassive } from "@/lib/passives";
 import type { MapClueFind } from "@/lib/rpg-queries";
 import { ALL_SKILLS, ATTRIBUTES, DIFFICULTIES } from "@/lib/skills";
@@ -193,6 +197,28 @@ export function ClueEditor({
                   />
                   Quem é bom nisso percebe sem rolar
                 </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch
+                    checked={!!r.key}
+                    onCheckedChange={(key) => setReading(r.id, { key })}
+                  />
+                  Pista importante: ninguém fica sem ela
+                </label>
+                {r.key && (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      Quem falha acha do mesmo jeito, mas o Olho da Matriz avança. Procurar em volta
+                      também acha, com qualquer perícia.
+                    </p>
+                    <Textarea
+                      rows={2}
+                      value={r.extra ?? ""}
+                      aria-label={`Detalhe a mais de ${skillName(r.skill)}`}
+                      placeholder="Detalhe a mais para quem passar no teste (opcional)"
+                      onChange={(e) => setReading(r.id, { extra: e.target.value })}
+                    />
+                  </>
+                )}
                 {r.passive && (
                   <p className="text-xs text-muted-foreground">
                     {alone.length
@@ -254,7 +280,9 @@ export function InvestigateDialog({
   finds,
   skillValue,
   near,
+  eye,
   onRoll,
+  onPush,
   onClose,
 }: {
   point: CluePoint;
@@ -262,7 +290,10 @@ export function InvestigateDialog({
   finds: MapClueFind[];
   skillValue: SkillValue;
   near: boolean;
+  /** Passo do Olho da Matriz (null = o banco ainda não tem). */
+  eye: number | null;
   onRoll: (reading: ClueReading) => void;
+  onPush: (reading: ClueReading) => void;
   onClose: () => void;
 }) {
   return (
@@ -271,7 +302,7 @@ export function InvestigateDialog({
         <DialogHeader>
           <DialogTitle>{point.title}</DialogTitle>
           <DialogDescription>
-            {point.about || `${person.name} examina o lugar. Cada perícia só tem uma chance aqui.`}
+            {point.about || `${person.name} examina o lugar. Cada perícia tem uma chance.`}
           </DialogDescription>
         </DialogHeader>
         <ul className="space-y-2">
@@ -283,6 +314,22 @@ export function InvestigateDialog({
                 <li key={r.id} className="rounded-md border border-success/50 bg-success/10 p-3">
                   <p className="text-sm font-bold">{skillName(r.skill)}</p>
                   <p className="whitespace-pre-wrap text-sm">{r.text}</p>
+                  {r.extra && hasExtra(finds, person.id, point, r) && (
+                    <p className="mt-2 whitespace-pre-wrap text-sm">{r.extra}</p>
+                  )}
+                </li>
+              );
+            const spent = !!find && !r.key;
+            const canForce = spent && near && canPush(eye) && !hasPushed(finds, person.id, point, r);
+            const chance = successChance(value, r.difficulty);
+            if (canForce)
+              return (
+                <li key={r.id} className="rounded-md border border-border p-3">
+                  <p className="mb-2 flex justify-between gap-3 text-sm">
+                    <span className="font-semibold">{skillName(r.skill)}: não achou nada</span>
+                    <span className="shrink-0 text-muted-foreground">{chance}%</span>
+                  </p>
+                  <PushButton onPush={() => onPush(r)} />
                 </li>
               );
             return (
@@ -291,16 +338,20 @@ export function InvestigateDialog({
                   type="button"
                   variant="outline"
                   className="h-auto w-full justify-between gap-3 whitespace-normal py-2.5 text-left"
-                  disabled={!!find || !near}
+                  disabled={spent || !near}
                   onClick={() => onRoll(r)}
                 >
                   <span>
                     {skillName(r.skill)} <span className="text-muted-foreground">+{value}</span>
                   </span>
                   <span className="shrink-0 text-sm text-muted-foreground">
-                    {find
+                    {spent
                       ? "Já tentou"
-                      : `${DIFFICULTIES.find((d) => d.value === r.difficulty)?.name ?? r.difficulty} · ${successChance(value, r.difficulty)}%`}
+                      : r.key
+                        ? canPush(eye)
+                          ? `Vai achar · ${chance}% sem ser notado`
+                          : "Vai achar"
+                        : `${DIFFICULTIES.find((d) => d.value === r.difficulty)?.name ?? r.difficulty} · ${chance}%`}
                   </span>
                 </Button>
               </li>

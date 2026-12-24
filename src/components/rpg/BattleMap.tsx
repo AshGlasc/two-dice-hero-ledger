@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
+import { useEyeLevel } from "@/components/rpg/Eye";
 import { ClueEditor, InvestigateDialog, SearchDialog } from "@/components/rpg/ClueDialogs";
 import { AttackFxLayer } from "@/components/rpg/AttackFxLayer";
 import { Avatar } from "@/components/rpg/AvatarUpload";
@@ -59,18 +60,25 @@ import {
 import {
   canReachClue,
   clearFinds,
+  claimPush,
   clueId,
+  clueResult,
   clueShown,
   findOf,
   newCluePoint,
   parseCluePoints,
   passiveNotices,
   recordFind,
+  releasePush,
   rollFinds,
   type CluePoint,
   type CluePoints,
   type ClueReading,
+  isMainFind,
 } from "@/lib/clues";
+import { canPush } from "@/lib/eye";
+import { moveEye } from "@/lib/eye-actions";
+import { isSilentRoll } from "@/lib/silent-roll";
 import { fileToSmallImage } from "@/lib/image";
 import {
   actionName,
@@ -592,6 +600,7 @@ export function BattleMap({
 
   // ---------- Pontos de investigação ----------
   const { data: finds } = useQuery(clueFindsQuery);
+  const eye = useEyeLevel();
   const clues = useMemo(() => parseCluePoints(map.clue_points), [map.clue_points]);
   const [editingClue, setEditingClue] = useState<{
     cell: string;
@@ -674,7 +683,7 @@ export function BattleMap({
     if (!before || !isMaster) return;
     const told = new Set<string>();
     for (const f of found) {
-      if (before.has(f.id)) continue;
+      if (before.has(f.id) || !isMainFind(f)) continue;
       const name = people.find((p) => p.id === f.character_id)?.name ?? "Alguém";
       const point = Object.values(clues).find((p) => f.clue_id.startsWith(`${p.id}:`));
       if (!point || told.has(`${f.character_id}|${point.id}`)) continue;
@@ -689,9 +698,11 @@ export function BattleMap({
     if (!explorer) return;
     setExamining(null);
     const result = roll2d6(skillValue(explorer.id, reading.skill), reading.difficulty);
-    const found = rollFinds(result, reading.difficulty);
+    const { passed, found, noticed } = clueResult(reading, result);
+    // Pista importante continua ao alcance de quem falhou antes de ela ser importante.
+    const earlier = reading.key ? findOf(finds ?? [], explorer.id, point, reading) : undefined;
     try {
-      if (!(await recordFind(point, reading, explorer.id, found))) {
+      if (!(await recordFind(point, reading, explorer.id, found, earlier, passed))) {
         toast("Essa tentativa já foi feita.");
         return;
       }
@@ -705,9 +716,65 @@ export function BattleMap({
           skillKey: reading.skill,
         },
       ]);
-      if (!found) toast("Nada de útil. Outra perícia pode notar outra coisa.");
+      if (noticed) await drawAttention(point.visible);
+      else if (!found)
+        toast(
+          canPush(eye)
+            ? "Nada de útil. Tente outra perícia ou volte ao ponto para forçar a barra."
+            : "Nada de útil. Outra perícia pode notar outra coisa.",
+        );
     } catch (error) {
       toast.error(`Não deu para investigar: ${(error as Error).message}`);
+    } finally {
+      void refreshFinds();
+    }
+  };
+
+  /** Achou a pista importante sem passar no teste: a Matriz percebe. */
+  const drawAttention = async (named: boolean) => {
+    if (!explorer) return;
+    if (canPush(eye)) toast("Você achou, mas chamou atenção.");
+    // Achado escondido ou rolagem silenciosa: a mesa não fica sabendo de quem.
+    const who = named && !isSilentRoll() ? explorer.name : "alguém";
+    await moveEye(1, `${who} chamou atenção ao investigar`);
+  };
+
+  /** Segunda e última tentativa numa pista que falhou. */
+  const pushClue = async (point: CluePoint, reading: ClueReading) => {
+    if (!explorer) return;
+    setExamining(null);
+    const earlier = findOf(finds ?? [], explorer.id, point, reading);
+    try {
+      if (!(await claimPush(point, reading, explorer.id))) {
+        toast("Você já forçou a barra aqui.");
+        return;
+      }
+      const result = roll2d6(skillValue(explorer.id, reading.skill), reading.difficulty);
+      const found = rollFinds(result, reading.difficulty);
+      let lost = false;
+      if (found)
+        lost = !(await recordFind(point, reading, explorer.id, true, earlier).catch(
+          (error: unknown) => {
+            console.error("A pista não foi guardada.", error);
+            return false;
+          },
+        ));
+      // Passou, mas a pista não chegou: devolve a segunda chance.
+      if (lost) await releasePush(point, reading, explorer.id);
+      await logRolls([
+        {
+          characterId: explorer.id,
+          characterName: explorer.name,
+          label: `${skillName(reading.skill)} (forçando a barra): ${point.visible ? point.title : "procurando em volta"}`,
+          result: point.visible ? result : resolveRoll(result.dice, result.modifier, null),
+          skillKey: reading.skill,
+        },
+      ]);
+      if (lost) toast.error("Não deu para guardar a pista. Toque no ponto e tente de novo.");
+      if (!found)
+        await moveEye(1, `${isSilentRoll() || !point.visible ? "alguém" : explorer.name} forçou a barra e falhou`);
+    } catch (error) {
+      toast.error(`Não deu para forçar a barra: ${(error as Error).message}`);
     } finally {
       void refreshFinds();
     }
@@ -719,14 +786,25 @@ export function BattleMap({
     setSearching(false);
     const result = roll2d6(skillValue(explorer.id, skillKey), null);
     let discovered = false;
+    let noticedNow = false;
+    let problem: unknown;
     try {
       for (const clue of cluesOnMap) {
         if (fog[clue.cell] || !inReach(sel, clue)) continue;
         for (const reading of clue.point.readings) {
-          if (reading.skill !== skillKey || findOf(finds ?? [], explorer.id, clue.point, reading))
-            continue;
-          const found = rollFinds(result, reading.difficulty);
-          if ((await recordFind(clue.point, reading, explorer.id, found)) && found) discovered = true;
+          const earlier = findOf(finds ?? [], explorer.id, clue.point, reading);
+          // Pista importante aparece com qualquer perícia; as outras pedem a certa, uma vez só.
+          if (reading.key ? earlier?.found : reading.skill !== skillKey || earlier) continue;
+          const { passed, found, noticed } = clueResult(reading, result);
+          try {
+            if (await recordFind(clue.point, reading, explorer.id, found, earlier, passed)) {
+              discovered ||= found;
+              noticedNow ||= noticed;
+            }
+          } catch (error) {
+            // Uma pista que não gravou não livra as outras do preço.
+            problem = error;
+          }
         }
       }
       await logRolls([
@@ -738,6 +816,8 @@ export function BattleMap({
           skillKey,
         },
       ]);
+      if (noticedNow) await drawAttention(false);
+      if (problem) throw problem;
       if (!discovered) toast("Nada chama a sua atenção.");
     } catch (error) {
       toast.error(`Não deu para procurar: ${(error as Error).message}`);
@@ -1840,7 +1920,9 @@ export function BattleMap({
           finds={finds ?? []}
           skillValue={skillValue}
           near={!!explorer && !!examinedAt && !!inReach(sel, examinedAt)}
+          eye={eye}
           onRoll={(reading) => void examine(examined, reading)}
+          onPush={(reading) => void pushClue(examined, reading)}
           onClose={() => setExamining(null)}
         />
       )}

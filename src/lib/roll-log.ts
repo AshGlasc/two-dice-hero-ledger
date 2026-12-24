@@ -103,8 +103,13 @@ export async function logRolls(
     return;
   }
   if (hidden) return;
-  const { postRollToDiscord } = await import("@/lib/discord-webhook");
-  for (const r of data ?? []) {
-    void postRollToDiscord(r).catch((err: unknown) => console.error("Discord:", err));
+  try {
+    const { postRollToDiscord } = await import("@/lib/discord-webhook");
+    for (const r of data ?? []) {
+      void postRollToDiscord(r).catch((err: unknown) => console.error("Discord:", err));
+    }
+  } catch (err) {
+    // Site atualizado com a aba aberta: o Discord perde o aviso, mas a jogada continua.
+    console.error("Discord:", err);
   }
 }

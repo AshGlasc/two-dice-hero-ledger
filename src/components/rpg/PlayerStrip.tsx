@@ -1,5 +1,6 @@
 import { Bandage, Droplet, Utensils } from "lucide-react";
 
+import { EyeLine } from "@/components/rpg/Eye";
 import { SanityLine } from "@/components/rpg/Sanity";
 import type { Character } from "@/lib/rpg-queries";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,7 @@ export function PlayerStrip({
         <Meter label="Energia" value={current} max={energyMax} bar="bg-intellect" />
       </div>
       <SanityLine character={character} />
+      <EyeLine />
       {(needs.length > 0 || current <= 0 || hurt) && (
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {hurt && (

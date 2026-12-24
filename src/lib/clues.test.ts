@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   canReachClue,
   clueId,
+  clueResult,
   clueShown,
+  hasExtra,
+  hasPushed,
+  isMainFind,
   newCluePoint,
   parseCluePoints,
   passiveNotices,
@@ -75,6 +79,29 @@ describe("pontos de investigação", () => {
     expect(rollFinds(resolveRoll([1, 1], 20, null), 6)).toBe(false);
     expect(rollFinds(resolveRoll([6, 6], 0, null), 18)).toBe(true);
     expect(rollFinds(resolveRoll([3, 4], 3, null), 10)).toBe(true);
+  });
+});
+
+describe("pista importante", () => {
+  const roll = (a: number, b: number) => resolveRoll([a, b], 0, null);
+  it("aparece mesmo na falha, com preço; as outras continuam podendo falhar", () => {
+    const r = point().readings[0]!;
+    expect(clueResult(r, roll(1, 2))).toEqual({ passed: false, found: false, noticed: false });
+    const key = { ...r, key: true };
+    expect(clueResult(key, roll(1, 2))).toEqual({ passed: false, found: true, noticed: true });
+    expect(clueResult(key, roll(6, 6))).toEqual({ passed: true, found: true, noticed: false });
+  });
+
+  it("detalhe a mais e segunda tentativa não contam como descoberta", () => {
+    const p = point({ visible: false });
+    const r = p.readings[0]!;
+    const mark = (m: string) => ({ ...find(p, true), clue_id: `${clueId(p, r)}:${m}` });
+    expect(isMainFind(find(p, true))).toBe(true);
+    expect(isMainFind(mark("extra"))).toBe(false);
+    expect(hasExtra([mark("extra")], "c1", p, r)).toBe(true);
+    expect(hasExtra([mark("extra")], "c2", p, r)).toBe(false);
+    expect(hasPushed([mark("push")], "c1", p, r)).toBe(true);
+    expect(clueShown(p, [mark("push")], "c1")).toBe(false);
   });
 });
 

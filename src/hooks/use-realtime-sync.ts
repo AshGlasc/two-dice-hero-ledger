@@ -6,6 +6,8 @@ import type { BattleMap } from "@/lib/rpg-queries";
 
 import { savedMapRecently } from "@/hooks/use-battle-map";
 import { supabase } from "@/integrations/supabase/client";
+import { eyeOf, eyeText } from "@/lib/eye";
+import { movedEyeHere } from "@/lib/eye-actions";
 import { isLocalRoll } from "@/lib/roll-log";
 import { getPlayerCharacterId } from "@/lib/player-character";
 import type { Message, Roll } from "@/lib/rpg-queries";
@@ -132,7 +134,19 @@ export function useRealtimeSync() {
         }
         queue(["rolls"], ["public_rolls"]);
       },
-      app_settings: () => queue(["app_settings"]),
+      app_settings: (p) => {
+        // A mesa toda sente quando a corporação chega mais perto.
+        const before = eyeOf(qc.getQueryData(["app_settings"]));
+        const now = eyeOf(p.new);
+        if (before !== null && now !== null && now > before && !movedEyeHere(now))
+          toast.warning(`Olho da Matriz: ${eyeText(now)}`);
+        // Já guarda o passo novo: outro evento da mesma linha não repete o aviso.
+        if (now !== null)
+          qc.setQueryData(["app_settings"], (old: object | null | undefined) =>
+            old ? { ...old, eye_level: now } : old,
+          );
+        queue(["app_settings"]);
+      },
       gm_notes: () => queue(["gm_notes"]),
       monsters: () => queue(["monsters"]),
       combatants: () => queue(["combat"]),

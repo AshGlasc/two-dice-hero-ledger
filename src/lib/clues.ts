@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 import { supabase } from "@/integrations/supabase/client";
 import { canMoveTo, walkReach, type Terrain } from "@/lib/combat";
 import { passesPassive } from "@/lib/passives";
@@ -13,6 +15,10 @@ export type ClueReading = {
   /** Quem tem valor passivo suficiente percebe sozinho, sem rolar. */
   passive: boolean;
   text: string;
+  /** Pista importante: quem falha acha do mesmo jeito, mas chama a atenção da Matriz. */
+  key?: boolean;
+  /** Detalhe a mais de uma pista importante, só para quem passa no teste. */
+  extra?: string;
 };
 
 export type CluePoint = {
@@ -82,6 +88,31 @@ export const findOf = (
   reading: ClueReading,
 ) => finds.find((f) => f.character_id === characterId && f.clue_id === clueId(point, reading));
 
+// O detalhe a mais e a segunda tentativa são linhas próprias, com um sufixo no nome da pista.
+const markOf = (
+  finds: MapClueFind[],
+  characterId: string | null | undefined,
+  point: CluePoint,
+  reading: ClueReading,
+  mark: "extra" | "push",
+) =>
+  finds.some(
+    (f) => f.character_id === characterId && f.clue_id === `${clueId(point, reading)}:${mark}`,
+  );
+
+export const hasExtra = (...args: Parameters<typeof findOf>) => markOf(...args, "extra");
+export const hasPushed = (...args: Parameters<typeof findOf>) => markOf(...args, "push");
+
+/** Descoberta de verdade, e não a marca do detalhe a mais ou da segunda tentativa. */
+export const isMainFind = (find: Pick<MapClueFind, "clue_id">) =>
+  find.clue_id.split(":").length === 2;
+
+/** O que a rolagem dá: pista importante sempre aparece; passar no teste evita o preço. */
+export function clueResult(reading: ClueReading, roll: RollResult) {
+  const passed = rollFinds(roll, reading.difficulty);
+  return { passed, found: passed || !!reading.key, noticed: !passed && !!reading.key };
+}
+
 /** O jogador vê o ponto se o mestre deixou à mostra ou se já descobriu algo nele. */
 export const clueShown = (
   point: CluePoint,
@@ -145,6 +176,7 @@ const skillName = (key: string) => ALL_SKILLS.find((s) => s.key === key)?.name ?
 /**
  * Guarda a descoberta e, se achou algo, entrega o texto como pensamento da perícia.
  * Devolve false quando outro aparelho já tinha registrado (ninguém recebe duas vezes).
+ * `passed` diz se passou no teste: só assim vem o detalhe a mais de uma pista importante.
  */
 export async function recordFind(
   point: CluePoint,
@@ -152,6 +184,7 @@ export async function recordFind(
   characterId: string,
   found: boolean,
   earlier?: MapClueFind,
+  passed = found,
 ) {
   if (earlier) {
     // Já tinha falhado rolando e agora percebe sozinho (ex.: evoluiu a perícia).
@@ -172,9 +205,22 @@ export async function recordFind(
     if (error) throw new Error(error.message);
   }
   if (found) {
+    const extra = reading.key && passed ? reading.extra?.trim() : "";
+    if (extra) {
+      const keep = () =>
+        supabase
+          .from("map_clue_finds")
+          .insert({ clue_id: `${clueId(point, reading)}:extra`, character_id: characterId, found });
+      let { error } = await keep();
+      if (error && error.code !== "23505") ({ error } = await keep());
+      if (error && error.code !== "23505") {
+        console.error("O detalhe não foi guardado.", error);
+        toast.warning("Anote o detalhe desta pista: ele não ficou guardado no ponto.");
+      }
+    }
     const { error } = await supabase.from("sanity_whispers").insert({
       character_id: characterId,
-      message: reading.text.trim(),
+      message: [reading.text.trim(), extra].filter(Boolean).join("\n\n"),
       skill_key: reading.skill,
       skill_name: skillName(reading.skill),
     });
@@ -184,11 +230,34 @@ export async function recordFind(
   return true;
 }
 
+/** Gasta a segunda tentativa desta pista. Devolve false se ela já foi gasta. */
+export async function claimPush(point: CluePoint, reading: ClueReading, characterId: string) {
+  const { error } = await supabase
+    .from("map_clue_finds")
+    .insert({ clue_id: `${clueId(point, reading)}:push`, character_id: characterId, found: false });
+  if (error?.code === "23505") return false;
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+/** Devolve a segunda tentativa quando ela foi gasta sem entregar nada. */
+export async function releasePush(point: CluePoint, reading: ClueReading, characterId: string) {
+  const { error } = await supabase
+    .from("map_clue_finds")
+    .delete()
+    .eq("clue_id", `${clueId(point, reading)}:push`)
+    .eq("character_id", characterId);
+  if (error) console.error("A segunda tentativa não foi devolvida.", error);
+}
+
 export async function clearFinds(point: CluePoint, readings = point.readings) {
   if (!readings.length) return;
   const { error } = await supabase
     .from("map_clue_finds")
     .delete()
-    .in("clue_id", readings.map((r) => clueId(point, r)));
+    .in(
+      "clue_id",
+      readings.flatMap((r) => ["", ":extra", ":push"].map((mark) => clueId(point, r) + mark)),
+    );
   if (error) throw new Error(error.message);
 }

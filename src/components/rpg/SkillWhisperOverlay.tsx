@@ -304,7 +304,7 @@ export function SkillWhisperOverlay() {
             </div>
 
             {/* Texto do sussurro em itálico e fonte imersiva */}
-            <p className="text-sm italic leading-relaxed [overflow-wrap:anywhere] text-zinc-200">
+            <p className="whitespace-pre-line text-sm italic leading-relaxed [overflow-wrap:anywhere] text-zinc-200">
               "{current.message}"
             </p>
           </div>

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { DiceFace } from "@/components/rpg/DiceFace";
+import { PushButton, useEyeLevel, useOneTap } from "@/components/rpg/Eye";
 import { SkillIcon } from "@/components/rpg/SkillIcon";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,9 @@ import {
   appSettingsQuery,
   applyMasterDifficulty,
 } from "@/lib/difficulty";
+import { canPush } from "@/lib/eye";
+import { moveEye } from "@/lib/eye-actions";
+import { isSilentRoll } from "@/lib/silent-roll";
 import { logRolls } from "@/lib/roll-log";
 import type { CharacterSheet } from "@/lib/rpg-queries";
 import {
@@ -42,7 +46,10 @@ import { ATTRIBUTE_POOL, attributeMaxFor, attributePoolUsed } from "@/lib/progre
 import { supabase } from "@/integrations/supabase/client";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
-type LoggedRoll = RollResult & { id: number; label: string; masterBonus?: number };
+type LoggedRoll = RollResult & { id: number; label: string; masterBonus?: number;
+  /** Teste que ainda pode ser forçado: a perícia e a dificuldade escolhida. */
+  retry?: { skillKey: string; name: string; dc: number };
+};
 
 export function SkillsSection({
   sheet,
@@ -55,6 +62,8 @@ export function SkillsSection({
   const [rolls, setRolls] = useState<LoggedRoll[]>([]);
   const { data: appSettings } = useQuery(appSettingsQuery);
   const { isMaster } = useMasterAuth();
+  const eye = useEyeLevel();
+  const { holding, tap } = useOneTap();
   const { character, skills } = sheet;
 
   const bonusOf = (key: string) => skills.find((s) => s.skill_key === key)?.bonus ?? 0;
@@ -111,14 +120,18 @@ export function SkillsSection({
       key,
     );
 
-  const doRoll = (label: string, modifier: number, skillKey?: string) => {
+  const doRoll = (name: string, modifier: number, skillKey?: string, pushedDc?: number) => {
+    const label = pushedDc ? `${name} (forçando a barra)` : name;
+    const dc = pushedDc ?? (difficulty === "none" ? null : Number(difficulty));
     const { difficulty: finalDc, masterBonus } = applyMasterDifficulty(
-      difficulty === "none" ? null : Number(difficulty),
+      dc,
       appSettings?.difficulty_modifiers,
       character.id,
       skillKey,
     );
     const result = roll2d6(modifier, finalDc);
+    const missed = !isMaster && dc !== null && result.outcome.includes("failure");
+    const who = isSilentRoll() ? "alguém" : character.name;
     setRolls((prev) =>
       [
         {
@@ -126,6 +139,7 @@ export function SkillsSection({
           id: Date.now(),
           label,
           ...(masterBonus !== undefined ? { masterBonus } : {}),
+          ...(missed && skillKey && !pushedDc ? { retry: { skillKey, name, dc } } : {}),
         },
         ...prev,
       ].slice(0, 8),
@@ -139,16 +153,22 @@ export function SkillsSection({
         ...(skillKey ? { skillKey } : {}),
         ...(masterBonus !== 0 ? { masterBonus } : {}),
       },
-    ]);
+    ]).then(() => {
+      // Depois dos dados, para o aviso não estragar o suspense.
+      if (missed && pushedDc) void moveEye(1, `${who} forçou a barra e falhou`);
+    });
   };
 
   const last = rolls[0];
+  const retry = canPush(eye) ? last?.retry : undefined;
+  const push = () =>
+    retry && tap(() => doRoll(retry.name, valueOf(retry.skillKey), retry.skillKey, retry.dc));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
         {/* Celular: dificuldade sempre à mão, sem precisar descer até a mesa de dados */}
-        <div className="sticky top-14 z-30 -mx-4 flex items-center gap-2 border-b border-border bg-background px-4 py-2 lg:hidden">
+        <div className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-2 lg:hidden">
           <Select value={difficulty} onValueChange={setDifficulty}>
             <SelectTrigger aria-label="Dificuldade" className="h-9 flex-1">
               <SelectValue />
@@ -165,6 +185,7 @@ export function SkillsSection({
           <Button variant="outline" size="sm" onClick={() => doRoll("2d6 puro", 0)}>
             <Dices /> 2d6
           </Button>
+          {(retry || holding) && <PushButton disabled={holding} onPush={push} />}
         </div>
         <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Atributos">
           {ATTRIBUTES.map((attr) => {
@@ -395,6 +416,9 @@ export function SkillsSection({
                   {OUTCOME_TEXT[last.outcome]}
                   {last.difficulty !== null && ` (precisa ${last.difficulty})`}
                 </p>
+                {(retry || holding) && (
+                  <PushButton className="hidden lg:flex" disabled={holding} onPush={push} />
+                )}
               </div>
             ) : (
               <p className="py-8 text-center text-sm italic text-muted-foreground">

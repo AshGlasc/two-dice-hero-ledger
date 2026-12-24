@@ -19,6 +19,7 @@ export type Database = {
           audio_settings: Json
           difficulty_modifiers: Json
           discord_webhook: string
+          eye_level: number
           id: number
           music_tracks: Json
           updated_at: string
@@ -27,6 +28,7 @@ export type Database = {
           audio_settings?: Json
           difficulty_modifiers?: Json
           discord_webhook?: string
+          eye_level?: number
           id?: number
           music_tracks?: Json
           updated_at?: string
@@ -35,6 +37,7 @@ export type Database = {
           audio_settings?: Json
           difficulty_modifiers?: Json
           discord_webhook?: string
+          eye_level?: number
           id?: number
           music_tracks?: Json
           updated_at?: string

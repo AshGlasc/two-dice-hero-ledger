@@ -3,12 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { PushButton, useEyeLevel, useOneTap } from "@/components/rpg/Eye";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { skillValueFor } from "@/lib/combat";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
+import { canPush } from "@/lib/eye";
+import { moveEye } from "@/lib/eye-actions";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { logRolls } from "@/lib/roll-log";
+import { isSilentRoll } from "@/lib/silent-roll";
 import type { CombatGroupData } from "@/lib/rpg-queries";
 import {
   ATTRIBUTES,
@@ -44,6 +48,10 @@ export function QuickRollPanel({
   const [results, setResults] = useState<Result[]>([]);
   const [title, setTitle] = useState("");
   const [showAll, setShowAll] = useState(false);
+  // Teste do jogador que falhou e ainda tem a segunda chance.
+  const [failed, setFailed] = useState<{ key: string; name: string; dc: number } | null>(null);
+  const eye = useEyeLevel();
+  const { holding, tap } = useOneTap();
 
   const rollers = characterId
     ? group.characters.filter((c) => c.id === characterId)
@@ -51,19 +59,15 @@ export function QuickRollPanel({
       ? group.characters.filter((c) => picked.includes(c.id))
       : group.characters.filter((c) => c.id === myId);
 
-  const roll = (key: string, name: string) => {
+  const roll = (key: string, name: string, pushedDc?: number) => {
     if (rollers.length === 0) {
       toast(isMaster ? "Escolha quem vai rolar." : "Você ainda não tem personagem neste aparelho.");
       return;
     }
+    const dc = pushedDc ?? difficulty;
     const rolled = rollers
       .map((c) => {
-        const test = applyMasterDifficulty(
-          difficulty,
-          appSettings?.difficulty_modifiers,
-          c.id,
-          key,
-        );
+        const test = applyMasterDifficulty(dc, appSettings?.difficulty_modifiers, c.id, key);
         return {
           id: c.id,
           name: c.name,
@@ -73,17 +77,29 @@ export function QuickRollPanel({
       })
       .sort((a, b) => b.result.total - a.result.total);
     setResults(rolled);
-    setTitle(name);
+    setTitle(pushedDc ? `${name} (forçando a barra)` : name);
+    const only = !isMaster && rolled.length === 1 ? rolled[0] : null;
+    const missed = !!only?.result.outcome.includes("failure");
+    setFailed(missed && dc !== null && !pushedDc ? { key, name, dc } : null);
+    const who = isSilentRoll() ? "alguém" : only?.name;
     void logRolls(
       rolled.map((r) => ({
         characterId: r.id,
         characterName: r.name,
-        label: rolled.length > 1 ? `Teste em grupo: ${name}` : name,
+        label:
+          rolled.length > 1
+            ? `Teste em grupo: ${name}`
+            : pushedDc
+              ? `${name} (forçando a barra)`
+              : name,
         result: r.result,
         skillKey: key,
         ...(r.masterBonus !== 0 ? { masterBonus: r.masterBonus } : {}),
       })),
-    );
+    ).then(() => {
+      // Depois dos dados, para o aviso não estragar o suspense.
+      if (missed && pushedDc) void moveEye(1, `${who} forçou a barra e falhou`);
+    });
   };
 
   const resultList = results.length > 0 && (
@@ -103,6 +119,13 @@ export function QuickRollPanel({
           </li>
         ))}
       </ul>
+      {(holding || (failed && canPush(eye))) && (
+        <PushButton
+          className="mt-2"
+          disabled={holding}
+          onPush={() => failed && tap(() => roll(failed.key, failed.name, failed.dc))}
+        />
+      )}
     </div>
   );
 
