@@ -136,6 +136,7 @@ export function SkillsSection({
         characterName: character.name,
         label,
         result,
+        ...(skillKey ? { skillKey } : {}),
         ...(masterBonus !== 0 ? { masterBonus } : {}),
       },
     ]);
@@ -282,9 +283,13 @@ export function SkillsSection({
                           )}
                           {penalty !== 0 && (
                             <p
-                              className="text-[10px] font-bold text-destructive"
-                              title="Fome, sede, exaustão e ferimentos"
+                              className={cn(
+                                "text-[10px] font-bold",
+                                penalty > 0 ? "text-success" : "text-destructive",
+                              )}
+                              title="Fome, sede, exaustão, ferimentos, sanidade e cicatrizes"
                             >
+                              {penalty > 0 ? "+" : ""}
                               {penalty} estado
                             </p>
                           )}

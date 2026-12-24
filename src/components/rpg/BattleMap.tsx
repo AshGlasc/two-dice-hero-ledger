@@ -702,6 +702,7 @@ export function BattleMap({
           // A mesa toda lê as rolagens: um lugar escondido não pode ser entregue ali.
           label: `${skillName(reading.skill)}: ${point.visible ? point.title : "procurando em volta"}`,
           result: point.visible ? result : resolveRoll(result.dice, result.modifier, null),
+          skillKey: reading.skill,
         },
       ]);
       if (!found) toast("Nada de útil. Outra perícia pode notar outra coisa.");
@@ -734,6 +735,7 @@ export function BattleMap({
           characterName: explorer.name,
           label: `${skillName(skillKey)}: procurando em volta`,
           result,
+          skillKey,
         },
       ]);
       if (!discovered) toast("Nada chama a sua atenção.");

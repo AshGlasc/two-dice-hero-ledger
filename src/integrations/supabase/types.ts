@@ -408,6 +408,7 @@ export type Database = {
           psique: number
           sanity_current: number
           sanity_max: number
+          scars: string[]
           skill_points: number
           thirst_state: string | null
           updated_at: string
@@ -436,6 +437,7 @@ export type Database = {
           psique?: number
           sanity_current?: number
           sanity_max?: number
+          scars?: string[]
           skill_points?: number
           thirst_state?: string | null
           updated_at?: string
@@ -464,6 +466,7 @@ export type Database = {
           psique?: number
           sanity_current?: number
           sanity_max?: number
+          scars?: string[]
           skill_points?: number
           thirst_state?: string | null
           updated_at?: string

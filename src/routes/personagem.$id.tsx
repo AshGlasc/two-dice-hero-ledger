@@ -12,6 +12,7 @@ import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MoneyField } from "@/components/rpg/MoneyField";
+import { SanityLine, ScarList } from "@/components/rpg/Sanity";
 import { SkillsSection } from "@/components/rpg/SkillsSection";
 import { Stepper } from "@/components/rpg/Stepper";
 import { WeaponsSection } from "@/components/rpg/WeaponsSection";
@@ -184,9 +185,16 @@ function CharacterPage() {
             hunger={character.hunger_state}
             thirst={character.thirst_state}
             wounds={characterWounds(sheet.body, id)}
+            character={character}
           />
           <h1 className="mb-6 mt-3 text-4xl font-bold uppercase print:hidden">Mochila</h1>
         </>
+      )}
+
+      {!backpackView && !isMaster && (
+        <div className="mb-3 print:hidden">
+          <SanityLine character={character} />
+        </div>
       )}
 
       <header
@@ -293,6 +301,7 @@ function CharacterPage() {
             />
           </label>
         </div>
+        <ScarList character={character} />
         <DecisionTrail characterId={character.id} marks={character.marks ?? 0} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex flex-wrap items-center gap-2">

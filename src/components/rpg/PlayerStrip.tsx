@@ -1,5 +1,7 @@
 import { Bandage, Droplet, Utensils } from "lucide-react";
 
+import { SanityLine } from "@/components/rpg/Sanity";
+import type { Character } from "@/lib/rpg-queries";
 import { cn } from "@/lib/utils";
 import { woundSummary, type Wounds } from "@/lib/wounds";
 
@@ -44,7 +46,7 @@ function Meter({
   );
 }
 
-/** Faixa do jogador: energia sempre, PV só quando importa, fome e sede só quando atrapalham. */
+/** Faixa do jogador: energia sempre, PV só quando importa, o resto só quando atrapalha. */
 export function PlayerStrip({
   energy,
   energyMax,
@@ -52,6 +54,7 @@ export function PlayerStrip({
   hunger,
   thirst,
   wounds,
+  character,
 }: {
   energy: number;
   energyMax: number;
@@ -59,6 +62,7 @@ export function PlayerStrip({
   hunger: string | null | undefined;
   thirst: string | null | undefined;
   wounds: Wounds;
+  character: Character;
 }) {
   const hurt = woundSummary(wounds);
   const current = Math.min(energy, energyMax);
@@ -82,6 +86,7 @@ export function PlayerStrip({
         )}
         <Meter label="Energia" value={current} max={energyMax} bar="bg-intellect" />
       </div>
+      <SanityLine character={character} />
       {(needs.length > 0 || current <= 0 || hurt) && (
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {hurt && (

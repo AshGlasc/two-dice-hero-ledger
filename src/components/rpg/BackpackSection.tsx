@@ -194,6 +194,7 @@ export function BackpackSection({
         characterName: sheet.character.name,
         label: `Improviso com ${improviseItem.name}: ${skill.name} (Resultado: ${roll.total} vs CD ${roll.difficulty})`,
         result: roll,
+        skillKey: skill.key,
         ...(test.masterBonus !== 0 ? { masterBonus: test.masterBonus } : {}),
       },
     ]);

@@ -125,6 +125,8 @@ import {
   monsterBodyTargetOptions,
   monsterBodyType,
 } from "@/lib/monster-body";
+import { lowSanityPenalty } from "@/lib/sanity";
+import { changeSanity } from "@/lib/sanity-actions";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 import { fileToSmallImage } from "@/lib/image";
 import {
@@ -140,7 +142,7 @@ import {
   type Character,
   type BattleMapItem,
 } from "@/lib/rpg-queries";
-import { BODY_PARTS, roll2d6, rollD6 } from "@/lib/skills";
+import { BODY_PARTS, DIFFICULTIES, roll2d6, rollD6 } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 import {
   characterWounds,
@@ -151,6 +153,7 @@ import {
   woundAfterHit,
   woundName,
   woundPenalties,
+  woundThreshold,
   worstWound,
   type Wounds,
 } from "@/lib/wounds";
@@ -405,6 +408,7 @@ function CombatPage() {
               if (error) throw error;
             }
           }
+          if (!event.success) await changeSanity(character.id, -1, "Presença Perturbadora");
           const { error } = await supabase.from("combat_events").insert({
             character_id: character.id,
             character_name: character.name,
@@ -436,6 +440,11 @@ function CombatPage() {
     };
   }, [qc]);
 
+  /** Perícia que está sendo usada quando vale a melhor de duas. */
+  const bestSkill = (characterId: string, a: string, b: string) =>
+    skillValueFor(group, characterId, a) >= skillValueFor(group, characterId, b) ? a : b;
+  const resistSkill = (characterId: string | null) =>
+    characterId ? { skillKey: bestSkill(characterId, "vontade", "compostura") } : {};
   const energyValue = (characterId: string, key: "vigor" | "vontade") => {
     const character = group.characters.find((item) => item.id === characterId);
     if (!character) return 0;
@@ -883,6 +892,8 @@ function CombatPage() {
     areaSubattack = false,
     skipRange = false,
     consumeAction = true,
+    /** Em área há uma rolagem por alvo; só a do alvo escolhido pode custar sanidade a quem ataca. */
+    risksSanity = true,
   ) => {
     const target = combat.combatants.find((t) => t.id === targetId);
     if (!target || target.hp_current <= 0) return;
@@ -953,6 +964,7 @@ function CombatPage() {
           true,
           true,
           false,
+          candidate.id === target.id,
         );
       }
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
@@ -1200,6 +1212,8 @@ function CombatPage() {
             : ` — ${option.noDamage ? "sem dano" : `${damage} de dano`}${passiveText}${effectsText}`
           }`,
         result: r,
+        // Com 3 dados o registro guarda só dois: não dá para dizer que foi duplo 1.
+        ...(risksSanity && option.hitDice === 2 && option.skillKey ? { skillKey: option.skillKey } : {}),
         ...(masterBonus !== 0 ? { masterBonus } : {}),
       },
       ...(dodgeRoll
@@ -1262,6 +1276,14 @@ function CombatPage() {
       bodyPart.mutate([
         { characterId: target.character_id, partKey: struckPart, state: woundLevel },
       ]);
+    if (target.character_id) {
+      // O primeiro ferimento grave abala; os outros, enquanto ele durar, não. Golpe mental forte abala.
+      const alreadySevere = Object.values(woundsOf(target)).includes(2);
+      if (woundLevel === 2 && !alreadySevere)
+        void changeSanity(target.character_id, -1, "ferimento grave");
+      else if (mentalHit && damage - shieldAbsorbed >= woundThreshold(target.hp_max ?? 0))
+        void changeSanity(target.character_id, -1, "golpe mental forte");
+    }
 
     const struckHand =
       bodyTarget === "right_arm" ? "right" : bodyTarget === "left_arm" ? "left" : null;
@@ -1390,12 +1412,14 @@ function CombatPage() {
           characterName: attacker.name,
           label: `${attacker.name} tentou intimidar ${targetName}, mas o alvo resistiu.`,
           result: attackerRoll,
+          skillKey: bestSkill(attacker.character_id, "autoridade", "ferramenta_fisica"),
         },
         {
           characterId: targetCharacterId,
           characterName: targetName,
           label: `${targetName} resistiu à intimidação.`,
           result: defenderRoll,
+          ...resistSkill(targetCharacterId),
         },
       ]);
       if (state.active && state.current_combatant_id === attacker.id) advanceTurn();
@@ -1434,12 +1458,14 @@ function CombatPage() {
         characterName: attacker.name,
         label: message,
         result: attackerRoll,
+        skillKey: bestSkill(attacker.character_id, "autoridade", "ferramenta_fisica"),
       },
       {
         characterId: targetCharacterId,
         characterName: targetName,
         label: `${targetName} falhou ao resistir à intimidação.`,
         result: defenderRoll,
+        ...resistSkill(targetCharacterId),
       },
     ]);
     const saved = await saveCombatants([
@@ -1481,8 +1507,12 @@ function CombatPage() {
     const empathy = skillValueFor(group, attacker.character_id, "empatia");
     const suggestion = skillValueFor(group, attacker.character_id, "sugestao");
     const attackerRoll = roll2d6(
-      // As duas perícias já vêm com o −1 da cabeça ferida; aqui ele conta uma vez só.
-      empathy + suggestion + penaltiesOf(attacker).mental - conditionPenalty(attacker.conditions),
+      // As duas perícias já vêm com o −1 da cabeça ferida e da sanidade no limite; aqui conta uma vez só.
+      empathy +
+        suggestion +
+        penaltiesOf(attacker).mental +
+        lowSanityPenalty(group.characters.find((x) => x.id === attacker.character_id) ?? {}) -
+        conditionPenalty(attacker.conditions),
       null,
     );
     const targetCharacterId = target.character_id;
@@ -1508,12 +1538,14 @@ function CombatPage() {
         characterName: attacker.name,
         label: resultLabel,
         result: attackerRoll,
+        skillKey: "empatia",
       },
       {
         characterId: targetCharacterId,
         characterName: target.name,
         label: `${target.name} contestou o convencimento.`,
         result: defenderRoll,
+        ...resistSkill(targetCharacterId),
       },
     ]);
     if (success) {
@@ -1770,6 +1802,7 @@ function CombatPage() {
           characterName: combatant.name,
           label: `Coleta de ${item.name}`,
           result: roll,
+          skillKey: item.collection_skill_key ?? "instinto",
           ...(test.masterBonus !== 0 ? { masterBonus: test.masterBonus } : {}),
         },
       ]);
@@ -2232,6 +2265,7 @@ function CombatPage() {
           hunger={me.hunger_state}
           thirst={me.thirst_state}
           wounds={characterWounds(group.body, me.id)}
+          character={me}
         />
       )}
       {isMaster && <header className="flex flex-wrap items-center gap-2">
@@ -3069,6 +3103,29 @@ function CombatPage() {
               </details>
             )}
           </aside>
+        <Dialog open={disturbingPresenceOpen} onOpenChange={setDisturbingPresenceOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Presença Perturbadora</DialogTitle>
+              <DialogDescription>
+                Toque na dificuldade para pedir o teste a todos os jogadores com o Combate aberto.
+                Quem falhar e estiver em cena fica Abalado e perde 1 de sanidade.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-2">
+              {DIFFICULTIES.filter((d) => d.value >= 8 && d.value <= 13).map((d) => (
+                <Button
+                  key={d.value}
+                  type="button"
+                  variant="outline"
+                  onClick={() => void fireDisturbingPresence(d.value)}
+                >
+                  {d.name} ({d.value})
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
         <Dialog
           open={Boolean(presencePrompt)}
           onOpenChange={(open) => {

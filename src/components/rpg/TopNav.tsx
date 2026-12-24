@@ -196,7 +196,7 @@ export function TopNav() {
                     size="sm"
                     className="h-8 gap-1.5 border-primary/40 bg-primary/10 text-xs font-semibold uppercase text-primary hover:bg-primary/20"
                   >
-                    <Crown className="size-3.5" /> Mestre Ativo
+                    <Crown className="size-3.5" /> Mestre <span className="hidden sm:inline">Ativo</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">

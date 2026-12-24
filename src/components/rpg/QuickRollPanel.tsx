@@ -80,6 +80,7 @@ export function QuickRollPanel({
         characterName: r.name,
         label: rolled.length > 1 ? `Teste em grupo: ${name}` : name,
         result: r.result,
+        skillKey: key,
         ...(r.masterBonus !== 0 ? { masterBonus: r.masterBonus } : {}),
       })),
     );

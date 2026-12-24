@@ -1,5 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { emitRoll } from "@/lib/roll-burst";
+import { getPlayerCharacterId } from "@/lib/player-character";
+import { isMindBreak } from "@/lib/sanity";
+import { changeSanity } from "@/lib/sanity-actions";
 import { isSilentRoll } from "@/lib/silent-roll";
 import type { RollResult } from "@/lib/skills";
 
@@ -33,10 +36,21 @@ export async function logRolls(
     label: string;
     result: RollResult;
     masterBonus?: number;
+    /** Perícia testada: duplo 1 em Psique abala a sanidade. */
+    skillKey?: string;
   }[],
 ) {
   if (entries.length === 0) return;
   const hidden = isSilentRoll();
+  // Teste escondido do mestre não mexe na ficha: a perda o denunciaria. O do próprio jogador custa
+  // igual, mas sem registro na mesa.
+  for (const e of entries)
+    if (
+      e.characterId &&
+      isMindBreak(e.result, e.skillKey) &&
+      (!hidden || e.characterId === getPlayerCharacterId())
+    )
+      void changeSanity(e.characterId, -1, "duplo 1 num teste de Psique", { secret: hidden });
   for (const e of entries) {
     const displayLabel =
       e.masterBonus && e.result.difficulty !== null && !e.label.includes("Mestre")

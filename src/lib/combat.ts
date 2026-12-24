@@ -8,6 +8,7 @@ import {
 import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, rollD6, roll2d6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
+import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
 import { characterWounds, woundPenalties } from "@/lib/wounds";
 import { weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
@@ -258,7 +259,8 @@ export function itemBonusFor(
 }
 
 /**
- * Valor que entra na rolagem: atributo + pontos extras + itens − fome/sede − exaustão.
+ * Valor que entra na rolagem: atributo + pontos extras + itens + cicatrizes, menos fome, sede,
+ * exaustão, cabeça ferida e sanidade no limite.
  * Única fonte desse cálculo para todas as telas.
  */
 export function skillValueFor(
@@ -279,6 +281,8 @@ export function skillValueFor(
     (skill.attribute === "intelecto" || skill.attribute === "psique"
       ? woundPenalties(characterWounds(group.body, characterId)).mental
       : 0) -
+    (skill.attribute === "psique" ? lowSanityPenalty(character) : 0) +
+    scarBonus(character, skillKey) -
     (character.energia_atual <= 0 ? 2 : 0)
   );
 }

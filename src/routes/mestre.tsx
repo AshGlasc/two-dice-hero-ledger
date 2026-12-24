@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { ChangePinDialog } from "@/components/rpg/ChangePinDialog";
+import { MasterSanity } from "@/components/rpg/Sanity";
 import { SendWhisperDialog } from "@/components/rpg/SendWhisperDialog";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MasterLockScreen } from "@/components/rpg/MasterLockScreen";
@@ -53,6 +54,7 @@ import {
 } from "@/lib/custom-attacks";
 import { changeHp, skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
+import { changeSanity } from "@/lib/sanity-actions";
 import {
   gmNotesQuery,
   groupQuery,
@@ -427,6 +429,9 @@ function PartyRestButton({ group }: { group: GroupData }) {
         .update({ conditions: [], condition_durations: {} })
         .neq("id", "00000000-0000-0000-0000-000000000000");
       if (error) throw error;
+      // 5. Por último: se algo acima falhar, repetir o descanso não devolve sanidade em dobro
+      for (const ch of group.characters)
+        await changeSanity(ch.id, 1, "Descanso da Cena", { quiet: true });
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["characters"] });
@@ -436,7 +441,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
       await qc.invalidateQueries({ queryKey: ["body_parts"] });
       await qc.invalidateQueries({ queryKey: ["sheet"] });
       toast.success(
-        "Descanso da Cena aplicado! Energia recuperada, +2 PV para quem está em combate, ferimentos melhores e condições limpas.",
+        "Descanso da Cena aplicado! Energia recuperada, +1 de sanidade para quem perdeu, +2 PV para quem está em combate, ferimentos melhores e condições limpas.",
       );
     },
     onError: (err: Error) => toast.error(`Erro ao aplicar descanso: ${err.message}`),
@@ -449,7 +454,7 @@ function PartyRestButton({ group }: { group: GroupData }) {
       onClick={() => restMutation.mutate()}
       disabled={restMutation.isPending}
       className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/20"
-      title="Restaura a energia de todos, dá +2 PV aos personagens em combate, melhora cada ferimento em um nível e limpa condições temporárias"
+      title="Restaura a energia de todos, devolve 1 de sanidade, dá +2 PV aos personagens em combate, melhora cada ferimento em um nível e limpa condições temporárias"
     >
       <Coffee className="size-3.5" /> Descanso da Cena
     </Button>
@@ -783,6 +788,7 @@ function GroupTest({ group }: { group: GroupData }) {
         characterName: r.name,
         label,
         result: r.result,
+        skillKey: key,
         ...(r.masterBonus !== 0 ? { masterBonus: r.masterBonus } : {}),
       })),
     );
@@ -1082,6 +1088,7 @@ function PartyOverview({ group }: { group: GroupData }) {
         .eq("id", char.id);
       if (error) throw new Error(error.message);
 
+      await changeSanity(char.id, 1, "vício ou conforto");
       const { error: eventError } = await supabase.from("combat_events").insert({
         character_id: char.id,
         character_name: char.name,
@@ -1171,11 +1178,12 @@ function PartyOverview({ group }: { group: GroupData }) {
                     className="h-7 gap-1 border-amber-500/50 text-xs text-amber-300 hover:bg-amber-500/10"
                     onClick={() => concederAlivio(c)}
                   >
-                    <Coffee className="size-3.5" /> Conceder Alívio (+2 En)
+                    <Coffee className="size-3.5" /> Alívio (+2 energia, +1 sanidade)
                   </Button>
                 </div>
               </div>
 
+              <MasterSanity character={c} />
               <BodyMap characterId={c.id} body={group.body} compact />
               <CharacterProgression
                 characterId={c.id}
