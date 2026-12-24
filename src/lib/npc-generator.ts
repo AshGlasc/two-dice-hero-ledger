@@ -9,6 +9,8 @@ type Role = {
   hp: number;
   defense: number;
   attack: number;
+  /** Resiste a Intimidar e Convencer e acerta ataques contra Vontade. */
+  mental: number;
   attacks: NpcAttack[];
 };
 
@@ -21,49 +23,49 @@ export const NPC_ROLES: Record<string, Role> = {
     jobs: ["Dono|Dona de warung", "Condutor|Condutora de becak", "Costureiro|Costureira de batik", "Pescador|Pescadora sem barco", "Professor aposentado|Professora aposentada"],
     wants: ["Que a filha volte para casa", "Paz e silêncio", "Vender o terreno antes que afunde", "Que alguém escute de verdade"],
     secrets: ["Aluga o quarto dos fundos para a corporação", "Viu o corpo antes da polícia", "Esconde um parente doente", "Assinou um papel que não leu"],
-    hp: 7, defense: 7, attack: 0, attacks: [FISTS],
+    hp: 7, defense: 7, attack: 0, mental: 2, attacks: [FISTS],
   },
   Capanga: {
     jobs: ["Cobrador|Cobradora do cais", "Segurança particular", "Ex-lutador|Ex-lutadora de silat", "Motorista de fuga"],
     wants: ["Quitar a dívida do irmão", "Subir na quadrilha", "Sobreviver a esta semana", "Respeito, nem que seja por medo"],
     secrets: ["Já foi informante", "Tem medo de sangue", "Deixou alguém fugir e mentiu", "Não sabe quem paga o chefe"],
-    hp: 11, defense: 9, attack: 2, attacks: [{ name: "Facão", dice: 1, damage: "1d8", range: 1, effect: "bleeding" }, FISTS],
+    hp: 11, defense: 9, attack: 2, mental: 2, attacks: [{ name: "Facão", dice: 1, damage: "1d8", range: 1, effect: "bleeding" }, FISTS],
   },
   Policial: {
     jobs: ["Investigador cansado|Investigadora cansada", "Guarda de trânsito", "Inspetor|Inspetora do porto", "Escrivão|Escrivã"],
     wants: ["Encerrar o caso rápido", "Provar que o parceiro é inocente", "Uma transferência para Bali", "Prender um peixe grande"],
     secrets: ["Recebe da corporação todo mês", "Perdeu a prova principal", "Investiga um caso proibido por conta própria", "Reconheceu a vítima"],
-    hp: 11, defense: 9, attack: 2, attacks: [PISTOL, { name: "Cassetete", dice: 1, damage: "1d6", range: 1, effect: "stunned" }],
+    hp: 11, defense: 9, attack: 2, mental: 3, attacks: [PISTOL, { name: "Cassetete", dice: 1, damage: "1d6", range: 1, effect: "stunned" }],
   },
   "Executivo estrangeiro": {
     jobs: ["Diretor|Diretora regional", "Advogado|Advogada da matriz", "Consultor|Consultora de crise", "Chefe de segurança"],
     wants: ["Enterrar o relatório", "Voltar para casa com o emprego", "Comprar o silêncio de alguém", "Descobrir quem vazou os e-mails"],
     secrets: ["Tem medo do próprio chefe", "Copiou os arquivos para se proteger", "Nunca aprovou o projeto", "Está doente e esconde da matriz"],
-    hp: 8, defense: 8, attack: 1, attacks: [{ name: "Ameaça velada", dice: 1, damage: "1d6", range: 4, effect: "fear" }, PISTOL],
+    hp: 8, defense: 8, attack: 1, mental: 4, attacks: [{ name: "Ameaça velada", dice: 1, damage: "1d6", range: 4, effect: "fear" }, PISTOL],
   },
   Pesquisador: {
     jobs: ["Micologista", "Técnico|Técnica de laboratório", "Médico|Médica da empresa", "Estagiário|Estagiária que sabe demais"],
     wants: ["Publicar o que descobriu", "Destruir as amostras", "Só mais uma semana de teste", "Perdão"],
     secrets: ["Testou no próprio corpo", "Falsificou os resultados", "Sabe onde fica o segundo laboratório", "Roubou uma amostra viva"],
-    hp: 7, defense: 8, attack: 1, attacks: [{ name: "Seringa com veneno", dice: 1, damage: "1d4", range: 1, effect: "poisoned" }],
+    hp: 7, defense: 8, attack: 1, mental: 4, attacks: [{ name: "Seringa com veneno", dice: 1, damage: "1d4", range: 1, effect: "poisoned" }],
   },
   "Vendedor de rua": {
     jobs: ["Vendedor|Vendedora de satay", "Vendedor|Vendedora de celulares usados", "Vendedor|Vendedora de jamu", "Cambista"],
     wants: ["Pagar o ponto este mês", "Proteger a filha", "Vender informação pelo preço certo", "Expulsar os capangas da rua"],
     secrets: ["Entrega recados entre os dois lados", "Guarda um pacote que não é seu", "Vende remédio falso", "Anota a placa de todo mundo"],
-    hp: 8, defense: 8, attack: 1, attacks: [{ name: "Óleo quente", dice: 1, damage: "1d6", range: 2, effect: "burning" }, KNIFE],
+    hp: 8, defense: 8, attack: 1, mental: 3, attacks: [{ name: "Óleo quente", dice: 1, damage: "1d6", range: 2, effect: "burning" }, KNIFE],
   },
   Jornalista: {
     jobs: ["Repórter do Harian Nusantara", "Fotógrafo|Fotógrafa freelancer", "Radialista da madrugada", "Editor falido|Editora falida"],
     wants: ["A foto que ninguém tem", "Um nome para a manchete", "Terminar o que o colega começou", "Sair do país com a matéria"],
     secrets: ["Aceitou dinheiro para calar", "Sua fonte já morreu", "Inventou parte da última matéria", "Sabe que alguém segue seus passos"],
-    hp: 8, defense: 8, attack: 0, attacks: [{ name: "Golpe de câmera", dice: 1, damage: "1d4", range: 1 }],
+    hp: 8, defense: 8, attack: 0, mental: 3, attacks: [{ name: "Golpe de câmera", dice: 1, damage: "1d4", range: 1 }],
   },
   "Líder religioso": {
     jobs: ["Guardião|Guardiã do templo", "Imame|Professora de religião do bairro", "Curandeiro|Curandeira", "Pregador|Pregadora de esquina"],
     wants: ["Impedir a escavação", "Manter a comunidade unida", "Que os mortos descansem", "Uma prova de que não enlouqueceu"],
     secrets: ["Perdeu a fé", "Conhece o símbolo e não contou", "Escondeu o corpo por respeito", "Ouve a mesma voz que as vítimas"],
-    hp: 8, defense: 8, attack: 1, attacks: [{ name: "Praga sussurrada", dice: 1, damage: "1d6", range: 5, effect: "fear" }],
+    hp: 8, defense: 8, attack: 1, mental: 4, attacks: [{ name: "Praga sussurrada", dice: 1, damage: "1d6", range: 5, effect: "fear" }],
   },
 };
 export const ROLE_NAMES = Object.keys(NPC_ROLES);
@@ -86,7 +88,7 @@ const TRAIT = ["Mente por reflexo, mesmo sem motivo", "Leal a quem pagar a próx
 const VOICE = ["Sussurra e olha para os lados", "Responde com outra pergunta", "Fala rápido e engole o fim das frases", "Formal demais para o lugar", "Longas pausas, como se escolhesse o preço", "Usa apelidos para todo mundo", "Repete a última palavra que ouviu", "Alto demais, para os vizinhos ouvirem"];
 
 export type NpcField = "avatar" | "name" | "occupation" | "appearance" | "trait" | "voice" | "want" | "secret" | "stats";
-export type NpcStats = { hp: number; defense: number; attack: number };
+export type NpcStats = { hp: number; defense: number; attack: number; mental: number };
 export type Npc = {
   role: string;
   threat: Threat;
@@ -143,6 +145,8 @@ export function rollNpcField(field: NpcField, npc: Npc, rnd: Rnd = Math.random):
           hp: Math.max(1, role.hp + (level - 1) * 4 + Math.floor(rnd() * 3)),
           defense: role.defense + level - 1,
           attack: Math.max(0, role.attack + level - 1),
+          // 1 no banco quer dizer "não definido".
+          mental: Math.max(2, role.mental + level - 1),
         },
       };
     }
@@ -152,7 +156,7 @@ export function rollNpcField(field: NpcField, npc: Npc, rnd: Rnd = Math.random):
 export const NPC_FIELDS: NpcField[] = ["avatar", "name", "occupation", "appearance", "trait", "voice", "want", "secret", "stats"];
 
 export function emptyNpc(role = ROLE_NAMES[0]!, threat: Threat = "Comum"): Npc {
-  return { role, threat, female: false, avatarUrl: "", name: "", occupation: "", appearance: "", trait: "", voice: "", want: "", secret: "", stats: { hp: 8, defense: 8, attack: 0 } };
+  return { role, threat, female: false, avatarUrl: "", name: "", occupation: "", appearance: "", trait: "", voice: "", want: "", secret: "", stats: { hp: 8, defense: 8, attack: 0, mental: 2 } };
 }
 
 /** Sorteia tudo que não está travado. */
@@ -202,7 +206,7 @@ export function npcAttacks(npc: Npc): string {
       energyCost: 0,
       range: a.range,
       reach: a.range > 1 ? "distancia" : "corpo-a-corpo",
-      resistanceType: "Defesa",
+      resistanceType: a.effect === "fear" ? "Vontade" : "Defesa",
       damageType: a.effect === "fear" ? "Mental" : "Físico",
       durationRounds: 2,
       damageFormula: bonus ? `${a.damage}+${bonus}` : a.damage,

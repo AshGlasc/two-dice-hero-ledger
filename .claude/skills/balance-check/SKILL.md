@@ -23,10 +23,10 @@ Faltou um dado: escreva **NÃO AVALIADO — SEM DADOS** naquela parte e diga o q
 
 ## 2. Contas
 
-Use as funções reais do projeto, em um teste temporário do vitest que você apaga no fim, ou enumere os 36 resultados de 2d6. 6-6 sempre passa e 1-1 sempre falha, mas só com 2 dados: ataques com outra quantidade não têm crítico (`rollHit`). No teste, simule `@/integrations/supabase/client`. Não estime de cabeça.
+Use as funções reais do projeto, em um teste temporário do vitest que você apaga no fim, ou enumere os 36 resultados de 2d6. 6-6 sempre passa e 1-1 sempre falha, ataques rolam de 2 a 4 dados e valem os 2 maiores (`rollHit`). Intimidar, Convencer e ataques contra Vontade são mental contra mental: 7 + mental do alvo (`monsterMental`). No teste, simule `@/integrations/supabase/client`. Não estime de cabeça.
 
 - **Combate**: chance de acerto, esquiva, dano médio por turno já com armadura, turnos até derrubar cada lado, e cada parte do corpo contra "Geral".
-- **Contra jogador**: some a esquiva, que é 2d6 + Velocidade de Reação e anula o ataque se empatar ou passar. Monstros não esquivam.
+- **Contra jogador**: some a esquiva, que é 2d6 + Velocidade de Reação e precisa passar do ataque: corta o dano pela metade, sem efeitos; duplo 6 anula tudo (`dodgeOutcome`). Crítico e ataques contra Vontade ou Esquiva não dão essa rolagem. Monstros não esquivam.
 - **Itens**: item que é sempre melhor que outro, item que nunca vale a pena, bônus que somam sem limite.
 - **Energia**: quanto entra e sai por turno, quantos turnos até a exaustão, peso da fome e da sede.
 - **Progressão**: ganho por nível, níveis sem novidade, saltos de poder.

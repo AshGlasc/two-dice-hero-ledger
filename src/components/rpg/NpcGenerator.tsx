@@ -31,7 +31,9 @@ const FIELDS = [
   ["want", "O que quer"],
   ["secret", "O que esconde"],
 ] as const;
-const STATS = [["hp", "Vida"], ["defense", "Defesa"], ["attack", "Ataque"]] as const;
+const STATS = [["hp", "Vida"], ["defense", "Defesa"], ["attack", "Ataque"], ["mental", "Mental"]] as const;
+/** Mental 1 no banco quer dizer "não definido". */
+const MIN = { hp: 1, defense: 0, attack: 0, mental: 2 };
 
 /** Criador de NPC: escolha o papel e o perigo, sorteie e ajuste o que quiser. */
 export function NpcGenerator() {
@@ -75,9 +77,11 @@ export function NpcGenerator() {
         name: npc.name.trim(),
         avatar_url: npc.avatarUrl,
         description: `${npc.role}: ${npc.occupation}\nAparência: ${npc.appearance}\nJeito: ${npc.trait}\nComo fala: ${npc.voice}\nO que quer: ${npc.want}\nSegredo (mestre): ${npc.secret}`,
-        hp_max: npc.stats.hp,
+        hp_max: Math.max(MIN.hp, npc.stats.hp),
         defense: npc.stats.defense,
         attack_bonus: npc.stats.attack,
+        intelecto: Math.max(MIN.mental, npc.stats.mental),
+        psique: Math.max(MIN.mental, npc.stats.mental),
         attacks: npcAttacks(npc),
       });
       if (error) throw new Error(error.message);
@@ -124,11 +128,11 @@ export function NpcGenerator() {
               {tools("avatar", "retrato")}
             </div>
             <div className="flex items-end justify-between">
-              <div className="grid flex-1 grid-cols-3 gap-1">
+              <div className="grid flex-1 grid-cols-4 gap-1">
                 {STATS.map(([k, label]) => (
                   <label key={k} className="text-xs text-muted-foreground">
                     {label}
-                    <Input type="number" min={k === "hp" ? 1 : 0} className="px-1 text-center text-foreground" value={npc.stats[k]} onChange={(e) => write("stats", { stats: { ...npc.stats, [k]: Math.max(k === "hp" ? 1 : 0, Math.floor(Number(e.target.value)) || 0) } })} />
+                    <Input type="number" min={MIN[k]} className="px-1 text-center text-foreground" placeholder="0" value={npc.stats[k] || ""} onChange={(e) => write("stats", { stats: { ...npc.stats, [k]: Math.max(0, Math.floor(Number(e.target.value)) || 0) } })} onBlur={() => { if (npc.stats[k] < MIN[k]) write("stats", { stats: { ...npc.stats, [k]: MIN[k] } }); }} />
                   </label>
                 ))}
               </div>

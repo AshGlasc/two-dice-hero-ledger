@@ -250,7 +250,9 @@ function MonsterPage() {
       <section>
         <h2 className="mb-1 text-2xl font-bold uppercase">O que restou da pessoa</h2>
         <p className="mb-3 text-sm text-muted-foreground">
-          Atributos como os dos jogadores. Rolagem = 2d6 + atributo.
+          Atributos como os dos jogadores. Rolagem = 2d6 + atributo. O maior entre Intelecto e
+          Psique é o mental dele: resiste a Intimidar, Convencer e ataques contra Vontade. Com os
+          dois em 1, conta como 3.
         </p>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {ATTRIBUTES.map((a) => {

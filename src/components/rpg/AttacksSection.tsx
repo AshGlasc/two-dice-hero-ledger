@@ -32,6 +32,7 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { skillValueFor } from "@/lib/combat";
 import {
+  HIT_DICE,
   attackToWeaponPayload,
   COMBAT_SKILLS,
   EFFECT_CONDITIONS,
@@ -415,12 +416,13 @@ export function AttacksSection({
                 <Stepper
                   label="dados"
                   value={form.diceCount}
-                  min={1}
-                  max={6}
-                  onChange={(v) => setForm({ ...form, diceCount: v, damageFormula: `${v}d6` })}
+                  min={HIT_DICE.min}
+                  max={HIT_DICE.max}
+                  onChange={(v) => setForm({ ...form, diceCount: v })}
                 />
                 <span className="text-[11px] text-muted-foreground">
-                  Rola {form.diceCount}d6 + {getSkillLabel(form.skillKey)}
+                  Rola {form.diceCount}d6{form.diceCount > 2 ? ", valem os 2 maiores" : ""} +{" "}
+                  {getSkillLabel(form.skillKey)}
                 </span>
               </div>
             </div>

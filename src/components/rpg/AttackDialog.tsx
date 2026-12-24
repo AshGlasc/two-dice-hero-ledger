@@ -329,7 +329,9 @@ export function AttackDialog({
       })}
     </div>
   );
-  const aimBlock = selectedOption && selectedTarget && (
+  // Contra Vontade é mental contra mental: não há onde mirar.
+  const noAim = selectedOption?.resistanceType === "Vontade";
+  const aimBlock = selectedOption && selectedTarget && !noAim && (
     <div className="space-y-1.5">
       <p className="label-caps text-muted-foreground">Onde mirar</p>
       <BodyAim
@@ -442,7 +444,8 @@ export function AttackDialog({
                   )}
                   {selectedOption && selectedTarget && canAttackSelected && (
                     <p className="text-sm text-muted-foreground" aria-live="polite">
-                      {selectedOption.name} · {aimLabel}
+                      {selectedOption.name}
+                      {noAim ? "" : ` · ${aimLabel}`}
                       {penalty > 0 && (
                         <span className="text-warning">
                           {" "}

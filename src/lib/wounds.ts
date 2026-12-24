@@ -85,7 +85,7 @@ export function woundSummary(wounds: Wounds, isMonster = false): string {
     p.attack ? `−${p.attack} no ataque` : "",
     p.defense ? `−${p.defense} na defesa` : "",
     p.move ? "anda 1 casa a menos" : "",
-    p.mental ? (isMonster ? "−1 para resistir" : "−1 em Intelecto e Psique") : "",
+    p.mental ? (isMonster ? "−1 no mental" : "−1 em Intelecto e Psique") : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -99,7 +99,7 @@ export function partEffects(
   if (part === "tronco") return { hurt: "−1 na defesa", severe: "sangra" };
   if (part === "cabeca")
     return {
-      hurt: isMonster ? "−1 para resistir a Intimidar e Convencer" : "−1 em Intelecto e Psique",
+      hurt: isMonster ? "−1 no mental: atacar e resistir com a mente" : "−1 em Intelecto e Psique",
       severe: "fica atordoado",
     };
   if (part.startsWith("perna")) return { hurt: "anda 1 casa a menos", severe: "cai" };

@@ -47,8 +47,9 @@ export function IntimidateDialog({
         <DialogHeader>
           <DialogTitle>Intimidar — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 1 de energia. Escolha um adversário visível a até 6 casas. Autoridade/Ferramenta
-            Física contra a defesa do alvo.
+            Custa 1 de energia. Escolha um adversário visível a até 6 casas. Role 2 dados +
+            Autoridade contra 7 + o mental do alvo. Se der certo, ele fica Amedrontado por até 2
+            rodadas e recua 1 casa.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (

@@ -47,8 +47,8 @@ export function ConvinceDialog({
         <DialogHeader>
           <DialogTitle>Convencer — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 2 de energia. Empatia + Sugestão contra a defesa do alvo; um sucesso deixa o alvo
-            Hesitante por uma rodada.
+            Custa 2 de energia. Role 2 dados + a melhor entre Empatia e Sugestão contra 7 + o
+            mental do alvo. Se der certo, ele fica Hesitante por uma rodada.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (

@@ -16,6 +16,8 @@ describe("gerador de NPC", () => {
       expect(NPC_ROLES[role]!.jobs.map((j) => jobTitle(j, npc.female))).toContain(npc.occupation);
       expect(npc.occupation).not.toContain("|");
       expect(npc.stats.hp).toBeGreaterThan(0);
+      // 1 no banco quer dizer "não definido".
+      expect(npc.stats.mental).toBeGreaterThan(1);
       const options = attackOptionsForMonster("m1", npcAttacks(npc), npc.stats.attack);
       expect(options).toHaveLength(NPC_ROLES[role]!.attacks.length);
       for (const [i, o] of options.entries()) {

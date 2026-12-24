@@ -10,7 +10,8 @@ import {
   changeHp,
   bodyTargetDefenseModifier,
   conditionPenalty,
-  dodges,
+  dodgeOutcome,
+  monsterMental,
   findFreeCell,
   gridDistance,
   intimidationRetreatCell,
@@ -25,6 +26,7 @@ import {
   uniqueName,
 } from "@/lib/combat";
 import type { GroupData } from "@/lib/rpg-queries";
+import { resolveRoll } from "@/lib/skills";
 
 const c = (id: string, initiative: number | null, created_at = "2026-01-01T00:00:00Z") => ({
   id,
@@ -153,10 +155,27 @@ describe("jogador entrando no combate", () => {
 });
 
 describe("esquiva", () => {
-  it("anula o ataque quando a esquiva é maior ou igual ao total do ataque", () => {
-    expect(dodges(9, 10)).toBe(true);
-    expect(dodges(9, 9)).toBe(true);
-    expect(dodges(9, 8)).toBe(false);
+  const roll = (a: number, b: number, modifier: number) => resolveRoll([a, b], modifier, null);
+  it("empate não desvia, passar do ataque corta pela metade e duplo 6 desvia de tudo", () => {
+    expect(dodgeOutcome(9, roll(3, 2, 4))).toBe("none");
+    expect(dodgeOutcome(9, roll(3, 3, 4))).toBe("half");
+    expect(dodgeOutcome(30, roll(6, 6, 4))).toBe("full");
+  });
+});
+
+describe("mental do monstro", () => {
+  it("usa o maior entre Intelecto e Psique; 1 e 1 contam como 3", () => {
+    expect(monsterMental({ intelecto: 2, psique: 5 })).toBe(5);
+    expect(monsterMental({ intelecto: 1, psique: 2 })).toBe(2);
+    expect(monsterMental({ intelecto: 1, psique: 1 })).toBe(3);
+    expect(monsterMental(undefined)).toBe(3);
+  });
+  it("ataque contra Vontade acerta com o mental; os outros, com o bônus de ataque", () => {
+    const attacks = JSON.stringify([
+      { name: "Sussurro", resistanceType: "Vontade", turnsCost: 2 },
+      { name: "Garra", resistanceType: "Defesa" },
+    ]);
+    expect(attackOptionsForMonster("m1", attacks, 1, 6).map((o) => o.hitBonus)).toEqual([7, 1]);
   });
 });
 
@@ -216,12 +235,21 @@ describe("rolagem de acerto", () => {
 
   });
 
-  it("3 dados somam tudo e mantêm dado1 + dado2 + modificador = total", () => {
-    vi.spyOn(Math, "random").mockReturnValue(0.5); // d6 = 4
-    const r = rollHit(3, 2, 14);
-    expect(r.total).toBe(14);
-    expect(r.dice[0] + r.dice[1] + r.modifier).toBe(r.total);
-    expect(r.outcome).toBe("success");
+  it("com mais dados valem os 2 maiores, no máximo 4 dados, e o crítico continua valendo", () => {
+    const dice = (...values: number[]) => {
+      const spy = vi.spyOn(Math, "random").mockClear();
+      for (const v of values) spy.mockReturnValueOnce((v - 0.5) / 6);
+      return spy;
+    };
+    dice(2, 5, 4);
+    expect(rollHit(3, 2, 11)).toMatchObject({ dice: [5, 4], total: 11, outcome: "success" });
+    dice(6, 1, 6);
+    expect(rollHit(3, 0, 99).outcome).toBe("critical-success");
+    dice(1, 1, 1);
+    expect(rollHit(3, 20, 5).outcome).toBe("critical-failure");
+    const spy = dice(1, 2, 3, 4);
+    expect(rollHit(6, 0, 7)).toMatchObject({ dice: [4, 3], total: 7 });
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 });
 

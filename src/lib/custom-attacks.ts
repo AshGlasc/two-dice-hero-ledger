@@ -1,5 +1,5 @@
 import type { Weapon } from "@/lib/rpg-queries";
-import { ALL_SKILLS, roll2d6, type RollOutcome, type RollResult } from "@/lib/skills";
+import { ALL_SKILLS } from "@/lib/skills";
 
 export type AttackApprovalStatus = "pending" | "approved" | "rejected";
 export type HandSlot = "right" | "left" | "offhand" | "two_hands" | "none";
@@ -42,6 +42,11 @@ export function slowActionAccuracyBonus(turnsCost: number) {
   const turns = Number(turnsCost);
   return Math.max(0, (Number.isFinite(turns) ? Math.floor(turns) : 1) - 1);
 }
+
+/** Dados que um ataque pode rolar para acertar; valem os 2 maiores. */
+export const HIT_DICE = { min: 2, max: 4 } as const;
+export const clampHitDice = (n: number) =>
+  Math.min(HIT_DICE.max, Math.max(HIT_DICE.min, Math.floor(n) || HIT_DICE.min));
 
 export type CustomAttack = {
   id: string;
@@ -180,7 +185,8 @@ export function parseWeaponToAttack(w: Weapon): CustomAttack {
     name: w.name,
     skillKey,
     turnsCost,
-    diceCount,
+    // Ataque antigo com mais dados: o dano continua o que foi salvo.
+    diceCount: clampHitDice(diceCount),
     description,
     status,
     createdAt: w.created_at,
@@ -356,48 +362,6 @@ export function parseMonsterAttacks(
 /** Serializa os ataques do monstro para salvar no campo attacks do banco. */
 export function serializeMonsterAttacks(attacks: CustomAttack[]): string {
   return JSON.stringify(attacks);
-}
-
-/** Rola um ataque customizado com a quantidade de dados d6 escolhida + bônus da skill. */
-export function rollCustomAttack(
-  attack: CustomAttack,
-  skillBonus: number,
-  targetDefense: number | null,
-): RollResult {
-  const count = Math.max(1, attack.diceCount);
-  const dice: number[] = [];
-  for (let i = 0; i < count; i++) {
-    dice.push(Math.floor(Math.random() * 6) + 1);
-  }
-
-  const diceSum = dice.reduce((acc, d) => acc + d, 0);
-  const total = diceSum + skillBonus;
-
-  // Crítico nos dois primeiros dados se forem 2d6
-  const is2d6 = count === 2;
-  const isCritSuccess = is2d6 && dice[0] === 6 && dice[1] === 6;
-  const isCritFailure = is2d6 && dice[0] === 1 && dice[1] === 1;
-
-  let outcome: RollOutcome;
-  if (isCritSuccess) {
-    outcome = "critical-success";
-  } else if (isCritFailure) {
-    outcome = "critical-failure";
-  } else if (targetDefense === null) {
-    outcome = "none";
-  } else if (total >= targetDefense) {
-    outcome = "success";
-  } else {
-    outcome = "failure";
-  }
-
-  return {
-    dice: [dice[0] ?? 0, dice[1] ?? 0],
-    modifier: skillBonus,
-    total,
-    difficulty: targetDefense,
-    outcome,
-  };
 }
 
 /** Retorna o nome amigável da skill. */

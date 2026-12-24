@@ -1,4 +1,5 @@
 import {
+  clampHitDice,
   isCustomAttack,
   parseMonsterAttacks,
   parseWeaponToAttack,
@@ -6,7 +7,7 @@ import {
   type EffectCondition,
 } from "@/lib/custom-attacks";
 import type { CombatGroupData } from "@/lib/rpg-queries";
-import { ALL_SKILLS, rollD6, roll2d6, skillTotal, type RollResult } from "@/lib/skills";
+import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
@@ -319,13 +320,32 @@ export const DEFEND_BONUS = 2;
 /** Skill rolada na esquiva. */
 export const DODGE_SKILL = "velocidade_reacao";
 
-/** Ataque não crítico que acertou: o alvo desvia se a esquiva for MAIOR OU IGUAL ao ataque. */
-export const dodges = (attackTotal: number, dodgeTotal: number) => dodgeTotal >= attackTotal;
+/**
+ * Ataque não crítico que acertou: para desviar é preciso PASSAR do ataque (empate não basta).
+ * "half" = de raspão, metade do dano e nenhum efeito; "full" = duplo 6, desvia de tudo.
+ */
+export function dodgeOutcome(attackTotal: number, dodge: RollResult): "none" | "half" | "full" {
+  if (dodge.dice[0] === 6 && dodge.dice[1] === 6) return "full";
+  return dodge.total > attackTotal ? "half" : "none";
+}
+
+/** Base dos testes contra perícia ou mental do alvo, a mesma da defesa (7 + Motor). */
+export const RESIST_BASE = 7;
+
+/** Mental de monstro que o mestre ainda não definiu. */
+export const MONSTER_DEFAULT_MENTAL = 3;
 
 /**
- * Rola os d6 do ataque. Com 2 dados vale a regra normal (duplo 6 acerta, duplo 1 erra);
- * outras quantidades não têm crítico. Os dados além dos dois primeiros entram no modificador,
- * assim "dado1 + dado2 + modificador = total" continua valendo no histórico de rolagens.
+ * Mental de um monstro: o maior entre Intelecto e Psique. O banco cria todo monstro com os dois
+ * em 1, então 1 e 1 contam como "não definido".
+ */
+export function monsterMental(m: { intelecto?: number; psique?: number } | null | undefined) {
+  const best = Math.max(m?.intelecto ?? 1, m?.psique ?? 1);
+  return best > 1 ? best : MONSTER_DEFAULT_MENTAL;
+}
+
+/**
+ * Rola de 2 a 4 d6 para acertar e fica com os 2 maiores: duplo 6 acerta, duplo 1 erra.
  * `critFrom` é a menor soma dos dois dados que já vale como crítico (12 = só duplo 6).
  */
 export function rollHit(
@@ -334,23 +354,11 @@ export function rollHit(
   difficulty: number | null,
   critFrom = 12,
 ): RollResult {
-  const count = Math.max(1, Math.floor(hitDice));
-  if (count === 2) {
-    const roll = roll2d6(modifier, difficulty);
-    return roll.dice[0] + roll.dice[1] >= critFrom
-      ? { ...roll, outcome: "critical-success" }
-      : roll;
-  }
-  const dice = Array.from({ length: count }, () => rollD6());
-  const extra = dice.slice(2).reduce((sum, d) => sum + d, 0);
-  const total = dice.reduce((sum, d) => sum + d, 0) + modifier;
-  return {
-    dice: [dice[0] ?? 0, dice[1] ?? 0],
-    modifier: modifier + extra,
-    total,
-    difficulty,
-    outcome: difficulty === null ? "none" : total >= difficulty ? "success" : "failure",
-  };
+  const [a = 1, b = 1] = Array.from({ length: clampHitDice(hitDice) }, () => rollD6()).sort(
+    (x, y) => y - x,
+  );
+  const roll = resolveRoll([a, b], modifier, difficulty);
+  return a + b >= critFrom ? { ...roll, outcome: "critical-success" } : roll;
 }
 
 /** "1d6+2" -> 1 dado de 6 lados + 2. Texto inválido vira 1d6. */
@@ -389,7 +397,7 @@ export type AttackOption = {
   skillKey?: string;
   /** Bônus para acertar (skill + modificador). */
   hitBonus: number;
-  /** Quantos d6 rola para acertar (2 = normal). */
+  /** Quantos d6 rola para acertar (2 a 4; valem os 2 maiores). */
   hitDice: number;
   range: number;
   damage: { count: number; sides: number; bonus: number };
@@ -568,12 +576,14 @@ const DAMAGE_IN_TEXT = /\d*d\d+(?:\s*[+-]\s*\d+)?/i;
 
 /**
  * Menu de ataques de um monstro: os do bestiário (acerto = bônus de ataque do monstro no combate)
- * ou, sem nenhum cadastrado, um ataque simples de 1d6.
+ * ou, sem nenhum cadastrado, um ataque simples de 1d6. Ataque contra Vontade é mental contra
+ * mental: acerta com o mental do monstro, não com o bônus de ataque.
  */
 export function attackOptionsForMonster(
   monsterId: string | null,
   rawAttacks: string | null | undefined,
   attackBonus: number,
+  mental = MONSTER_DEFAULT_MENTAL,
 ): AttackOption[] {
   const attacks = monsterId ? parseMonsterAttacks(monsterId, rawAttacks) : [];
   if (attacks.length === 0) {
@@ -604,7 +614,7 @@ export function attackOptionsForMonster(
       id: a.id,
       name: a.name,
       kind: "custom" as const,
-      hitBonus: attackBonus + slowAccuracyBonus,
+      hitBonus: (a.resistanceType === "Vontade" ? mental : attackBonus) + slowAccuracyBonus,
       hitDice: 2,
       range: Math.max(1, a.range),
       turnsCost: a.turnsCost,

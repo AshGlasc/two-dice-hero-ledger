@@ -84,7 +84,9 @@ import {
   consumeUse,
   DEFEND_BONUS,
   DODGE_SKILL,
-  dodges,
+  dodgeOutcome,
+  monsterMental,
+  RESIST_BASE,
   gridDistance,
   groupEvents,
   intimidationRetreatCell,
@@ -126,7 +128,6 @@ import {
   monsterBodyTargetOptions,
   monsterBodyType,
 } from "@/lib/monster-body";
-import { lowSanityPenalty } from "@/lib/sanity";
 import { changeSanity } from "@/lib/sanity-actions";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 import { fileToSmallImage } from "@/lib/image";
@@ -158,6 +159,7 @@ import {
   worstWound,
   type Wounds,
 } from "@/lib/wounds";
+import { MANEUVER_ROUNDS } from "@/lib/maneuvers";
 
 export const Route = createFileRoute("/combate")({
   head: () => ({
@@ -444,8 +446,38 @@ function CombatPage() {
   /** Perícia que está sendo usada quando vale a melhor de duas. */
   const bestSkill = (characterId: string, a: string, b: string) =>
     skillValueFor(group, characterId, a) >= skillValueFor(group, characterId, b) ? a : b;
-  const resistSkill = (characterId: string | null) =>
-    characterId ? { skillKey: bestSkill(characterId, "vontade", "compostura") } : {};
+  const monsterOf = (x: Combatant) => monsters.find((m) => m.id === x.monster_id);
+  /** Quanto o alvo resiste com a cabeça: perícia do personagem ou mental do monstro. */
+  const mentalOf = (x: Combatant) =>
+    x.character_id
+      ? skillValueFor(group, x.character_id, bestSkill(x.character_id, "vontade", "compostura"))
+      : monsterMental(monsterOf(x)) - penaltiesOf(x).mental;
+  /** Intimidar e Convencer: 2d6 + perícia contra 7 + mental do alvo. */
+  const mentalTest = (attacker: Combatant, characterId: string, target: Combatant, skillKey: string) => {
+    const masterBonus = calculateDifficultyBonus(
+      appSettings?.difficulty_modifiers
+        ? parseDifficultyModifiers(appSettings.difficulty_modifiers)
+        : null,
+      characterId,
+      skillKey,
+    );
+    const roll = roll2d6(
+      skillValueFor(group, characterId, skillKey) - conditionPenalty(attacker.conditions),
+      Math.max(
+        2,
+        RESIST_BASE +
+          mentalOf(target) -
+          // Condição enfraquece a resistência de personagem, não a de monstro.
+          (target.character_id ? conditionPenalty(target.conditions) : 0) +
+          masterBonus,
+      ),
+    );
+    return {
+      roll,
+      success: roll.outcome === "success" || roll.outcome === "critical-success",
+      log: { result: roll, skillKey, ...(masterBonus !== 0 ? { masterBonus } : {}) },
+    };
+  };
   const energyValue = (characterId: string, key: "vigor" | "vontade") => {
     const character = group.characters.find((item) => item.id === characterId);
     if (!character) return 0;
@@ -692,8 +724,9 @@ function CombatPage() {
       ? attackOptionsForCharacter(group, x.character_id)
       : attackOptionsForMonster(
         x.monster_id,
-        monsters.find((m) => m.id === x.monster_id)?.attacks,
+        monsterOf(x)?.attacks,
         x.attack_bonus,
+        monsterMental(monsterOf(x)),
       );
 
   /** Partes que dá para acertar num monstro; undefined = corpo humano completo. */
@@ -873,8 +906,8 @@ function CombatPage() {
     if (x.kind === "monster" && (x.hp_current ?? 0) <= 0) return `${x.name} está fora de combate.`;
     if (x.conditions.includes("Hostilidade Quebrada"))
       return isMaster
-        ? "O alvo perdeu a intenção hostil até sofrer dano direto."
-        : `${x.character_id === myId ? "Você" : x.name} perdeu a vontade de lutar até sofrer dano.`;
+        ? "O alvo perdeu a intenção hostil até ser atingido por um ataque."
+        : `${x.character_id === myId ? "Você" : x.name} perdeu a vontade de lutar até ser atingido por um ataque.`;
     if (state.active && !isMaster && state.current_combatant_id !== x.id) {
       return "Aguarde a sua vez para agir.";
     }
@@ -883,7 +916,7 @@ function CombatPage() {
 
   /**
    * Resolve um ataque: gasta o uso da arma, rola para acertar e, se acertou sem crítico, o alvo
-   * (com Velocidade de Reação) rola a esquiva. Esquiva ≥ ataque anula o dano.
+   * (com Velocidade de Reação) rola a esquiva: passar do ataque corta o dano pela metade.
    */
   const resolveAttack = async (
     attacker: Combatant,
@@ -903,8 +936,11 @@ function CombatPage() {
     const monsterTargets = monsterTargetsOf(target);
     const hasPart = (part: BodyTarget) =>
       !monsterTargets || monsterTargets.some(({ target: key }) => key === part);
+    // Contra Vontade é mental contra mental: mirar, braço ferido, escudo e guarda não contam.
+    const versusWill = option.kind === "custom" && option.resistanceType === "Vontade";
+    const versusDodge = option.kind === "custom" && option.resistanceType === "Esquiva";
     const bodyTarget: BodyTarget =
-      aimedAt !== "general" && hasPart(aimedAt) ? aimedAt : hasPart("torso") ? "torso" : "general";
+      !versusWill && aimedAt !== "general" && hasPart(aimedAt) ? aimedAt : hasPart("torso") ? "torso" : "general";
     const partLabel =
       monsterTargets?.find((part) => part.target === bodyTarget)?.label ??
       (monsterTargets ? "Corpo" : BODY_TARGETS.find((part) => part.key === bodyTarget)!.label);
@@ -1002,34 +1038,35 @@ function CombatPage() {
         ? calculateDifficultyBonus(mods, attacker.character_id, option.skillKey)
         : 0;
 
-    const attackerPenalty = conditionPenalty(attacker.conditions) + penaltiesOf(attacker).attack;
+    const attackerPenalty =
+      conditionPenalty(attacker.conditions) +
+      (versusWill
+        ? attacker.character_id // a perícia do personagem já vem com o −1 da cabeça ferida
+          ? 0
+          : penaltiesOf(attacker).mental
+        : penaltiesOf(attacker).attack);
     const targetPenalty = conditionPenalty(target.conditions);
     const defendBonus = target.defending ? DEFEND_BONUS : 0;
-    const resistanceSkill =
-      option.kind === "custom" && option.resistanceType === "Vontade"
-        ? "vontade"
-        : option.kind === "custom" && option.resistanceType === "Esquiva"
-          ? DODGE_SKILL
-          : null;
-    const resistanceValue =
-      resistanceSkill && target.character_id
-        ? skillValueFor(group, target.character_id, resistanceSkill)
+    const resistanceValue = versusWill
+      ? RESIST_BASE +
+        (target.character_id ? skillValueFor(group, target.character_id, "vontade") : mentalOf(target))
+      : versusDodge && target.character_id
+        ? RESIST_BASE + skillValueFor(group, target.character_id, DODGE_SKILL)
         : target.defense;
     // Tronco ferido baixa a defesa do corpo, não a resistência por perícia.
     const woundDefense =
-      resistanceSkill && target.character_id ? 0 : penaltiesOf(target).defense;
+      versusWill || (versusDodge && target.character_id) ? 0 : penaltiesOf(target).defense;
     const defense =
       resistanceValue == null
         ? null
         : Math.max(
           2,
           resistanceValue +
-          target.temporary_shield +
-          defendBonus -
+          (versusWill ? 0 : target.temporary_shield + defendBonus) -
           targetPenalty -
           woundDefense +
           masterBonus +
-          bodyTargetDefenseModifier(bodyTarget),
+          (versusWill ? 0 : bodyTargetDefenseModifier(bodyTarget)),
         );
     // Explosão que pega alguém escondido na névoa não avisa nem registra nada para os jogadores.
     const tell = visibleToMe(target);
@@ -1093,16 +1130,18 @@ function CombatPage() {
       passiveReduction > 0
         ? ` (−${passiveReduction} absorvido por ${mentalHit ? "defesa mental" : "Limiar da Dor"})`
         : "";
-    const damage = hit
+    const fullDamage = hit
       ? Math.max(0, rolledDamage - armorReduction - passiveReduction)
       : 0;
 
-    // Esquiva: só em acerto comum (duplo 6 nunca é esquivado) e só quem tem a skill (personagens).
+    // Esquiva: só em acerto comum (crítico nunca é esquivado) e só quem tem a skill (personagens).
+    // Ataque contra Vontade ou Esquiva já foi resistido pela perícia.
     let dodgeRoll: ReturnType<typeof roll2d6> | null = null;
     if (
       hit &&
       !crit &&
-      !(option.kind === "custom" && option.resistanceType === "Esquiva") &&
+      !versusWill &&
+      !versusDodge &&
       target.kind === "character" &&
       target.character_id
     ) {
@@ -1111,7 +1150,12 @@ function CombatPage() {
         null,
       );
     }
-    const dodged = dodgeRoll !== null && dodges(r.total, dodgeRoll.total);
+    const dodge = dodgeRoll ? dodgeOutcome(r.total, dodgeRoll) : "none";
+    const dodged = dodge !== "none";
+    const damage =
+      dodge === "full" ? 0 : dodge === "half" ? Math.floor(fullDamage / 2) : fullDamage;
+    /** Desviou, mas o golpe ainda pegou de raspão: metade do dano e nenhum efeito. */
+    const grazed = dodged && damage > 0;
 
     let conditionAdded: string | null = null;
     const durationMap = conditionDurationsOf(target);
@@ -1208,13 +1252,14 @@ function CombatPage() {
         characterName: publicName(attacker),
         label: `${option.name} em ${publicName(target)}${!hit
           ? " — errou"
+          : grazed
+            ? ` — de raspão, ${damage} de dano${passiveText}`
           : dodged
             ? " — esquivado"
             : ` — ${option.noDamage ? "sem dano" : `${damage} de dano`}${passiveText}${effectsText}`
           }`,
         result: r,
-        // Com 3 dados o registro guarda só dois: não dá para dizer que foi duplo 1.
-        ...(risksSanity && option.hitDice === 2 && option.skillKey ? { skillKey: option.skillKey } : {}),
+        ...(risksSanity && option.skillKey ? { skillKey: option.skillKey } : {}),
         ...(masterBonus !== 0 ? { masterBonus } : {}),
       },
       ...(dodgeRoll
@@ -1222,7 +1267,9 @@ function CombatPage() {
           {
             characterId: target.character_id,
             characterName: publicName(target),
-            label: dodged
+            label: grazed
+              ? `${publicName(target)} esquivou em parte: metade do dano`
+              : dodged
               ? `${publicName(target)} esquivou do ataque!`
               : `Esquiva de ${publicName(target)} — não conseguiu desviar`,
             result: dodgeRoll,
@@ -1233,7 +1280,7 @@ function CombatPage() {
 
     showAttackFx(attacker, target, {
       kind: areaSubattack ? "numero" : fxKindFor(option),
-      outcome: !hit ? "miss" : dodged ? "dodge" : crit ? "crit" : "hit",
+      outcome: !hit ? "miss" : dodged && !grazed ? "dodge" : crit ? "crit" : "hit",
       damage: damage - shieldAbsorbed,
     });
 
@@ -1243,10 +1290,13 @@ function CombatPage() {
       if (tell) toast(`${attacker.name} errou; a ação foi consumida.`);
       return;
     }
-    if (dodged) {
-      if (tell) toast(`${target.name} esquivou do ataque!`);
-      if (target.kind === "character" && consumeAction && !areaSubattack)
+    const react = () => {
+      if (dodged && target.kind === "character" && consumeAction && !areaSubattack)
         setReaction({ defenderId: target.id, attackerId: attacker.id });
+    };
+    if (dodged && !grazed) {
+      if (tell) toast(`${target.name} esquivou do ataque!`);
+      react();
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
         advanceTurn();
       return;
@@ -1282,7 +1332,7 @@ function CombatPage() {
       const alreadySevere = Object.values(woundsOf(target)).includes(2);
       if (woundLevel === 2 && !alreadySevere)
         void changeSanity(target.character_id, -1, "ferimento grave");
-      else if (mentalHit && damage - shieldAbsorbed >= woundThreshold(target.hp_max ?? 0))
+      else if (mentalHit && !dodged && damage - shieldAbsorbed >= woundThreshold(target.hp_max ?? 0))
         void changeSanity(target.character_id, -1, "golpe mental forte");
     }
 
@@ -1357,8 +1407,10 @@ function CombatPage() {
       }
     }
 
+    // Quem caiu com o golpe de raspão não reage.
+    if (target.hp_current - (damage - shieldAbsorbed) > 0) react();
     if (tell) toast.success(
-      option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name} (${partLabel}): −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
@@ -1386,41 +1438,17 @@ function CombatPage() {
       ]);
     }
 
-    const attackerModifier =
-      Math.max(
-        skillValueFor(group, attacker.character_id, "autoridade"),
-        skillValueFor(group, attacker.character_id, "ferramenta_fisica"),
-      ) - conditionPenalty(attacker.conditions);
-    const targetCharacterId = target.character_id;
-    const defenderModifier =
-      target.kind === "character" && targetCharacterId
-        ? Math.max(
-          skillValueFor(group, targetCharacterId, "vontade"),
-          skillValueFor(group, targetCharacterId, "compostura"),
-        ) - conditionPenalty(target.conditions)
-        : (target.defense ?? 0) - penaltiesOf(target).mental;
-    const attackerRoll = roll2d6(attackerModifier, null);
-    const defenderRoll = roll2d6(defenderModifier, null);
-    const succeeded =
-      attackerRoll.outcome === "critical-success" || attackerRoll.total > defenderRoll.total;
-    const targetName = target.name;
+    const { success, log } = mentalTest(attacker, attacker.character_id, target, "autoridade");
+    const targetName = publicName(target);
 
-    if (!succeeded) {
+    if (!success) {
       void logCombatEvent(attacker, `${attacker.name} tentou intimidar ${targetName}; falhou.`);
       void logRolls([
         {
           characterId: attacker.character_id,
           characterName: attacker.name,
           label: `${attacker.name} tentou intimidar ${targetName}, mas o alvo resistiu.`,
-          result: attackerRoll,
-          skillKey: bestSkill(attacker.character_id, "autoridade", "ferramenta_fisica"),
-        },
-        {
-          characterId: targetCharacterId,
-          characterName: targetName,
-          label: `${targetName} resistiu à intimidação.`,
-          result: defenderRoll,
-          ...resistSkill(targetCharacterId),
+          ...log,
         },
       ]);
       if (state.active && state.current_combatant_id === attacker.id) advanceTurn();
@@ -1428,6 +1456,10 @@ function CombatPage() {
       return;
     }
 
+    const durations = conditionDurationsOf(target);
+    // Medo sem prazo foi posto pelo mestre e dura até ele tirar.
+    if (!target.conditions.includes("Amedrontado") || durations["Amedrontado"] !== undefined)
+      durations["Amedrontado"] = Math.max(durations["Amedrontado"] ?? 0, MANEUVER_ROUNDS);
     const nextConditions = target.conditions.includes("Amedrontado")
       ? target.conditions
       : [...target.conditions, "Amedrontado"];
@@ -1458,15 +1490,7 @@ function CombatPage() {
         characterId: attacker.character_id,
         characterName: attacker.name,
         label: message,
-        result: attackerRoll,
-        skillKey: bestSkill(attacker.character_id, "autoridade", "ferramenta_fisica"),
-      },
-      {
-        characterId: targetCharacterId,
-        characterName: targetName,
-        label: `${targetName} falhou ao resistir à intimidação.`,
-        result: defenderRoll,
-        ...resistSkill(targetCharacterId),
+        ...log,
       },
     ]);
     const saved = await saveCombatants([
@@ -1474,6 +1498,7 @@ function CombatPage() {
         id: target.id,
         patch: {
           conditions: nextConditions,
+          condition_durations: durations,
           ...(retreat ? { pos_x: retreat.x, pos_y: retreat.y } : {}),
         },
       },
@@ -1505,48 +1530,25 @@ function CombatPage() {
         },
       ]);
     }
-    const empathy = skillValueFor(group, attacker.character_id, "empatia");
-    const suggestion = skillValueFor(group, attacker.character_id, "sugestao");
-    const attackerRoll = roll2d6(
-      // As duas perícias já vêm com o −1 da cabeça ferida e da sanidade no limite; aqui conta uma vez só.
-      empathy +
-        suggestion +
-        penaltiesOf(attacker).mental +
-        lowSanityPenalty(group.characters.find((x) => x.id === attacker.character_id) ?? {}) -
-        conditionPenalty(attacker.conditions),
-      null,
+    const { roll, success, log } = mentalTest(
+      attacker,
+      attacker.character_id,
+      target,
+      bestSkill(attacker.character_id, "empatia", "sugestao"),
     );
-    const targetCharacterId = target.character_id;
-    const defense =
-      target.kind === "character" && targetCharacterId
-        ? Math.max(
-          skillValueFor(group, targetCharacterId, "vontade"),
-          skillValueFor(group, targetCharacterId, "compostura"),
-        ) - conditionPenalty(target.conditions)
-        : (target.defense ?? 0) - penaltiesOf(target).mental;
-    const defenderRoll = roll2d6(defense, null);
-    const success =
-      attackerRoll.outcome === "critical-success" || attackerRoll.total > defenderRoll.total;
-    const critical = success && attackerRoll.outcome === "critical-success";
+    const critical = roll.outcome === "critical-success";
+    const targetName = publicName(target);
     const resultLabel = success
       ? critical
-        ? `${attacker.name} convenceu ${target.name}; o alvo perdeu a intenção hostil até sofrer dano.`
-        : `${attacker.name} deixou ${target.name} Hesitante por uma rodada.`
-      : `${target.name} resistiu à tentativa de convencimento.`;
+        ? `${attacker.name} convenceu ${targetName}; o alvo perdeu a intenção hostil até ser atingido por um ataque.`
+        : `${attacker.name} deixou ${targetName} Hesitante por uma rodada.`
+      : `${targetName} resistiu à tentativa de convencimento.`;
     void logRolls([
       {
         characterId: attacker.character_id,
         characterName: attacker.name,
         label: resultLabel,
-        result: attackerRoll,
-        skillKey: "empatia",
-      },
-      {
-        characterId: targetCharacterId,
-        characterName: target.name,
-        label: `${target.name} contestou o convencimento.`,
-        result: defenderRoll,
-        ...resistSkill(targetCharacterId),
+        ...log,
       },
     ]);
     if (success) {
@@ -2822,7 +2824,7 @@ function CombatPage() {
                               : cd === "Hesitante"
                                 ? `${cd}: −2 no próximo ataque e sem reações`
                                 : cd === "Hostilidade Quebrada"
-                                  ? `${cd}: não age hostilmente até sofrer dano`
+                                  ? `${cd}: não age hostilmente até ser atingido por um ataque`
                                   : cd === "Atordoado" || cd === "Caído"
                                     ? `${cd}: −2 em ataque e defesa`
                                     : cd
@@ -3257,7 +3259,7 @@ function CombatPage() {
                 >
                   <p className="label-caps text-primary">Reação</p>
                   <h2 id="reaction-title" className="font-display text-2xl font-bold uppercase">
-                    {defender.name} esquivou!
+                    {defender.name} desviou!
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     Escolha uma reação contra {foe.name}: contra-atacar ou recuar 1 casa.
