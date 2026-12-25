@@ -1,6 +1,6 @@
 import type { BodyTarget } from "@/lib/combat";
 
-export type MonsterBodyType = "human" | "insect" | "custom";
+export type MonsterBodyType = "human" | "insect" | "whale" | "custom";
 
 export const MONSTER_BODY_PRESETS: Record<
   Exclude<MonsterBodyType, "custom">,
@@ -32,6 +32,11 @@ export const MONSTER_BODY_PRESETS: Record<
       "Patas traseiras",
     ],
   },
+  whale: {
+    label: "Baleia-tigre",
+    description: "Cabeça avantajada, quatro patas e cauda de baleia.",
+    parts: ["Cabeça", "Tronco", "Patas dianteiras", "Patas traseiras", "Cauda"],
+  },
 };
 
 export const MONSTER_BODY_PART_OPTIONS = [
@@ -53,7 +58,7 @@ export const MONSTER_BODY_PART_OPTIONS = [
 ] as const;
 
 export function monsterBodyType(value: string): MonsterBodyType {
-  return value === "insect" || value === "custom" ? value : "human";
+  return value === "insect" || value === "whale" || value === "custom" ? value : "human";
 }
 
 export function monsterBodyLabel(value: string) {
@@ -65,7 +70,8 @@ export function defaultMonsterBodyParts(type: MonsterBodyType) {
   return type === "custom" ? [] : [...MONSTER_BODY_PRESETS[type].parts];
 }
 
-export function monsterBodyTargetOptions(parts: string[]) {
+/** Na baleia a cauda é um alvo só dela; nos outros corpos ela conta junto com as pernas. */
+export function monsterBodyTargetOptions(parts: string[], type: MonsterBodyType = "custom") {
   const mapped = new Map<BodyTarget, string[]>();
 
   for (const part of parts) {
@@ -87,6 +93,8 @@ export function monsterBodyTargetOptions(parts: string[]) {
       target = "right_leg";
     } else if (/\b(asa|asas|braco|bracos|pata dianteira|patas dianteiras)\b/.test(normalized)) {
       target = "left_arm";
+    } else if (type === "whale" && /\bcauda\b/.test(normalized)) {
+      target = "right_leg";
     } else if (/\b(perna|pernas|pata|patas|cauda)\b/.test(normalized)) {
       target = "left_leg";
     } else if (/\b(tronco|torso|peito|torax|abdomen|carapaca)\b/.test(normalized)) {

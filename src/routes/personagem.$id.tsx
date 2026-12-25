@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AttacksSection } from "@/components/rpg/AttacksSection";
 import { DecisionTrail } from "@/components/rpg/DecisionTrail";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
+import { CompanionCard } from "@/components/rpg/Companion";
 import { BackpackSection } from "@/components/rpg/BackpackSection";
 import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
@@ -416,6 +417,7 @@ function CharacterPage() {
 
         <TabsContent value="ficha" className="space-y-6">
           <SkillsSection sheet={sheet} mutations={mutations} />
+          <CompanionCard character={character} />
           <section className="rounded-lg border border-border bg-card p-5 shadow-paint">
             <p className="label-caps mb-2 text-muted-foreground">Anotações</p>
             <InlineField

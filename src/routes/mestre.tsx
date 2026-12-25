@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { ChangePinDialog } from "@/components/rpg/ChangePinDialog";
+import { MasterCompanion } from "@/components/rpg/Companion";
 import { MasterSanity } from "@/components/rpg/Sanity";
 import { SendWhisperDialog } from "@/components/rpg/SendWhisperDialog";
 import { InlineField } from "@/components/rpg/InlineField";
@@ -1193,6 +1194,7 @@ function PartyOverview({ group }: { group: GroupData }) {
                 level={c.level ?? 1}
                 skillPoints={c.skill_points ?? 0}
               />
+              <MasterCompanion character={c} characters={group.characters} />
             </li>
           ))}
         </ul>

@@ -390,6 +390,7 @@ export type Database = {
       characters: {
         Row: {
           avatar_url: string
+          companion_id: string | null
           concept: string
           conforto: string | null
           created_at: string
@@ -419,6 +420,7 @@ export type Database = {
         }
         Insert: {
           avatar_url?: string
+          companion_id?: string | null
           concept?: string
           conforto?: string | null
           created_at?: string
@@ -448,6 +450,7 @@ export type Database = {
         }
         Update: {
           avatar_url?: string
+          companion_id?: string | null
           concept?: string
           conforto?: string | null
           created_at?: string

@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Crown, Dices, Lock, Swords, Trash2 } from "lucide-react";
 
+import { WhaleBody } from "@/components/rpg/BodyAim";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
@@ -11,7 +12,7 @@ import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
 import { MonsterAttacksSection } from "@/components/rpg/MonsterAttacksSection";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
-import { publicDescription } from "@/lib/npc-generator";
+import { isNpc, publicDescription } from "@/lib/npc-generator";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
@@ -143,7 +144,7 @@ function MonsterPage() {
           onChange={(v) => save({ avatar_url: v })}
         />
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="label-caps px-1 text-destructive">Monstro</p>
+          <p className="label-caps px-1 text-destructive">{isNpc(m.description) ? "NPC" : "Monstro"}</p>
           <InlineField
             label="Nome do monstro"
             value={m.name}
@@ -175,6 +176,7 @@ function MonsterPage() {
             {bodyParts.length === 1 ? "parte" : "partes"}
           </p>
         </div>
+        {monsterBodyType(bodyType) === "whale" && <WhaleBody className="mx-auto mb-4 max-w-md" />}
         {isMaster ? (
           <MonsterBodyEditor
             bodyType={bodyType}

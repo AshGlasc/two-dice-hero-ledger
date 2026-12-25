@@ -103,6 +103,7 @@ import {
   skillValueFor,
   sortByInitiative,
   uniqueName,
+  walkReach,
   type AttackOption,
   type BodyTarget,
   type Fog,
@@ -111,6 +112,14 @@ import {
   parseDurations,
   planNextTurn,
 } from "@/lib/combat";
+import {
+  cellBeside,
+  COMPANION_ARMOR_MAX,
+  companionAttack,
+  companionOf,
+  companionOwner,
+  companionStats,
+} from "@/lib/companion";
 import { EFFECT_TO_CONDITION_NAME, isCustomAttack } from "@/lib/custom-attacks";
 import {
   appSettingsQuery,
@@ -632,11 +641,90 @@ function CombatPage() {
     ]);
   };
 
+  /** Companheiro entra ao lado do dono, já com a força limitada pelo nível dele. */
+  const callingRef = useRef(false);
+  const [calling, setCalling] = useState(false);
+  /** Um toque por vez: o segundo toque de um clique duplo não chama outro nem manda embora. */
+  const companionTap = async (run: () => Promise<unknown>) => {
+    if (callingRef.current) return;
+    callingRef.current = true;
+    setCalling(true);
+    try {
+      await run();
+    } catch {
+      // useCombat já avisou o erro na tela.
+    } finally {
+      setCalling(false);
+      setTimeout(() => (callingRef.current = false), 700);
+    }
+  };
+  const callCompanion = async (owner: Combatant) => {
+    const character = group.characters.find((entry) => entry.id === owner.character_id);
+    const m = companionOf(character, monsters);
+    if (!character || !m || owner.pos_x == null || owner.pos_y == null) return;
+    // Relê do banco: outro aparelho pode ter chamado agora há pouco.
+    const { data: already, error: readError } = await supabase
+      .from("combatants")
+      .select("id")
+      .eq("monster_id", m.id)
+      .eq("controller_id", character.id);
+    if (readError) {
+      toast.error(`Não foi possível chamar ${m.name}. Tente de novo.`);
+      return;
+    }
+    if (already.length > 0) {
+      void qc.invalidateQueries({ queryKey: ["combat"] });
+      return;
+    }
+    const reach = walkReach({ x: owner.pos_x, y: owner.pos_y }, map.cols, map.rows, terrain, 3);
+    const taken = occupied();
+    for (const mapItem of mapItems) taken.add(cellKey(mapItem.x, mapItem.y));
+    const cell = cellBeside({ x: owner.pos_x, y: owner.pos_y }, (x, y) =>
+      reach.has(cellKey(x, y)) && !taken.has(cellKey(x, y)),
+    );
+    if (!cell) {
+      toast.error(`Não há espaço livre perto de você para ${m.name}.`);
+      return;
+    }
+    const stats = companionStats(m, character.level);
+    try {
+      await c.add.mutateAsync([
+        {
+          kind: "monster",
+          monster_id: m.id,
+          controller_id: character.id,
+          name: uniqueName(
+            m.name,
+            combat.combatants.map((x) => x.name),
+          ),
+          hp_current: stats.hp,
+          hp_max: stats.hp,
+          defense: stats.defense,
+          attack_bonus: stats.attack,
+          initiative_bonus: owner.initiative_bonus,
+          initiative: state.active ? owner.initiative : null,
+          pos_x: cell.x,
+          pos_y: cell.y,
+        },
+      ]);
+    } catch {
+      return; // useCombat já avisou o erro na tela.
+    }
+    await logCombatEvent(owner, `${owner.name} chamou ${m.name}.`);
+    if (state.active && state.current_combatant_id === owner.id) advanceTurn();
+  };
+
   const rollInitiative = async () => {
-    const results = combat.combatants.map((x) => ({ x, r: roll2d6(x.initiative_bonus, null) }));
+    const rolled = combat.combatants.map((x) => ({ x, r: roll2d6(x.initiative_bonus, null) }));
+    // Companheiro não rola: usa a iniciativa do dono e age logo depois dele.
+    const results = rolled.map((entry) => {
+      const owner = companionOwner(entry.x, group.characters);
+      const lead = owner && rolled.find(({ x }) => x.character_id === owner.id);
+      return lead ? { x: entry.x, r: lead.r, follows: true } : { ...entry, follows: false };
+    });
     c.update.mutate(results.map(({ x, r }) => ({ id: x.id, patch: { initiative: r.total, moved_round: null } })));
     await logRolls(
-      results.filter(({ x }) => seenByPlayers(x)).map(({ x, r }) => ({
+      results.filter(({ x, follows }) => !follows && seenByPlayers(x)).map(({ x, r }) => ({
         characterId: x.character_id,
         characterName: x.name,
         label: "Iniciativa",
@@ -719,7 +807,12 @@ function CombatPage() {
       ? null
       : gridDistance(a.pos_x, a.pos_y, b.pos_x, b.pos_y);
 
-  const attackOptionsOf = (x: Combatant): AttackOption[] =>
+  const attackOptionsOf = (x: Combatant): AttackOption[] => {
+    const owner = companionOwner(x, group.characters);
+    const options = fullAttackOptionsOf(x);
+    return owner ? options.map((option) => companionAttack(option, owner.level)) : options;
+  };
+  const fullAttackOptionsOf = (x: Combatant): AttackOption[] =>
     x.kind === "character" && x.character_id
       ? attackOptionsForCharacter(group, x.character_id)
       : attackOptionsForMonster(
@@ -733,9 +826,8 @@ function CombatPage() {
   const monsterTargetsOf = (x: Combatant) => {
     if (x.kind !== "monster") return undefined;
     const monster = monsters.find((entry) => entry.id === x.monster_id);
-    return monsterBodyTargetOptions(
-      monster?.body_parts ?? defaultMonsterBodyParts(monsterBodyType(monster?.body_type ?? "human")),
-    );
+    const type = monsterBodyType(monster?.body_type ?? "human");
+    return monsterBodyTargetOptions(monster?.body_parts ?? defaultMonsterBodyParts(type), type);
   };
 
   /** Alvos possíveis: quem está do outro lado e ainda de pé, com a distância no mapa. */
@@ -753,7 +845,7 @@ function CombatPage() {
           tone: t.kind === "monster" ? "monster" : "player",
           distance: distanceBetween(x, t),
           wounds: woundsOf(t),
-          shape: t.kind === "monster" && bodyType === "custom" ? null : bodyType === "insect" ? "insect" : "human",
+          shape: t.kind !== "monster" ? "human" : bodyType === "custom" ? null : bodyType,
           ...(bodyTargets ? { bodyTargets } : {}),
         };
       });
@@ -1104,11 +1196,14 @@ function CombatPage() {
             bodyTarget,
           )
           : monsterArmor
-            ? Math.max(
-              0,
-              monsterArmor[
-              `armor_${armorPart}` as "armor_head" | "armor_torso" | "armor_arms" | "armor_legs"
-              ],
+            ? Math.min(
+              companionOwner(target, group.characters) ? COMPANION_ARMOR_MAX : Infinity,
+              Math.max(
+                0,
+                monsterArmor[
+                `armor_${armorPart}` as "armor_head" | "armor_torso" | "armor_arms" | "armor_legs"
+                ],
+              ),
             )
             : 0;
     const rolledDamage = hit && !option.noDamage
@@ -2213,6 +2308,12 @@ function CombatPage() {
   const myCombatant = combat.combatants.find((entry) => entry.character_id === myId) ?? null;
   const me = isMaster ? null : (group.characters.find((entry) => entry.id === myId) ?? null);
   const inFight = state.active;
+  const myCompanion = companionOf(me, monsters);
+  const myCompanionToken =
+    me?.companion_id &&
+    combat.combatants.find(
+      (x) => x.monster_id === me.companion_id && x.controller_id === me.id,
+    );
   const onTurn = order.find((x) => x.id === state.current_combatant_id) ?? null;
   /** Em combate, quem está na vez (se for deste jogador); fora dele, o próprio personagem. */
   const acting = inFight ? (onTurn && commandedBy(onTurn, myId) ? onTurn : null) : myCombatant;
@@ -2229,7 +2330,7 @@ function CombatPage() {
       acting.pos_x < map.cols &&
       acting.pos_y < map.rows,
     stepsLeft: tokens.find((t) => t.id === acting.id)?.stepsLeft ?? null,
-    blocked: attackBlockedReason(acting),
+    blocked: calling ? "Chamando o companheiro…" : attackBlockedReason(acting),
   };
   const imNext =
     !!onTurn && !!myCombatant && queue.find((x) => x.id !== onTurn.id)?.id === myCombatant.id;
@@ -2411,6 +2512,21 @@ function CombatPage() {
                   onBreathe={() => acting && void recoverBreath(acting)}
                   onIntimidate={(id) => acting && void resolveIntimidation(acting, id)}
                   onConvince={(id) => acting && void resolveConvince(acting, id)}
+                  companion={
+                    myCompanionToken
+                      ? {
+                          name: myCompanionToken.name,
+                          inScene: true,
+                          hp: `${myCompanionToken.hp_current}/${myCompanionToken.hp_max} PV`,
+                        }
+                      : myCompanion && { name: myCompanion.name, inScene: false, hp: "" }
+                  }
+                  onCompanion={() => {
+                    if (myCompanionToken) {
+                      if (!inFight)
+                        void companionTap(() => c.remove.mutateAsync(myCompanionToken.id));
+                    } else if (myCombatant) void companionTap(() => callCompanion(myCombatant));
+                  }}
                 />
               ) : (
                 <p className="rounded-md border border-border bg-card p-3 text-sm">
@@ -2858,11 +2974,41 @@ function CombatPage() {
                           <select
                             className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1 text-foreground"
                             value={x.controller_id ?? ""}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const controller_id = e.target.value || null;
+                              // Entregue ao dono, passa a lutar com a força de companheiro.
+                              const owner = companionOwner({ ...x, controller_id }, group.characters);
+                              const limits =
+                                owner &&
+                                companionStats(
+                                  { hp_max: x.hp_max ?? 1, defense: x.defense ?? 10, attack_bonus: x.attack_bonus },
+                                  owner.level,
+                                );
+                              if (
+                                limits &&
+                                limits.hp < (x.hp_max ?? 0) &&
+                                !confirm(
+                                  `${x.name} passa a lutar como companheiro: a vida máxima cai de ${x.hp_max} para ${limits.hp} e não volta sozinha. Continuar?`,
+                                )
+                              )
+                                return;
                               c.update.mutate([
-                                { id: x.id, patch: { controller_id: e.target.value || null } },
-                              ])
-                            }
+                                {
+                                  id: x.id,
+                                  patch: {
+                                    controller_id,
+                                    ...(limits
+                                      ? {
+                                          hp_max: limits.hp,
+                                          hp_current: Math.min(x.hp_current, limits.hp),
+                                          defense: limits.defense,
+                                          attack_bonus: limits.attack,
+                                        }
+                                      : {}),
+                                  },
+                                },
+                              ]);
+                            }}
                           >
                             <option value="">Mestre</option>
                             {group.characters.map((entry) => (

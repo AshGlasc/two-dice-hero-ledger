@@ -232,6 +232,20 @@
       "when": 1793930000011,
       "tag": "0032_eye",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793930000012,
+      "tag": "0033_companion",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793930000013,
+      "tag": "0034_gilba",
+      "breakpoints": true
     }
   ]
 }

@@ -35,6 +35,21 @@ describe("monster body presets", () => {
     ]);
   });
 
+  it("gives the whale tail its own target", () => {
+    const parts = defaultMonsterBodyParts("whale");
+    expect(monsterBodyType("whale")).toBe("whale");
+    expect(monsterBodyTargetOptions(parts, "whale").map((o) => [o.target, o.label])).toEqual([
+      ["head", "Cabeça"],
+      ["torso", "Tronco"],
+      ["left_arm", "Patas dianteiras"],
+      ["left_leg", "Patas traseiras"],
+      ["right_leg", "Cauda"],
+    ]);
+    expect(monsterBodyTargetOptions(["Patas traseiras", "Cauda"])).toEqual([
+      { target: "left_leg", label: "Patas traseiras / Cauda" },
+    ]);
+  });
+
   it("keeps unfamiliar custom parts selectable without assigning invented modifiers", () => {
     expect(monsterBodyTargetOptions(["Ferrão"])).toEqual([
       { target: "general", label: "Ferrão" },

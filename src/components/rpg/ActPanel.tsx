@@ -5,6 +5,7 @@ import {
   Ellipsis,
   Footprints,
   MessageCircle,
+  PawPrint,
   Search,
   Shield,
   Skull,
@@ -94,6 +95,8 @@ export function ActPanel({
   onBreathe,
   onIntimidate,
   onConvince,
+  companion,
+  onCompanion,
 }: {
   characterId: string;
   group: CombatGroupData;
@@ -117,6 +120,10 @@ export function ActPanel({
   onBreathe: () => void;
   onIntimidate: (targetId: string) => void;
   onConvince: (targetId: string) => void;
+  /** Companheiro do jogador, se ele tiver um. */
+  companion: { name: string; inScene: boolean; hp: string } | null;
+  /** Chama o companheiro ou, fora de combate, manda descansar. */
+  onCompanion: () => void;
 }) {
   const [wanted, setView] = useState<View>("");
   const waiting = fighting && !actor;
@@ -144,6 +151,12 @@ export function ActPanel({
     setView("");
     run();
   };
+
+  const companionHp = fighting && companion?.inScene && (
+    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+      <PawPrint className="size-4 text-primary" /> {companion.name}: {companion.hp}
+    </p>
+  );
 
   const page = (title: string, children: ReactNode) => (
     <section className="space-y-3">
@@ -218,6 +231,15 @@ export function ActPanel({
         />
         {actor?.isSelf && (
           <>
+            {companion && !companion.inScene && (
+              <Row
+                icon={PawPrint}
+                title={`Chamar ${companion.name}`}
+                hint="Gasta a vez · age logo depois de você"
+                disabled={!!blocked || !actor.onMap}
+                onClick={act(onCompanion)}
+              />
+            )}
             <Row
               icon={Wind}
               title="Recuperar fôlego"
@@ -286,6 +308,7 @@ export function ActPanel({
             Rodada {round}.{" "}
             {inScene ? "Seus botões voltam quando chegar a sua vez." : "Você não está nesta cena."}
           </p>
+          {companionHp}
         </div>
         <Button type="button" variant="outline" className="h-11" onClick={() => setView("test")}>
           <Dices /> Testar perícia
@@ -333,6 +356,7 @@ export function ActPanel({
             {actor.isSelf ? "É a sua vez" : `Vez de ${actor.name}, seu aliado`}
           </h2>
           <p className="text-sm text-muted-foreground">Rodada {round}</p>
+          {companionHp}
           {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -393,6 +417,23 @@ export function ActPanel({
           hint={`+${breath} de energia`}
           disabled={!!blocked}
           onClick={onBreathe}
+        />
+      )}
+      {companion && actor?.isSelf && (
+        <Row
+          icon={PawPrint}
+          title={
+            companion.inScene ? `Mandar ${companion.name} descansar` : `Chamar ${companion.name}`
+          }
+          hint={
+            companion.inScene
+              ? `${companion.hp} · sai da cena e recupera a vida`
+              : actor.onMap
+                ? "Entra no mapa ao seu lado"
+                : "Você precisa estar no mapa"
+          }
+          disabled={!companion.inScene && !actor.onMap}
+          onClick={onCompanion}
         />
       )}
     </section>

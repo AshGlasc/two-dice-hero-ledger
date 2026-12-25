@@ -16,7 +16,7 @@ type Props = {
   onChange: (bodyType: MonsterBodyType, bodyParts: string[]) => void;
 };
 
-const BODY_TYPES: MonsterBodyType[] = ["human", "insect", "custom"];
+const BODY_TYPES: MonsterBodyType[] = ["human", "insect", "whale", "custom"];
 const KNOWN_PARTS = new Set<string>(MONSTER_BODY_PART_OPTIONS);
 
 export function MonsterBodyPicker({ bodyType, bodyParts, onChange }: Props) {
@@ -46,7 +46,7 @@ export function MonsterBodyPicker({ bodyType, bodyParts, onChange }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {BODY_TYPES.map((type) => {
           const label = type === "custom" ? "Personalizado" : MONSTER_BODY_PRESETS[type].label;
           const description =

@@ -113,10 +113,34 @@ export const MONSTER_LIMITS = {
   initiative: { min: 0, max: 20 },
 } as const;
 
-type Orderable = { id: string; initiative: number | null; created_at: string };
+type Orderable = {
+  id: string;
+  initiative: number | null;
+  created_at: string;
+  character_id?: string | null;
+  controller_id?: string | null;
+};
 
-/** Maior iniciativa primeiro; sem iniciativa vai para o fim; empate = quem entrou antes. */
+/**
+ * Maior iniciativa primeiro; sem iniciativa vai para o fim; empate = quem entrou antes.
+ * Aliado empatado com quem o comanda age logo depois dele, na frente dos outros empatados.
+ */
 export function sortByInitiative<T extends Orderable>(list: T[]): T[] {
+  const leaderOf = (x: T) =>
+    x.controller_id
+      ? list.find((y) => y.character_id === x.controller_id && y.initiative === x.initiative)
+      : undefined;
+  const followers = new Map<string, T[]>();
+  const leaders: T[] = [];
+  for (const x of byInitiative(list)) {
+    const leader = leaderOf(x);
+    if (leader) followers.set(leader.id, [...(followers.get(leader.id) ?? []), x]);
+    else leaders.push(x);
+  }
+  return leaders.flatMap((x) => [x, ...(followers.get(x.id) ?? [])]);
+}
+
+function byInitiative<T extends Orderable>(list: T[]): T[] {
   return [...list].sort((a, b) => {
     if (a.initiative === null && b.initiative === null)
       return a.created_at.localeCompare(b.created_at);

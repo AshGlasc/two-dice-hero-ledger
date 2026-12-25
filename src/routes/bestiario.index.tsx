@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import { monsterBodyLabel } from "@/lib/monster-body";
+import { isNpc } from "@/lib/npc-generator";
 import { monstersQuery } from "@/lib/rpg-queries";
 import { defaultMonsterBodyParts, type MonsterBodyType } from "@/lib/monster-body";
 
@@ -192,6 +193,7 @@ function BestiaryPage() {
                         : "Quem era antes? Ninguém lembra."}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
+                      {isNpc(m.description) && "NPC · "}
                       {monsterBodyLabel(m.body_type ?? "human")} · {m.body_parts?.length ?? 0}{" "}
                       partes
                     </p>

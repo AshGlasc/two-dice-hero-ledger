@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 // Ordem respeita dependências: pais antes dos filhos.
 const TABLES = [
-  "app_settings", "gm_notes", "characters", "catalog_items", "monsters",
+  "app_settings", "gm_notes", "monsters", "characters", "catalog_items",
   "character_skills", "body_parts", "weapons", "backpack_items",
   "battle_map", "battle_map_items", "map_clue_finds", "map_layouts", "regional_maps", "regional_map_pins",
   "combatants", "combat_state",

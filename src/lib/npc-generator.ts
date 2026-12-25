@@ -174,6 +174,9 @@ export function changeRole(npc: Npc, role: string, locked: Set<NpcField>): Npc {
   return fields.reduce((n, f) => (locked.has(f) ? n : rollNpcField(f, n)), { ...npc, role });
 }
 
+/** NPC é um monstro salvo com a ficha de pessoa: a descrição tem o campo "Como fala". */
+export const isNpc = (description: string) => /^\s*como fala\s*:/im.test(description);
+
 /** O que só o mestre pode ler na descrição salva do NPC. */
 export function publicDescription(text: string) {
   let hidden = false;
