@@ -3,14 +3,16 @@ import { useState, type FormEvent } from "react";
 
 import { InlineField } from "@/components/rpg/InlineField";
 import { WeaponTraitPicker, WeaponTraitTags } from "@/components/rpg/WeaponTraits";
+import { WeaponModSlots } from "@/components/rpg/WeaponMods";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { Stepper } from "@/components/rpg/Stepper";
-import { isCustomAttack } from "@/lib/custom-attacks";
+import { isCustomAttack, parseWeaponToAttack } from "@/lib/custom-attacks";
 import type { CharacterSheet, Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
+import { modEffects, moddedWeapon, modsOf } from "@/lib/weapon-mods";
 import { weaponTraits } from "@/lib/weapon-traits";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -61,6 +63,20 @@ export function WeaponsSection({
       ...patch,
     });
   const weapons = sheet.weapons.filter((w) => !isCustomAttack(w));
+  /** Remover a arma leva junto as peças e inutiliza os ataques ligados a ela. */
+  const removalText = (w: Weapon) => {
+    const mods = modsOf(w).map((m) => m.name);
+    const attacks = sheet.weapons
+      .filter((x) => isCustomAttack(x) && parseWeaponToAttack(x).linkedWeaponId === w.id)
+      .map((x) => x.name);
+    return [
+      `Remover ${w.name} do arsenal?`,
+      mods.length ? `As melhorias somem junto: ${mods.join(", ")}. Tire antes para guardar.` : "",
+      attacks.length ? `Estes ataques param de funcionar: ${attacks.join(", ")}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  };
 
   return (
     <div className="space-y-6">
@@ -134,14 +150,14 @@ export function WeaponsSection({
                   size="icon"
                   aria-label={`Remover ${w.name}`}
                   onClick={() => {
-                    if (confirm(`Remover ${w.name} do arsenal?`))
+                    if (confirm(removalText(w)))
                       mutations.deleteWeapon.mutate(w.id);
                   }}
                 >
                   <Trash2 />
                 </Button>
               </div>
-              <WeaponTraitTags traits={weaponTraits(w)} />
+              <WeaponTraitTags traits={weaponTraits(moddedWeapon(w))} />
               {isMaster && (
                 <details className="mt-2 text-sm">
                   <summary className="cursor-pointer text-xs text-muted-foreground">
@@ -155,6 +171,7 @@ export function WeaponsSection({
                   </div>
                 </details>
               )}
+              <WeaponModSlots weapon={w} backpack={sheet.backpack} />
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {(
                   [
@@ -244,7 +261,13 @@ export function WeaponsSection({
                     min={0}
                     max={999}
                     onChange={(v) =>
-                      save(w, { uses_max: v, uses_current: Math.min(w.uses_current || v, v) })
+                      save(w, {
+                        uses_max: v,
+                        uses_current: Math.min(
+                          w.uses_current || v,
+                          modEffects({ ...w, uses_max: v }).usesMax,
+                        ),
+                      })
                     }
                   />
                 </div>
@@ -263,7 +286,7 @@ export function WeaponsSection({
                         label="usos restantes"
                         value={w.uses_current}
                         min={0}
-                        max={w.uses_max}
+                        max={modEffects(w).usesMax}
                         onChange={(v) => save(w, { uses_current: v })}
                       />
                       <Button
@@ -271,7 +294,7 @@ export function WeaponsSection({
                         size="sm"
                         variant="outline"
                         className="h-7"
-                        onClick={() => save(w, { uses_current: w.uses_max })}
+                        onClick={() => save(w, { uses_current: modEffects(w).usesMax })}
                       >
                         {w.range > 1 ? "Recarregar" : "Consertar"}
                       </Button>

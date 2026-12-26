@@ -41,6 +41,7 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     armor_reduction: item.armor_reduction,
     hand_slot: item.hand_slot,
     equipped: false,
+    ...(item.mod_key ? { mod_key: item.mod_key } : {}),
   });
   if (error) throw error;
   return "backpack" as const;

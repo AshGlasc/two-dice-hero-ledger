@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { ChangePinDialog } from "@/components/rpg/ChangePinDialog";
 import { MasterCompanion } from "@/components/rpg/Companion";
+import { MasterFungus } from "@/components/rpg/WeaponMods";
 import { MasterSanity } from "@/components/rpg/Sanity";
 import { SendWhisperDialog } from "@/components/rpg/SendWhisperDialog";
 import { InlineField } from "@/components/rpg/InlineField";
@@ -173,6 +174,8 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
       <VoiceRequestListener />
 
       <MasterEye />
+
+      <MasterFungus />
 
       <DilemmaSection characters={group.characters} />
 
@@ -546,6 +549,7 @@ function PendingAttacks({ group }: { group: GroupData }) {
         durationRounds: parsed.durationRounds,
         damageFormula: parsed.damageFormula,
         accuracy: parsed.accuracy ?? 0,
+        ...(parsed.linkedWeaponId ? { linkedWeaponId: parsed.linkedWeaponId } : {}),
       });
       const { error } = await supabase.from("weapons").update(payload).eq("id", id);
       if (error) throw error;

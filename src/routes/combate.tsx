@@ -82,6 +82,7 @@ import {
   changeHp,
   cellKey,
   consumeUse,
+  infectedPenalty,
   DEFEND_BONUS,
   DODGE_SKILL,
   dodgeOutcome,
@@ -138,6 +139,13 @@ import {
   monsterBodyType,
 } from "@/lib/monster-body";
 import { changeSanity } from "@/lib/sanity-actions";
+import {
+  canDeliver,
+  fungusUnlocked,
+  FUNGAL_SANITY,
+  INFECTED_ROUNDS,
+  keepsGrip,
+} from "@/lib/weapon-mods";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 import { fileToSmallImage } from "@/lib/image";
 import {
@@ -232,6 +240,8 @@ function CombatPage() {
     [mapItems, catalogItems],
   );
   const { data: appSettings } = useQuery(appSettingsQuery);
+  /** O que o mestre pode pôr no mapa e nos baús agora. */
+  const deliverable = catalogItems.filter((item) => canDeliver(item, fungusUnlocked(appSettings)));
   const { isMaster } = useMasterAuth();
   const c = useCombat();
   const saveMap = useBattleMap();
@@ -459,8 +469,9 @@ function CombatPage() {
   /** Quanto o alvo resiste com a cabeça: perícia do personagem ou mental do monstro. */
   const mentalOf = (x: Combatant) =>
     x.character_id
-      ? skillValueFor(group, x.character_id, bestSkill(x.character_id, "vontade", "compostura"))
-      : monsterMental(monsterOf(x)) - penaltiesOf(x).mental;
+      ? skillValueFor(group, x.character_id, bestSkill(x.character_id, "vontade", "compostura")) -
+        infectedPenalty(x.conditions)
+      : monsterMental(monsterOf(x)) - penaltiesOf(x).mental - infectedPenalty(x.conditions);
   /** Intimidar e Convencer: 2d6 + perícia contra 7 + mental do alvo. */
   const mentalTest = (attacker: Combatant, characterId: string, target: Combatant, skillKey: string) => {
     const masterBonus = calculateDifficultyBonus(
@@ -1133,15 +1144,17 @@ function CombatPage() {
     const attackerPenalty =
       conditionPenalty(attacker.conditions) +
       (versusWill
-        ? attacker.character_id // a perícia do personagem já vem com o −1 da cabeça ferida
-          ? 0
-          : penaltiesOf(attacker).mental
+        ? infectedPenalty(attacker.conditions) +
+          // A perícia do personagem já vem com o −1 da cabeça ferida.
+          (attacker.character_id ? 0 : penaltiesOf(attacker).mental)
         : penaltiesOf(attacker).attack);
     const targetPenalty = conditionPenalty(target.conditions);
     const defendBonus = target.defending ? DEFEND_BONUS : 0;
     const resistanceValue = versusWill
       ? RESIST_BASE +
-        (target.character_id ? skillValueFor(group, target.character_id, "vontade") : mentalOf(target))
+        (target.character_id
+          ? skillValueFor(group, target.character_id, "vontade") - infectedPenalty(target.conditions)
+          : mentalOf(target))
       : versusDodge && target.character_id
         ? RESIST_BASE + skillValueFor(group, target.character_id, DODGE_SKILL)
         : target.defense;
@@ -1181,6 +1194,8 @@ function CombatPage() {
       defense,
       option.critFrom,
     );
+    if (option.living && risksSanity && attacker.character_id && r.dice.every((d) => d === 1))
+      void changeSanity(attacker.character_id, -FUNGAL_SANITY, "a arma viva cobrou o erro");
     const crit = r.outcome === "critical-success";
     const hit = r.outcome === "success" || crit;
     const armorPart = armorPartForTarget(bodyTarget);
@@ -1207,7 +1222,7 @@ function CombatPage() {
             )
             : 0;
     const rolledDamage = hit && !option.noDamage
-      ? rollDamage(option.damage) + (crit ? 3 + (bodyTarget === "head" ? 3 : 0) : 0)
+      ? rollDamage(option.damage) + (crit ? 3 + (option.critBonus ?? 0) + (bodyTarget === "head" ? 3 : 0) : 0)
       : 0;
     const mentalHit = option.damageType === "Mental" || option.damageType === "Social/Moral";
     const passiveReduction =
@@ -1267,6 +1282,16 @@ function CombatPage() {
         conditionRenewed = mapped;
         durationMap[mapped] = option.durationRounds!;
       }
+    }
+
+    let infected = false;
+    if (hit && !dodged && option.infects && !option.noDamage) {
+      const had = nextConditions.includes("Infectado");
+      infected = !had;
+      if (!had) nextConditions.push("Infectado");
+      // Sem prazo guardado, a condição dura até o mestre tirar: não encurta.
+      if (!had || durationMap["Infectado"] !== undefined)
+        durationMap["Infectado"] = Math.max(durationMap["Infectado"] ?? 0, INFECTED_ROUNDS);
     }
 
     // Ferimento: conta só o que passou da armadura e do escudo; dano mental não fere o corpo.
@@ -1337,6 +1362,7 @@ function CombatPage() {
       effectsSummary.push(`${woundName(woundLevel)}: ${partLabel}`);
     if (woundCondition) effectsSummary.push(`deixou o alvo ${woundCondition}`);
     if (conditionAdded) effectsSummary.push(`causou ${conditionAdded}`);
+    if (infected) effectsSummary.push("causou Infectado");
     if (conditionRenewed) effectsSummary.push(`prolongou ${conditionRenewed}`);
     if (defenseDebuffed > 0) effectsSummary.push(`reduziu a defesa do alvo em ${defenseDebuffed}`);
     const effectsText = effectsSummary.length > 0 ? ` (${effectsSummary.join(" e ")}!)` : "";
@@ -1447,6 +1473,7 @@ function CombatPage() {
           (weapon) =>
             weapon.character_id === target.character_id &&
             !isCustomAttack(weapon) &&
+            !keepsGrip(weapon) &&
             (weapon.hand_slot === struckHand || weapon.hand_slot === "two_hands"),
         )
         : undefined;
@@ -1974,6 +2001,7 @@ function CombatPage() {
       armor_reduction: catalogItem?.armor_reduction ?? 0,
       hand_slot: catalogItem?.hand_slot ?? "none",
       equipped: false,
+      ...(catalogItem?.mod_key ? { mod_key: catalogItem.mod_key } : {}),
     });
     if (insertError) {
       const { error: restoreError } = await supabase.from("battle_map_items").insert(item);
@@ -2809,7 +2837,7 @@ function CombatPage() {
                   aria-label="Item para colocar no mapa"
                 >
                   <option value="">Escolha um item do catálogo</option>
-                  {catalogItems.map((item) => (
+                  {deliverable.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
                     </option>
@@ -3520,6 +3548,7 @@ function CombatPage() {
               onOpenChange={(open) => !open && setChestView(null)}
               isMaster={isMaster}
               catalogItems={catalogItems}
+              deliverable={deliverable}
               takers={takers}
               onTake={async (entry, characterId) => {
                 if (chest) await takeFromChest(chest.id, entry, characterId);

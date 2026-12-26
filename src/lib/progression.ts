@@ -1,7 +1,8 @@
 // Regras de progressão: pool de atributos, orçamento de ataques e fila de turnos.
-import { parseDamage } from "@/lib/combat";
+import { parseDamage } from "@/lib/damage";
 import type { EffectCondition } from "@/lib/custom-attacks";
 import type { AttributeKey } from "@/lib/skills";
+import { LINKED_ATTACK_POINTS } from "@/lib/weapon-mods";
 
 /** Os 4 atributos dividem 20 pontos; nenhum passa de 7. */
 export const ATTRIBUTE_POOL = 20;
@@ -22,9 +23,14 @@ export function attributeMaxFor(a: AttributeValues, key: AttributeKey) {
 /** Pontos extras por turno a mais de recarga: ações demoradas podem ser mais fortes. */
 export const SLOW_ACTION_POINTS_PER_TURN = 2;
 
-export function attackBudget(level: number, turnsCost = 1) {
+export function attackBudget(level: number, turnsCost = 1, linkedToWeapon = false) {
   const extraTurns = Math.max(0, Math.floor(Number(turnsCost) || 1) - 1);
-  return 10 + Math.floor(Math.max(1, level) / 2) + extraTurns * SLOW_ACTION_POINTS_PER_TURN;
+  return (
+    10 +
+    Math.floor(Math.max(1, level) / 2) +
+    extraTurns * SLOW_ACTION_POINTS_PER_TURN +
+    (linkedToWeapon ? LINKED_ATTACK_POINTS : 0)
+  );
 }
 
 const STRONG_EFFECTS: EffectCondition[] = ["stunned", "blind", "knocked_down"];

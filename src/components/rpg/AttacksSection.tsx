@@ -46,6 +46,7 @@ import {
 } from "@/lib/custom-attacks";
 import type { CharacterSheet } from "@/lib/rpg-queries";
 import { ATTRIBUTES } from "@/lib/skills";
+import { modEffects } from "@/lib/weapon-mods";
 import { attackBudget, attackCost, attackCostBreakdown } from "@/lib/progression";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -66,6 +67,7 @@ const EMPTY_FORM: {
   durationRounds: number;
   damageFormula: string;
   accuracy: number;
+  linkedWeaponId: string;
 } = {
   name: "",
   skillKey: "ferramenta_fisica",
@@ -82,6 +84,7 @@ const EMPTY_FORM: {
   durationRounds: 1,
   damageFormula: "2d6",
   accuracy: 0,
+  linkedWeaponId: "",
 };
 
 export function AttacksSection({
@@ -102,6 +105,15 @@ export function AttacksSection({
     .map(equippedWeaponToAttack);
   const attacks: CustomAttack[] = [...equippedAttacks, ...customAttacks];
 
+  const realWeapons = sheet.weapons.filter((w) => !isCustomAttack(w));
+  /** Texto da arma ligada ao ataque; null quando ele não depende de arma. */
+  const linkText = (attack: CustomAttack) => {
+    if (!attack.linkedWeaponId) return null;
+    const w = realWeapons.find((x) => x.id === attack.linkedWeaponId);
+    if (!w) return "Ligado a uma arma que não está com você";
+    return `Ligado a ${w.name}${w.hand_slot === "ground" ? ", que está no chão" : ""}`;
+  };
+
   const getCharacterSkillBonus = (key: string): number =>
     skillValueFor(
       {
@@ -114,7 +126,11 @@ export function AttacksSection({
       key,
     );
 
-  const budget = attackBudget(sheet.character.level ?? 1, form.turnsCost);
+  const budget = attackBudget(
+    sheet.character.level ?? 1,
+    form.turnsCost,
+    !!form.linkedWeaponId,
+  );
   const cost = attackCost(form);
   const breakdown = attackCostBreakdown(form);
   const overBudget = cost > budget;
@@ -165,6 +181,7 @@ export function AttacksSection({
       durationRounds: attack.durationRounds,
       damageFormula: attack.damageFormula,
       accuracy: attack.accuracy ?? 0,
+      ...(attack.linkedWeaponId ? { linkedWeaponId: attack.linkedWeaponId } : {}),
     });
 
     mutations.updateWeapon.mutate({
@@ -275,6 +292,28 @@ export function AttacksSection({
                 </Select>
               </label>
             </div>
+
+            {realWeapons.length > 0 && (
+              <label className="block space-y-1.5">
+                <span className="label-caps text-muted-foreground">Ligar a uma arma</span>
+                <select
+                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  value={form.linkedWeaponId}
+                  onChange={(event) => setForm({ ...form, linkedWeaponId: event.target.value })}
+                >
+                  <option value="">Nenhuma</option>
+                  {realWeapons.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="block text-xs text-muted-foreground">
+                  Dá 1 ponto a mais no orçamento, e o ataque aproveita as melhorias da arma. Em
+                  troca, gasta a munição ou durabilidade dela e só funciona com ela na mão.
+                </span>
+              </label>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1">
@@ -547,7 +586,11 @@ export function AttacksSection({
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {attacks.map((atk) => {
-              const skillBonus = getCharacterSkillBonus(atk.skillKey);
+              const link = realWeapons.find((w) => w.id === atk.linkedWeaponId);
+              const fx = link ? modEffects(link) : null;
+              const skillBonus =
+                getCharacterSkillBonus(atk.skillKey) + (atk.accuracy ?? 0) + (fx?.hit ?? 0);
+              const range = atk.range + (atk.range > 1 ? (fx?.range ?? 0) : 0);
 
               return (
                 <div
@@ -561,7 +604,7 @@ export function AttacksSection({
                           {atk.name}
                         </h3>
                         <p className="text-xs font-semibold text-primary">
-                          Skill: {getSkillLabel(atk.skillKey)} (+{skillBonus}) · {atk.energyCost}{" "}
+                          Skill: {getSkillLabel(atk.skillKey)} · {atk.energyCost}{" "}
                           energia
                         </p>
                       </div>
@@ -599,9 +642,13 @@ export function AttacksSection({
                       <p className="mt-2 text-xs text-foreground/80 italic">{atk.description}</p>
                     )}
 
+                    {linkText(atk) && (
+                      <p className="mt-2 text-xs font-semibold text-primary">{linkText(atk)}</p>
+                    )}
+
                     {/* Badges de efeitos e debuff */}
                     {((atk.effectCondition && atk.effectCondition !== "none") ||
-                      (atk.defenseDebuff && atk.defenseDebuff > 0)) && (
+                      (atk.defenseDebuff ?? 0) > 0) && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                         {atk.effectCondition && atk.effectCondition !== "none" && (
                           <Badge
@@ -611,7 +658,7 @@ export function AttacksSection({
                             Efeito: {EFFECT_TO_CONDITION_NAME[atk.effectCondition]}
                           </Badge>
                         )}
-                        {atk.defenseDebuff && atk.defenseDebuff > 0 && (
+                        {(atk.defenseDebuff ?? 0) > 0 && (
                           <Badge
                             variant="outline"
                             className="border-destructive/50 bg-destructive/10 text-[11px] text-destructive"
@@ -630,10 +677,12 @@ export function AttacksSection({
                       </span>
                       <span className="flex items-center gap-1 font-semibold text-muted-foreground">
                         <Dices className="size-3.5 text-primary" />
-                        {atk.damageFormula} + {skillBonus}
+                        Acerto {skillBonus >= 0 ? `+${skillBonus}` : skillBonus} · dano{" "}
+                        {atk.damageFormula}
+                        {fx && fx.damage > 0 ? ` +${fx.damage}` : ""}
                       </span>
                       <span className="font-semibold text-sky-300">
-                        {atk.energyCost} energia · {atk.range} casa(s)
+                        {atk.energyCost} energia · {range} casa(s)
                       </span>
                       <span className="text-muted-foreground">
                         {atk.reach} · {atk.damageType} · resist. {atk.resistanceType}

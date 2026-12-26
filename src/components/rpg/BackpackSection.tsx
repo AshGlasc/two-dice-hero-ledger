@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Dices, Plus, Send, Sparkles, Trash2, Utensils } from "lucide-react";
+import { Backpack, Dices, Plus, Send, Sparkles, Trash2, Utensils, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { InlineField } from "@/components/rpg/InlineField";
 import { Stepper } from "@/components/rpg/Stepper";
 import { EmptyState } from "@/components/rpg/WeaponsSection";
+import { InstallModDialog } from "@/components/rpg/WeaponMods";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -38,6 +39,7 @@ import { skillValueFor } from "@/lib/combat";
 import { characterWounds, worstWound, woundName } from "@/lib/wounds";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
+import { modByKey } from "@/lib/weapon-mods";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -63,6 +65,7 @@ export function BackpackSection({
   const [improviseSubskill, setImproviseSubskill] = useState<string>("tecnica");
   const [improviseDifficulty, setImproviseDifficulty] = useState<number>(14);
 
+  const [modItem, setModItem] = useState<BackpackItem | null>(null);
   const [transferItem, setTransferItem] = useState<BackpackItem | null>(null);
   const [transferTargetId, setTransferTargetId] = useState<string>("");
 
@@ -303,13 +306,24 @@ export function BackpackSection({
             {sheet.backpack.map((it) => (
               <li key={it.id} className="px-4 py-2">
                 <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 md:grid-cols-[2fr_2fr_auto_auto]">
-                  <InlineField
-                    label="Nome do item"
-                    value={it.name}
-                    required
-                    onSave={(v) => mutations.updateItem.mutate({ id: it.id, name: v })}
-                    className="font-display text-lg font-semibold uppercase"
-                  />
+                  {modByKey(it.mod_key) ? (
+                    <p className="min-w-0 px-1">
+                      <span className="block font-display text-lg font-semibold uppercase leading-tight">
+                        {it.name}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {modByKey(it.mod_key)?.text}, em {modByKey(it.mod_key)?.fits}
+                      </span>
+                    </p>
+                  ) : (
+                    <InlineField
+                      label="Nome do item"
+                      value={it.name}
+                      required
+                      onSave={(v) => mutations.updateItem.mutate({ id: it.id, name: v })}
+                      className="font-display text-lg font-semibold uppercase"
+                    />
+                  )}
                   <InlineField
                     label="Notas do item"
                     value={it.notes}
@@ -351,6 +365,7 @@ export function BackpackSection({
                     </Button>
                   </div>
                 )}
+                {!modByKey(it.mod_key) && (
                 <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                   Sobrevivência
                   <select
@@ -366,6 +381,7 @@ export function BackpackSection({
                     <option value="Hidratação">Hidratação</option>
                   </select>
                 </label>
+                )}
                 <ItemBonuses
                   item={it}
                   onSave={(skill_bonuses) =>
@@ -374,15 +390,27 @@ export function BackpackSection({
                 />
 
                 <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-1.5 text-xs">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-6 gap-1 text-[11px] hover:bg-muted"
-                    onClick={() => handleConsume(it)}
-                  >
-                    <Utensils className="size-3 text-amber-400" /> Consumir
-                  </Button>
+                  {modByKey(it.mod_key) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="paint"
+                      className="h-9 gap-1"
+                      onClick={() => setModItem(it)}
+                    >
+                      <Wrench className="size-3.5" /> Instalar
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 gap-1 text-[11px] hover:bg-muted"
+                      onClick={() => handleConsume(it)}
+                    >
+                      <Utensils className="size-3 text-amber-400" /> Consumir
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -422,6 +450,8 @@ export function BackpackSection({
           <div className="mt-2">{newItemForm}</div>
         </details>
       )}
+
+      <InstallModDialog item={modItem} sheet={sheet} onClose={() => setModItem(null)} />
 
       {/* Modal de Improviso */}
       <Dialog open={!!improviseItem} onOpenChange={(open) => !open && setImproviseItem(null)}>

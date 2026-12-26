@@ -34,7 +34,9 @@ import {
   type DilemmaOutcome,
   type DilemmaVote,
 } from "@/lib/dilemmas";
+import { appSettingsQuery } from "@/lib/difficulty";
 import { formatMoney } from "@/lib/phone";
+import { canDeliver, fungusUnlocked } from "@/lib/weapon-mods";
 import { ATTRIBUTES, ALL_SKILLS } from "@/lib/skills";
 
 type Person = { id: string; name: string };
@@ -43,7 +45,7 @@ const FIELD = "h-9 w-full min-w-0 rounded-md border border-border bg-background 
 const itemNamesQuery = queryOptions({
   queryKey: ["catalog_items", "names"],
   queryFn: async () => {
-    const { data, error } = await supabase.from("catalog_items").select("id, name").order("name");
+    const { data, error } = await supabase.from("catalog_items").select("*").order("name");
     if (error) throw error;
     return data;
   },
@@ -369,7 +371,11 @@ function DilemmaEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { data: items = [] } = useQuery(itemNamesQuery);
+  const { data: catalog = [] } = useQuery(itemNamesQuery);
+  const { data: settings } = useQuery(appSettingsQuery);
+  /** Peça trancada fica de fora, menos a que este dilema já promete. */
+  const itemsFor = (chosen: string) =>
+    catalog.filter((item) => item.id === chosen || canDeliver(item, fungusUnlocked(settings)));
   const [situation, setSituation] = useState(draft?.situation ?? "");
   const [characterId, setCharacterId] = useState(draft?.character_id ?? "");
   const [options, setOptions] = useState<DilemmaOption[]>(() =>
@@ -425,7 +431,7 @@ function DilemmaEditor({
     [
       o.mark && "1 Marca",
       o.money > 0 && `Rp ${formatMoney(o.money)}`,
-      o.item_id && (items.find((i) => i.id === o.item_id)?.name ?? "item"),
+      o.item_id && (catalog.find((i) => i.id === o.item_id)?.name ?? "item"),
       o.secret.trim() && "segredo",
       o.clue_title.trim() && "pista",
       o.price.trim() && "com preço",
@@ -562,7 +568,7 @@ function DilemmaEditor({
                           onChange={(e) => setOutcome(o.id, { item_id: e.target.value })}
                         >
                           <option value="">Nenhum</option>
-                          {items.map((item) => (
+                          {itemsFor(out.item_id).map((item) => (
                             <option key={item.id} value={item.id}>
                               {item.name}
                             </option>

@@ -170,7 +170,7 @@ function BestiaryPage() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {monsters.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} className="min-w-0">
               <Link
                 to="/bestiario/$id"
                 params={{ id: m.id }}

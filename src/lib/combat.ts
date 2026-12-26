@@ -6,13 +6,17 @@ import {
   slowActionAccuracyBonus,
   type EffectCondition,
 } from "@/lib/custom-attacks";
+import { parseDamage } from "@/lib/damage";
 import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
 import { characterWounds, woundPenalties } from "@/lib/wounds";
+import { INFECTED_MENTAL, modEffects, moddedWeapon } from "@/lib/weapon-mods";
 import { weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
+
+export { parseDamage };
 
 export const CONDITIONS = [
   "Atordoado",
@@ -102,6 +106,10 @@ export function conditionPenalty(conditions: string[]) {
     ).length * 2
   );
 }
+
+/** Infectado enfraquece a mente: resistir, e atacar contra a Vontade de alguém. */
+export const infectedPenalty = (conditions: string[]) =>
+  conditions.includes("Infectado") ? INFECTED_MENTAL : 0;
 
 /** Skill usada para rolar iniciativa dos jogadores. */
 export const INITIATIVE_SKILL = "velocidade_reacao";
@@ -385,21 +393,6 @@ export function rollHit(
   return a + b >= critFrom ? { ...roll, outcome: "critical-success" } : roll;
 }
 
-/** "1d6+2" -> 1 dado de 6 lados + 2. Texto inválido vira 1d6. */
-export function parseDamage(text: string | null | undefined) {
-  const m = (text ?? "").replace(/\s/g, "").match(/^(\d*)d(\d+)([+-]\d+)?$/i);
-  if (!m) {
-    const flat = Number(text);
-    if (text && Number.isFinite(flat) && flat > 0) return { count: 0, sides: 6, bonus: flat };
-    return { count: 1, sides: 6, bonus: 0 };
-  }
-  return {
-    count: m[1] ? Number(m[1]) : 1,
-    sides: Math.max(2, Number(m[2])),
-    bonus: m[3] ? Number(m[3]) : 0,
-  };
-}
-
 export function rollDamage(d: { count: number; sides: number; bonus: number }, rnd = Math.random) {
   let total = d.bonus;
   for (let i = 0; i < d.count; i++) total += Math.floor(rnd() * d.sides) + 1;
@@ -443,6 +436,12 @@ export type AttackOption = {
   twoHands?: boolean;
   /** Menor soma dos dois dados que já é crítico (padrão 12). */
   critFrom?: number;
+  /** Dano a mais só no crítico, somado ao do crítico comum. */
+  critBonus?: number;
+  /** Quem é atingido fica também Infectado, além do efeito do golpe. */
+  infects?: boolean;
+  /** Arma com peça de fungo: duplo 1 custa sanidade a quem ataca. */
+  living?: boolean;
   /** Quantas casas o alvo é empurrado quando o ataque acerta. */
   push?: number;
   /** Quantos usos da arma o ataque gasta (padrão 1). */
@@ -484,6 +483,10 @@ export function basicAttacks(
   ];
 }
 
+const isHeldBy = (w: { character_id: string; hand_slot: string } | undefined, id: string) =>
+  !!w && w.character_id === id && w.hand_slot !== "ground";
+const addDamage = (d: AttackOption["damage"], bonus: number) => ({ ...d, bonus: d.bonus + bonus });
+
 /**
  * Menu de ataques de um personagem: Soco e Chute (sempre), as armas do arsenal (acerto pela skill
  * ligada à arma, alcance e usos da própria arma) e os ataques especiais já aprovados pelo mestre.
@@ -504,6 +507,12 @@ export function attackOptionsForCharacter(
     if (isCustomAttack(w)) {
       const attack = parseWeaponToAttack(w);
       if (attack.status !== "approved") continue;
+      // Ataque ligado a uma arma: só com ela na mão, com as melhorias e a munição dela.
+      const linked = attack.linkedWeaponId
+        ? group.weapons.find((x) => x.id === attack.linkedWeaponId)
+        : undefined;
+      if (attack.linkedWeaponId && !isHeldBy(linked, characterId)) continue;
+      const fx = linked ? modEffects(linked) : null;
       const damageFormula = (w.damage ?? "").replace(
         /(força|destreza|intelecto|empatia)/gi,
         (attribute) => {
@@ -525,17 +534,28 @@ export function attackOptionsForCharacter(
         hitBonus:
           skillValueFor(group, characterId, attack.skillKey) +
           (attack.accuracy ?? 0) +
-          slowAccuracyBonus,
+          slowAccuracyBonus +
+          (fx?.hit ?? 0),
         hitDice: attack.diceCount,
-        range: attack.range,
+        range: attack.range + (attack.range > 1 ? (fx?.range ?? 0) : 0),
         turnsCost: attack.turnsCost,
-        damage: parseDamage(damageFormula),
+        damage: addDamage(parseDamage(damageFormula), fx?.damage ?? 0),
         energyCost: attack.energyCost,
         resistanceType: attack.resistanceType,
         durationRounds: attack.durationRounds,
         reach: attack.reach,
         damageType: attack.damageType,
+        ...(linked && fx
+          ? {
+              weaponId: linked.id,
+              usesCurrent: linked.uses_current,
+              usesMax: fx.usesMax,
+              ...fx.crit,
+              ...fx.living,
+            }
+          : {}),
         note: [
+          linked ? `com ${linked.name}` : "",
           `${attack.reach} · ${attack.damageType} · resist. ${attack.resistanceType}`,
           attack.turnsCost > 1 ? `${attack.turnsCost} turnos · +${slowAccuracyBonus} precisão` : "",
         ]
@@ -555,12 +575,15 @@ export function attackOptionsForCharacter(
       offhand: "mão secundária",
       two_hands: "duas mãos",
     };
-    const traits = weaponTraits(w);
+    const fx = modEffects(w);
+    const modded = moddedWeapon(w);
+    const traits = weaponTraits(modded);
     const weaponNote = [
       w.weapon_type,
       handLabel[w.hand_slot] ?? "",
       traits.includes("critico") ? "crítico 11+" : "",
       traits.includes("atordoa") ? "atordoa" : "",
+      ...fx.names,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -569,21 +592,23 @@ export function attackOptionsForCharacter(
       name: w.name,
       kind: "weapon",
       skillKey: w.skill_key,
-      hitBonus: skillValueFor(group, characterId, w.skill_key),
+      hitBonus: skillValueFor(group, characterId, w.skill_key) + fx.hit,
       hitDice: 2,
-      range: Math.max(1, w.range),
-      damage: parseDamage(w.damage),
+      range: Math.max(1, modded.range),
+      damage: parseDamage(modded.damage),
       weaponId: w.id,
       imageUrl: w.image_url,
       ...(weaponNote ? { note: weaponNote } : {}),
       usesCurrent: w.uses_current,
-      usesMax: w.uses_max,
+      usesMax: modded.uses_max,
       traits,
       twoHands: w.hand_slot === "two_hands",
       ...(traits.includes("critico") ? { critFrom: 11 } : {}),
       ...(traits.includes("atordoa")
         ? { effectCondition: "stunned" as const, durationRounds: 2 }
         : {}),
+      ...fx.crit,
+      ...fx.living,
     });
   }
   const levelBonus = levelDamageBonus(character.level);

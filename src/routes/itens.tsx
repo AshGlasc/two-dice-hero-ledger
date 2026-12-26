@@ -27,11 +27,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
+import { appSettingsQuery } from "@/lib/difficulty";
 import { giveCatalogItem } from "@/lib/give-item";
+import { canDeliver, fungusUnlocked, modByKey } from "@/lib/weapon-mods";
 import { charactersQuery } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
 import { WeaponTraitPicker, WeaponTraitTags } from "@/components/rpg/WeaponTraits";
-import { GENERIC_STARTER_ITEMS, TRAIT_WEAPONS } from "@/lib/starter-catalog";
+import { GENERIC_STARTER_ITEMS, MOD_PIECES, TRAIT_WEAPONS } from "@/lib/starter-catalog";
 import { isKind, weaponKind, weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
 
 export const Route = createFileRoute("/itens")({
@@ -140,6 +142,8 @@ function ItemsPageContent() {
   const qc = useQueryClient();
   const { data: items = [], isLoading, error } = useQuery(catalogItemsQuery);
   const { data: characters = [] } = useQuery(charactersQuery);
+  const { data: settings } = useQuery(appSettingsQuery);
+  const unlocked = fungusUnlocked(settings);
   const [form, setForm] = useState<ItemForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<ItemCategory | "all">("all");
@@ -222,14 +226,19 @@ function ItemsPageContent() {
       const isNew = (it: { name: string }) => !existingNames.has(it.name);
       const basics = GENERIC_STARTER_ITEMS.filter(isNew);
       const weapons = TRAIT_WEAPONS.filter(isNew);
-      // Dois envios: num envio só, o campo que falta numa linha iria como nulo.
-      const batches: TablesInsert<"catalog_items">[][] = [basics, weapons];
+      // Antes da migração 0035 o catálogo não tem onde guardar as peças.
+      const pieces =
+        settings && "fungus_unlocked" in settings
+          ? MOD_PIECES.filter((p) => !items.some((it) => it.mod_key === p.mod_key))
+          : [];
+      // Um envio por tipo: num envio só, o campo que falta numa linha iria como nulo.
+      const batches: TablesInsert<"catalog_items">[][] = [basics, weapons, pieces];
       for (const rows of batches) {
         if (rows.length === 0) continue;
         const { error: seedError } = await supabase.from("catalog_items").insert(rows);
         if (seedError) throw seedError;
       }
-      return basics.length + weapons.length;
+      return basics.length + weapons.length + pieces.length;
     },
     onSuccess: (count) => {
       void qc.invalidateQueries({ queryKey: ["catalog_items"] });
@@ -699,6 +708,13 @@ function ItemsPageContent() {
                       </p>
                     )}
                     {item.category === "weapon" && <WeaponTraitTags traits={weaponTraits(item)} />}
+                    {modByKey(item.mod_key) && (
+                      <p className="text-xs font-semibold text-primary">
+                        Melhoria de arma
+                        {!canDeliver(item, unlocked) &&
+                          " · trancada: libere o fungo na página do Mestre para entregar"}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                       {item.damage && <span>Dano: {item.damage}</span>}
                       {(item.heal_hp ?? 0) > 0 && <span>PV +{item.heal_hp ?? 0}</span>}
@@ -709,7 +725,11 @@ function ItemsPageContent() {
                     <div className="flex gap-2 border-t border-border pt-3">
                       <Dialog>
                         <DialogTrigger asChild>
-                          <Button size="sm" variant="secondary">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={!canDeliver(item, unlocked)}
+                          >
                             <Send className="mr-1.5 size-3.5" /> Entregar
                           </Button>
                         </DialogTrigger>

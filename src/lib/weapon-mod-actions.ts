@@ -1,0 +1,169 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { BackpackItem, Weapon } from "@/lib/rpg-queries";
+import { changeSanity } from "@/lib/sanity-actions";
+import { needsScar } from "@/lib/sanity";
+import {
+  FUNGAL_SANITY,
+  installBlock,
+  modByKey,
+  modEffects,
+  type ModKey,
+  type WeaponMod,
+} from "@/lib/weapon-mods";
+
+const list = (mods: string[]) => `{${mods.join(",")}}`;
+
+async function freshWeapon(id: string): Promise<Weapon> {
+  const { data, error } = await supabase.from("weapons").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Essa arma não existe mais.");
+  return data;
+}
+
+/** Outra tela mudou antes: aqui é certo que nada foi gravado. Erro de rede não dá essa certeza. */
+class Conflict extends Error {}
+
+/** Troca a lista de melhorias só se ninguém mexeu nela enquanto isso. */
+async function saveMods(weapon: Weapon, mods: string[]) {
+  const usesMax = modEffects({ ...weapon, mods }).usesMax;
+  const { data, error } = await supabase
+    .from("weapons")
+    .update({
+      mods,
+      // Tirar o pente não deixa munição sobrando além do que cabe.
+      ...(weapon.uses_max > 0 && weapon.uses_current > usesMax ? { uses_current: usesMax } : {}),
+    })
+    .eq("id", weapon.id)
+    .eq("character_id", weapon.character_id)
+    .filter("mods", "eq", list(weapon.mods))
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Conflict("A arma mudou em outra tela. Tente de novo.");
+}
+
+/** A arma tem esta peça agora? null = não deu para saber. */
+async function hasMod(weaponId: string, key: ModKey): Promise<boolean | null> {
+  return freshWeapon(weaponId).then(
+    (w) => w.mods.includes(key),
+    () => null,
+  );
+}
+
+const lostPiece = (mod: WeaponMod, weapon: Weapon) =>
+  new Error(
+    `A conexão caiu no meio da troca. Confira se ${mod.name} está em ${weapon.name} ou na mochila; se sumiu, peça ao mestre para entregar de novo.`,
+  );
+
+/** Tira uma unidade da mochila; só um aparelho consegue. */
+async function takePiece(item: BackpackItem) {
+  const change =
+    item.quantity > 1
+      ? supabase.from("backpack_items").update({ quantity: item.quantity - 1 })
+      : supabase.from("backpack_items").delete();
+  const { data, error } = await change
+    .eq("id", item.id)
+    .eq("character_id", item.character_id)
+    .eq("quantity", item.quantity)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Conflict("A mochila mudou em outra tela. Tente de novo.");
+}
+
+async function putPiece(characterId: string, mod: WeaponMod) {
+  const { data: pieces, error: readError } = await supabase
+    .from("backpack_items")
+    .select("*")
+    .eq("character_id", characterId)
+    .eq("mod_key", mod.key);
+  if (readError) throw new Error(readError.message);
+  const same = pieces?.[0];
+  if (same) {
+    const { data, error } = await supabase
+      .from("backpack_items")
+      .update({ quantity: same.quantity + 1 })
+      .eq("id", same.id)
+      .eq("quantity", same.quantity)
+      .select("id");
+    // Com erro de rede pode ter gravado: inserir outra linha duplicaria a peça.
+    if (error) throw new Error(error.message);
+    if (data.length) return;
+  }
+  const { error } = await supabase.from("backpack_items").insert({
+    character_id: characterId,
+    name: mod.name,
+    notes: `${mod.description} Efeito: ${mod.text}. Serve em ${mod.fits}.`,
+    category: "equipment",
+    quantity: 1,
+    mod_key: mod.key,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Instala a peça da mochila na arma. Peça viva cobra sanidade depois de presa. */
+export async function installMod(itemId: string, weaponId: string) {
+  const weapon = await freshWeapon(weaponId);
+  const { data: owner, error } = await supabase
+    .from("characters")
+    .select("*")
+    .eq("id", weapon.character_id)
+    .single();
+  if (error) throw new Error(error.message);
+
+  const { data: piece, error: pieceError } = await supabase
+    .from("backpack_items")
+    .select("*")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (pieceError) throw new Error(pieceError.message);
+  const mod = modByKey(piece?.mod_key);
+  if (!piece || !mod || piece.character_id !== weapon.character_id)
+    throw new Error("Essa peça não está mais na mochila.");
+  const block = installBlock(weapon, mod);
+  if (block) throw new Error(`${weapon.name}: ${block}.`);
+  if (mod.fungal && needsScar(owner))
+    throw new Error("Sua mente cedeu. Escolha a cicatriz antes de instalar.");
+
+  await takePiece(piece).catch((cause) => {
+    throw cause instanceof Conflict ? cause : lostPiece(mod, weapon);
+  });
+  try {
+    await saveMods(weapon, [...weapon.mods, mod.key]);
+  } catch (cause) {
+    // A resposta pode ter se perdido com a peça já presa: só devolve se ela não entrou.
+    const entered = cause instanceof Conflict ? false : await hasMod(weapon.id, mod.key);
+    if (entered === null) throw lostPiece(mod, weapon);
+    if (!entered) {
+      await putPiece(piece.character_id, mod).catch(() => {
+        throw lostPiece(mod, weapon);
+      });
+      throw cause;
+    }
+  }
+  if (mod.fungal)
+    await changeSanity(weapon.character_id, -FUNGAL_SANITY, `instalou ${mod.name} na arma`);
+  return { weapon, mod };
+}
+
+/** Tira a melhoria e devolve a peça para a mochila. */
+export async function removeMod(weaponId: string, key: ModKey) {
+  const weapon = await freshWeapon(weaponId);
+  const mod = modByKey(key)!;
+  if (!weapon.mods.includes(key)) throw new Error("Essa melhoria já foi tirada.");
+  if (weapon.hand_slot === "ground") throw new Error("Pegue a arma do chão primeiro.");
+  try {
+    await saveMods(
+      weapon,
+      weapon.mods.filter((k) => k !== key),
+    );
+  } catch (cause) {
+    // Ainda na arma: nada mudou. Se saiu ou não deu para saber, avisa em vez de arriscar duplicar.
+    if (cause instanceof Conflict || (await hasMod(weapon.id, key))) throw cause;
+    throw lostPiece(mod, weapon);
+  }
+  try {
+    await putPiece(weapon.character_id, mod);
+  } catch {
+    // Pôr de volta na arma poderia duplicar a peça, se ela chegou à mochila sem a resposta.
+    throw lostPiece(mod, weapon);
+  }
+}

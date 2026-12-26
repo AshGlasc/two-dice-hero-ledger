@@ -20,6 +20,7 @@ export type Database = {
           difficulty_modifiers: Json
           discord_webhook: string
           eye_level: number
+          fungus_unlocked: boolean
           id: number
           music_tracks: Json
           updated_at: string
@@ -29,6 +30,7 @@ export type Database = {
           difficulty_modifiers?: Json
           discord_webhook?: string
           eye_level?: number
+          fungus_unlocked?: boolean
           id?: number
           music_tracks?: Json
           updated_at?: string
@@ -38,6 +40,7 @@ export type Database = {
           difficulty_modifiers?: Json
           discord_webhook?: string
           eye_level?: number
+          fungus_unlocked?: boolean
           id?: number
           music_tracks?: Json
           updated_at?: string
@@ -58,6 +61,7 @@ export type Database = {
           heal_sanity: number
           id: string
           image_url: string
+          mod_key: string
           name: string
           notes: string
           quantity: number
@@ -79,6 +83,7 @@ export type Database = {
           heal_sanity?: number
           id?: string
           image_url?: string
+          mod_key?: string
           name: string
           notes?: string
           quantity?: number
@@ -100,6 +105,7 @@ export type Database = {
           heal_sanity?: number
           id?: string
           image_url?: string
+          mod_key?: string
           name?: string
           notes?: string
           quantity?: number
@@ -288,6 +294,7 @@ export type Database = {
           interaction_difficulty: number | null
           interaction_skill_key: string | null
           is_movable: boolean
+          mod_key: string
           name: string
           range: number | null
           requires_roll_to_interact: boolean
@@ -315,6 +322,7 @@ export type Database = {
           interaction_difficulty?: number | null
           interaction_skill_key?: string | null
           is_movable?: boolean
+          mod_key?: string
           name: string
           range?: number | null
           requires_roll_to_interact?: boolean
@@ -342,6 +350,7 @@ export type Database = {
           interaction_difficulty?: number | null
           interaction_skill_key?: string | null
           is_movable?: boolean
+          mod_key?: string
           name?: string
           range?: number | null
           requires_roll_to_interact?: boolean
@@ -1236,6 +1245,7 @@ export type Database = {
           hand_slot: string
           id: string
           image_url: string
+          mods: string[]
           name: string
           notes: string
           range: number
@@ -1253,6 +1263,7 @@ export type Database = {
           hand_slot?: string
           id?: string
           image_url?: string
+          mods?: string[]
           name: string
           notes?: string
           range?: number
@@ -1270,6 +1281,7 @@ export type Database = {
           hand_slot?: string
           id?: string
           image_url?: string
+          mods?: string[]
           name?: string
           notes?: string
           range?: number

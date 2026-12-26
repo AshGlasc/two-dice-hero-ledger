@@ -1,3 +1,4 @@
+import { WEAPON_MODS } from "@/lib/weapon-mods";
 import type { WeaponTrait } from "@/lib/weapon-traits";
 
 const weapon = (
@@ -22,6 +23,14 @@ const weapon = (
   skill_key,
   traits,
 });
+
+/** Peças de melhoria. As mesmas entram no banco pela migração 0035. */
+export const MOD_PIECES = WEAPON_MODS.map((m) => ({
+  name: m.name,
+  category: "equipment",
+  description: `${m.description} Efeito: ${m.text}. Serve em ${m.fits}.`,
+  mod_key: m.key as string,
+}));
 
 /** Armas com característica própria. As mesmas entram no banco pela migração 0029. */
 export const TRAIT_WEAPONS = [

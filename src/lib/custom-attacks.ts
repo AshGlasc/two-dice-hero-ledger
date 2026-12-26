@@ -1,5 +1,6 @@
 import type { Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
+import { modEffects, moddedWeapon } from "@/lib/weapon-mods";
 
 export type AttackApprovalStatus = "pending" | "approved" | "rejected";
 export type HandSlot = "right" | "left" | "offhand" | "two_hands" | "none";
@@ -71,6 +72,8 @@ export type CustomAttack = {
   defenseDebuff?: number;
   /** Bônus de precisão comprado no orçamento (+1 para acertar por ponto). */
   accuracy?: number;
+  /** Arma a que o ataque está ligado: sem ela na mão, não dá para usar. */
+  linkedWeaponId?: string;
 };
 
 /** Skills recomendadas ou padrão para combate, embora qualquer skill seja permitida. */
@@ -152,6 +155,7 @@ export function parseWeaponToAttack(w: Weapon): CustomAttack {
   let damageType: CustomAttack["damageType"] = "Físico";
   let durationRounds = 1;
   let accuracy = 0;
+  let linkedWeaponId = "";
 
   try {
     const meta = JSON.parse(w.notes);
@@ -169,6 +173,7 @@ export function parseWeaponToAttack(w: Weapon): CustomAttack {
         durationRounds = Math.max(0, Number(meta.duration_rounds) || 0);
       if (meta.description != null) description = meta.description;
       if (meta.accuracy != null) accuracy = Math.max(0, Number(meta.accuracy) || 0);
+      if (typeof meta.weapon_id === "string") linkedWeaponId = meta.weapon_id;
       if (meta.effect_condition != null) effectCondition = meta.effect_condition;
       else if (meta.effectCondition != null) effectCondition = meta.effectCondition;
       if (meta.defense_debuff != null) defenseDebuff = Number(meta.defense_debuff) || 0;
@@ -198,14 +203,16 @@ export function parseWeaponToAttack(w: Weapon): CustomAttack {
     durationRounds,
     damageFormula: w.damage ?? `${diceCount}d6`,
     accuracy,
+    ...(linkedWeaponId ? { linkedWeaponId } : {}),
     ...(effectCondition !== undefined ? { effectCondition } : {}),
     ...(defenseDebuff !== undefined ? { defenseDebuff } : {}),
   };
 }
 
 /** Converte uma arma equipada convencional num ataque utilizável automaticamente. */
-export function equippedWeaponToAttack(w: Weapon): CustomAttack {
-  const isRanged = (w.range ?? 1) > 1 || Boolean(w.ammo && w.ammo.trim() !== "");
+export function equippedWeaponToAttack(base: Weapon): CustomAttack {
+  const w = moddedWeapon(base);
+  const isRanged = (base.range ?? 1) > 1 || Boolean(w.ammo && w.ammo.trim() !== "");
   const defaultSkill = isRanged ? "coordenacao_motora" : "ferramenta_fisica";
   return {
     id: `equipped-${w.id}`,
@@ -228,7 +235,7 @@ export function equippedWeaponToAttack(w: Weapon): CustomAttack {
     handSlot: (w.hand_slot as HandSlot) || "right",
     effectCondition: "none",
     defenseDebuff: 0,
-    accuracy: 0,
+    accuracy: modEffects(base).hit,
   };
 }
 
@@ -250,6 +257,7 @@ export function attackToWeaponPayload(attack: {
   durationRounds?: number;
   damageFormula?: string;
   accuracy?: number;
+  linkedWeaponId?: string;
 }) {
   const status = attack.status ?? "pending";
   const turnsCost = Math.max(1, attack.turnsCost || 1);
@@ -275,6 +283,7 @@ export function attackToWeaponPayload(attack: {
     damage_type: attack.damageType ?? "Físico",
     duration_rounds: Math.max(0, attack.durationRounds ?? 1),
     accuracy: Math.max(0, attack.accuracy ?? 0),
+    ...(attack.linkedWeaponId ? { weapon_id: attack.linkedWeaponId } : {}),
   });
 
   return {

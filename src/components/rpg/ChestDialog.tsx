@@ -24,6 +24,7 @@ export function ChestDialog({
   onOpenChange,
   isMaster,
   catalogItems,
+  deliverable,
   takers,
   onTake,
   onAdd,
@@ -37,6 +38,8 @@ export function ChestDialog({
   onOpenChange: (open: boolean) => void;
   isMaster: boolean;
   catalogItems: CatalogItemRow[];
+  /** O que o mestre pode guardar agora; peça de fungo trancada fica de fora. */
+  deliverable: CatalogItemRow[];
   /** Quem pode receber o item (jogador: só o próprio personagem; mestre: qualquer um). */
   takers: { id: string; name: string }[];
   onTake: (entry: ChestEntry, characterId: string) => Promise<void>;
@@ -173,7 +176,7 @@ export function ChestDialog({
                 aria-label="Item para guardar no baú"
               >
                 <option value="">Guardar item do catálogo…</option>
-                {catalogItems.map((c) => (
+                {deliverable.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
