@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Package, Pencil, Plus, Send, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Camera, FileText, Package, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DocumentFields } from "@/components/rpg/ItemDocument";
 import { MasterLockScreen } from "@/components/rpg/MasterLockScreen";
 import { Stepper } from "@/components/rpg/Stepper";
 import {
@@ -28,6 +29,15 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import { appSettingsQuery } from "@/lib/difficulty";
+import {
+  documentQuery,
+  EMPTY_DOCUMENT,
+  isEmptyDocument,
+  safeLink,
+  saveDocument,
+  type DocumentDraft,
+} from "@/lib/documents";
+import { fileToSmallImage } from "@/lib/image";
 import { giveCatalogItem } from "@/lib/give-item";
 import { canDeliver, fungusUnlocked, modByKey } from "@/lib/weapon-mods";
 import { charactersQuery } from "@/lib/rpg-queries";
@@ -72,6 +82,8 @@ type ItemForm = {
   requires_roll_to_interact: boolean;
   interaction_skill_key: string;
   interaction_difficulty: string;
+  document_id: string | null;
+  document: DocumentDraft;
 };
 
 const emptyForm: ItemForm = {
@@ -97,6 +109,8 @@ const emptyForm: ItemForm = {
   requires_roll_to_interact: false,
   interaction_skill_key: "",
   interaction_difficulty: "",
+  document_id: null,
+  document: EMPTY_DOCUMENT,
 };
 
 /** Sem nada marcado, o tipo da arma é deduzido pelo nome e pelo alcance que estão no formulário. */
@@ -151,12 +165,36 @@ function ItemsPageContent() {
   const [bonusSkill, setBonusSkill] = useState("");
   const [bonusValue, setBonusValue] = useState(1);
 
+  const [editorOpen, setEditorOpen] = useState(false);
+  const photo = useRef<HTMLInputElement>(null);
+  /** Antes da migração 0036 o banco não guarda arquivos. */
+  const { data: documentsReady = false } = useQuery({
+    queryKey: ["documents", "ready"],
+    enabled: !isLoading && items.length === 0,
+    queryFn: async () => !(await supabase.from("documents").select("id").limit(1)).error,
+  });
+  const hasDocuments = items.some((item) => "document_id" in item) || documentsReady;
+  const closeEditor = () => {
+    setEditorOpen(false);
+    setEditingId(null);
+    setForm(emptyForm);
+  };
+
   const saveItem = useMutation({
     mutationFn: async ({ id, values }: { id: string | null; values: ItemForm }) => {
+      const withFile = values.category !== "weapon" && values.category !== "scenery";
+      const document_id = !hasDocuments
+        ? null
+        : withFile
+          ? await saveDocument(values.document_id, values.document)
+          : null;
+      // Se o item falhar ao salvar, tentar de novo reaproveita o mesmo arquivo.
+      if (document_id) setForm((current) => ({ ...current, document_id }));
       const payload = {
+        ...(hasDocuments ? { document_id } : {}),
         name: values.name.trim(),
         category: values.category,
-        description: values.description,
+        description: values.description.trim(),
         image_url: values.image_url.trim(),
         damage: values.damage.trim() || null,
         skill_key: values.skill_key.trim() || null,
@@ -187,8 +225,8 @@ function ItemsPageContent() {
     },
     onSuccess: (_, { id }) => {
       void qc.invalidateQueries({ queryKey: ["catalog_items"] });
-      setForm(emptyForm);
-      setEditingId(null);
+      void qc.invalidateQueries({ queryKey: ["documents"] });
+      closeEditor();
       toast.success(id ? "Item atualizado." : "Item adicionado ao catálogo.");
     },
     onError: (saveError) => toast.error(`Não foi possível salvar o item: ${saveError.message}`),
@@ -253,15 +291,28 @@ function ItemsPageContent() {
 
   const filteredItems = items.filter((item) => {
     const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
-    const query = search.trim().toLocaleLowerCase("pt-BR");
+    // "oleo" também acha "óleo".
+    const plain = (text: string) =>
+      text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+    const query = plain(search.trim());
     const matchesSearch =
-      !query ||
-      item.name.toLocaleLowerCase("pt-BR").includes(query) ||
-      item.description.toLocaleLowerCase("pt-BR").includes(query);
+      !query || plain(item.name).includes(query) || plain(item.description).includes(query);
     return matchesCategory && matchesSearch;
   });
 
-  const editItem = (item: CatalogItem) => {
+  const editItem = async (item: CatalogItem) => {
+    let document = EMPTY_DOCUMENT;
+    if (item.document_id) {
+      try {
+        // Sem o arquivo carregado, salvar apagaria o texto dele.
+        const saved = await qc.fetchQuery({ ...documentQuery(item.document_id), staleTime: 0 });
+        if (saved) document = { body: saved.body, image_url: saved.image_url, link: saved.link };
+      } catch (loadError) {
+        toast.error(`Não foi possível abrir o item: ${(loadError as Error).message}`);
+        return;
+      }
+    }
+    setEditorOpen(true);
     setEditingId(item.id);
     setForm({
       name: item.name,
@@ -279,8 +330,8 @@ function ItemsPageContent() {
       survival_tag: item.survival_tag ?? "",
       skill_bonuses:
         item.skill_bonuses &&
-          typeof item.skill_bonuses === "object" &&
-          !Array.isArray(item.skill_bonuses)
+        typeof item.skill_bonuses === "object" &&
+        !Array.isArray(item.skill_bonuses)
           ? (item.skill_bonuses as Record<string, number>)
           : {},
       armor_part: item.armor_part,
@@ -291,8 +342,9 @@ function ItemsPageContent() {
       requires_roll_to_interact: item.requires_roll_to_interact,
       interaction_skill_key: item.interaction_skill_key ?? "",
       interaction_difficulty: item.interaction_difficulty?.toString() ?? "",
+      document_id: item.document_id ?? null,
+      document,
     });
-    document.getElementById("item-editor")?.scrollIntoView({ behavior: "smooth" });
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -301,46 +353,313 @@ function ItemsPageContent() {
       toast.error("Informe o nome do item.");
       return;
     }
+    if (!form.description.trim()) {
+      toast.error("Escreva uma descrição: é o que o jogador lê quando abre o item.");
+      return;
+    }
+    const withFile = form.category !== "weapon" && form.category !== "scenery";
+    if (
+      hasDocuments &&
+      !withFile &&
+      !isEmptyDocument(form.document) &&
+      !confirm(
+        "Armas e cenários não abrem arquivo na tela. Salvar assim deixa o item sem arquivo. Continuar?",
+      )
+    )
+      return;
+    if (withFile && form.document.link.trim() && !safeLink(form.document.link)) {
+      toast.error("O link do arquivo precisa começar com http:// ou https://");
+      return;
+    }
     saveItem.mutate({ id: editingId, values: form });
   };
 
+  /** Cada tipo de item mostra primeiro o que importa para ele; o resto fica em "Mais opções". */
+  const groups: Record<ItemCategory, ReactNode> = {
+    weapon: (
+      <>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field
+            label="Dano"
+            value={form.damage}
+            onChange={(damage) => setForm({ ...form, damage })}
+          />
+          <Field
+            label="Alcance"
+            type="number"
+            value={form.range}
+            onChange={(range) => setForm({ ...form, range })}
+          />
+          <label className="space-y-1">
+            <span className="label-caps text-muted-foreground">Perícia para acertar</span>
+            <select
+              className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={form.skill_key}
+              onChange={(event) => setForm({ ...form, skill_key: event.target.value })}
+            >
+              {ALL_SKILLS.map((skill) => (
+                <option key={skill.key} value={skill.key}>
+                  {skill.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="label-caps text-muted-foreground">Slot de mão</span>
+            <select
+              className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={form.hand_slot}
+              onChange={(event) => setForm({ ...form, hand_slot: event.target.value })}
+            >
+              <option value="none">Sem mão</option>
+              <option value="right">Mão principal direita</option>
+              <option value="left">Mão principal esquerda</option>
+              <option value="offhand">Mão secundária</option>
+              <option value="two_hands">Duas mãos</option>
+            </select>
+          </label>
+          <Field
+            label="Munição"
+            value={form.ammo}
+            onChange={(ammo) => setForm({ ...form, ammo })}
+          />
+          <Field
+            label="Usos máximos"
+            type="number"
+            value={form.uses_max}
+            onChange={(uses_max) => setForm({ ...form, uses_max })}
+          />
+        </div>
+        {form.category === "weapon" && (
+          <fieldset className="space-y-2">
+            <legend className="label-caps text-primary">Características da arma</legend>
+            <WeaponTraitPicker
+              traits={formTraits(form)}
+              onChange={(traits) => {
+                // Tipo só deduzido não é gravado: ele segue o nome e o alcance até o mestre escolher.
+                const picked = weaponKind(traits) !== weaponKind(formTraits(form));
+                const extras = traits.filter((t) => !isKind(t));
+                // "Faca" desmarcada por inteiro: sem gravar o tipo, a lâmina deduzida voltaria.
+                const guessesExtras = formTraits({ ...form, traits: [] }).length > 1;
+                const keepKind =
+                  picked || form.traits.some(isKind) || (extras.length === 0 && guessesExtras);
+                setForm({ ...form, traits: keepKind ? traits : extras });
+              }}
+            />
+          </fieldset>
+        )}
+      </>
+    ),
+    consumable: (
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field
+          label="Cura PV"
+          type="number"
+          value={form.heal_hp}
+          onChange={(heal_hp) => setForm({ ...form, heal_hp })}
+        />
+        <Field
+          label="Recupera energia"
+          type="number"
+          value={form.restore_energy}
+          onChange={(restore_energy) => setForm({ ...form, restore_energy })}
+        />
+        <Field
+          label="Escudo temporário"
+          type="number"
+          value={form.temp_shield}
+          onChange={(temp_shield) => setForm({ ...form, temp_shield })}
+        />
+        <label className="space-y-1">
+          <span className="label-caps text-muted-foreground">Sobrevivência</span>
+          <select
+            className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+            value={form.survival_tag}
+            onChange={(event) => setForm({ ...form, survival_tag: event.target.value })}
+          >
+            <option value="">Sem efeito</option>
+            <option value="Ração">Ração</option>
+            <option value="Hidratação">Hidratação</option>
+          </select>
+        </label>
+      </div>
+    ),
+    equipment: (
+      <>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="space-y-1">
+            <span className="label-caps text-muted-foreground">Região protegida</span>
+            <select
+              className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={form.armor_part}
+              onChange={(event) => setForm({ ...form, armor_part: event.target.value })}
+            >
+              <option value="">Sem proteção</option>
+              <option value="head">Cabeça</option>
+              <option value="torso">Peito / tronco</option>
+              <option value="arms">Braços</option>
+              <option value="legs">Pernas</option>
+            </select>
+          </label>
+          <Field
+            label="Redução de dano"
+            type="number"
+            value={form.armor_reduction}
+            onChange={(armor_reduction) => setForm({ ...form, armor_reduction })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="label-caps text-muted-foreground">Bônus de habilidade</span>
+          <select
+            className="h-9 min-w-48 rounded-md border border-border bg-background px-2 text-sm"
+            value={bonusSkill}
+            onChange={(event) => setBonusSkill(event.target.value)}
+          >
+            <option value="">Escolher perícia</option>
+            {ALL_SKILLS.map((skill) => (
+              <option key={skill.key} value={skill.key}>
+                {skill.name}
+              </option>
+            ))}
+          </select>
+          {bonusSkill && (
+            <>
+              <Stepper
+                label="valor do bônus"
+                value={bonusValue}
+                min={-5}
+                max={10}
+                onChange={setBonusValue}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setForm((current) => ({
+                    ...current,
+                    skill_bonuses: { ...current.skill_bonuses, [bonusSkill]: bonusValue },
+                  }));
+                  setBonusSkill("");
+                }}
+              >
+                Adicionar bônus
+              </Button>
+            </>
+          )}
+          {Object.entries(form.skill_bonuses).map(([skillKey, value]) => (
+            <button
+              key={skillKey}
+              type="button"
+              className="rounded-full border border-success/50 bg-success/10 px-2 py-1 text-xs"
+              onClick={() =>
+                setForm((current) => {
+                  const skill_bonuses = { ...current.skill_bonuses };
+                  delete skill_bonuses[skillKey];
+                  return { ...current, skill_bonuses };
+                })
+              }
+            >
+              {ALL_SKILLS.find((skill) => skill.key === skillKey)?.name ?? skillKey}{" "}
+              {value > 0 ? "+" : ""}
+              {value} ×
+            </button>
+          ))}
+        </div>
+      </>
+    ),
+    scenery: (
+      <>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.is_movable}
+              onChange={(event) => setForm({ ...form, is_movable: event.target.checked })}
+            />
+            Objeto movível
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.requires_roll_to_interact}
+              onChange={(event) =>
+                setForm({ ...form, requires_roll_to_interact: event.target.checked })
+              }
+            />
+            Exige rolagem para interagir
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className="label-caps text-muted-foreground">Perícia de interação</span>
+            <select
+              className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={form.interaction_skill_key}
+              onChange={(event) => setForm({ ...form, interaction_skill_key: event.target.value })}
+            >
+              <option value="">Sem teste</option>
+              {ALL_SKILLS.map((skill) => (
+                <option key={skill.key} value={skill.key}>
+                  {skill.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field
+            label="Dificuldade de interação"
+            type="number"
+            value={form.interaction_difficulty}
+            onChange={(interaction_difficulty) => setForm({ ...form, interaction_difficulty })}
+          />
+        </div>
+      </>
+    ),
+  };
+  const others = (["weapon", "consumable", "equipment", "scenery"] as const).filter(
+    (key) => key !== form.category,
+  );
+
   return (
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 md:px-6">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-          <div>
-            <p className="label-caps text-primary">Compêndio da mesa</p>
-            <h1 className="mt-1 flex items-center gap-3 text-5xl font-bold uppercase leading-none md:text-6xl">
-              <Package className="size-10 text-primary" /> Catálogo de itens
-            </h1>
-            <p className="mt-2 text-muted-foreground">
-              Armas, recursos e vestígios que ainda podem mudar o destino de alguém.
-            </p>
-          </div>
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <p className="label-caps text-primary">Compêndio da mesa</p>
+          <h1 className="mt-1 flex items-center gap-3 text-5xl font-bold uppercase leading-none md:text-6xl">
+            <Package className="size-10 text-primary" /> Catálogo de itens
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Armas, recursos e vestígios que ainda podem mudar o destino de alguém.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" className="h-11" onClick={() => setEditorOpen(true)}>
+            <Plus /> Novo item
+          </Button>
           <Button
             type="button"
             variant="outline"
             onClick={() => seedStarterKit.mutate()}
             disabled={seedStarterKit.isPending}
-            className="gap-2 border-primary/50 text-xs text-primary hover:bg-primary/10"
+            className="h-11 gap-2 border-primary/50 text-xs text-primary hover:bg-primary/10"
           >
             <Plus className="size-3.5" /> Adicionar Kit Básico ao Catálogo
           </Button>
-        </header>
+        </div>
+      </header>
 
-        <section
-          id="item-editor"
-          className="rounded-lg border border-border bg-card p-5 shadow-paint"
+      <Dialog
+        open={editorOpen}
+        onOpenChange={(open) => !open && !saveItem.isPending && closeEditor()}
+      >
+        <DialogContent
+          className="max-h-[92dvh] grid-cols-1 overflow-y-auto sm:max-w-2xl"
+          // Toque fora não joga fora o que está sendo escrito.
+          onInteractOutside={(event) => event.preventDefault()}
         >
-          <div className="mb-4 flex items-center gap-2">
-            {editingId ? (
-              <Pencil className="size-5 text-primary" />
-            ) : (
-              <Plus className="size-5 text-primary" />
-            )}
-            <h2 className="text-2xl font-bold uppercase">
-              {editingId ? "Editar item" : "Novo item"}
-            </h2>
-          </div>
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Editar item" : "Novo item"}</DialogTitle>
+          </DialogHeader>
           <form className="space-y-4" onSubmit={submit}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
@@ -373,251 +692,73 @@ function ItemsPageContent() {
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="label-caps text-muted-foreground">Descrição</span>
+              <span className="label-caps text-muted-foreground">Descrição (obrigatória)</span>
               <Textarea
                 value={form.description}
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
               />
             </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="label-caps text-muted-foreground">Ícone / imagem (URL)</span>
-                <Input
-                  type="url"
-                  value={form.image_url}
-                  onChange={(event) => setForm({ ...form, image_url: event.target.value })}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={photo}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  try {
+                    const image_url = await fileToSmallImage(file, 256);
+                    setForm((current) => ({ ...current, image_url }));
+                  } catch {
+                    toast.error("Não foi possível ler essa imagem.");
+                  }
+                }}
+              />
+              {form.image_url && (
+                <img
+                  src={form.image_url}
+                  alt=""
+                  className="size-11 rounded-md border border-border object-cover"
                 />
-              </label>
-              <label className="space-y-1">
-                <span className="label-caps text-muted-foreground">Skill de uso</span>
-                <select
-                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                  value={form.skill_key}
-                  onChange={(event) => setForm({ ...form, skill_key: event.target.value })}
+              )}
+              <Button type="button" variant="outline" onClick={() => photo.current?.click()}>
+                <Camera /> {form.image_url ? "Trocar ícone" : "Colocar ícone"}
+              </Button>
+              {form.image_url && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setForm({ ...form, image_url: "" })}
                 >
-                  {ALL_SKILLS.map((skill) => (
-                    <option key={skill.key} value={skill.key}>
-                      {skill.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Tirar
+                </Button>
+              )}
             </div>
-            {form.category === "weapon" && (
-              <fieldset className="space-y-2">
-                <legend className="label-caps text-primary">Características da arma</legend>
-                <WeaponTraitPicker
-                  traits={formTraits(form)}
-                  onChange={(traits) => {
-                    // Tipo só deduzido não é gravado: ele segue o nome e o alcance até o mestre escolher.
-                    const picked = weaponKind(traits) !== weaponKind(formTraits(form));
-                    const extras = traits.filter((t) => !isKind(t));
-                    // "Faca" desmarcada por inteiro: sem gravar o tipo, a lâmina deduzida voltaria.
-                    const guessesExtras = formTraits({ ...form, traits: [] }).length > 1;
-                    const keepKind =
-                      picked || form.traits.some(isKind) || (extras.length === 0 && guessesExtras);
-                    setForm({ ...form, traits: keepKind ? traits : extras });
-                  }}
-                />
-              </fieldset>
+            {groups[form.category]}
+            {hasDocuments && form.category !== "weapon" && form.category !== "scenery" && (
+              <DocumentFields
+                value={form.document}
+                itemName={form.name}
+                onChange={(document) => setForm((current) => ({ ...current, document }))}
+              />
             )}
-            <fieldset className="space-y-2">
-              <legend className="label-caps text-primary">Equipamento e recursos</legend>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Slot de mão</span>
-                  <select
-                    className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                    value={form.hand_slot}
-                    onChange={(event) => setForm({ ...form, hand_slot: event.target.value })}
-                  >
-                    <option value="none">Sem mão</option>
-                    <option value="right">Mão principal direita</option>
-                    <option value="left">Mão principal esquerda</option>
-                    <option value="offhand">Mão secundária</option>
-                    <option value="two_hands">Duas mãos</option>
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Região protegida</span>
-                  <select
-                    className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                    value={form.armor_part}
-                    onChange={(event) => setForm({ ...form, armor_part: event.target.value })}
-                  >
-                    <option value="">Sem proteção</option>
-                    <option value="head">Cabeça</option>
-                    <option value="torso">Peito / tronco</option>
-                    <option value="arms">Braços</option>
-                    <option value="legs">Pernas</option>
-                  </select>
-                </label>
-                <Field
-                  label="Redução de dano"
-                  type="number"
-                  value={form.armor_reduction}
-                  onChange={(armor_reduction) => setForm({ ...form, armor_reduction })}
-                />
-                <Field
-                  label="Dano"
-                  value={form.damage}
-                  onChange={(damage) => setForm({ ...form, damage })}
-                />
-                <Field
-                  label="Alcance"
-                  type="number"
-                  value={form.range}
-                  onChange={(range) => setForm({ ...form, range })}
-                />
-                <Field
-                  label="Munição"
-                  value={form.ammo}
-                  onChange={(ammo) => setForm({ ...form, ammo })}
-                />
-                <Field
-                  label="Usos máximos"
-                  type="number"
-                  value={form.uses_max}
-                  onChange={(uses_max) => setForm({ ...form, uses_max })}
-                />
-                <Field
-                  label="Cura PV"
-                  type="number"
-                  value={form.heal_hp}
-                  onChange={(heal_hp) => setForm({ ...form, heal_hp })}
-                />
-                <Field
-                  label="Recupera energia"
-                  type="number"
-                  value={form.restore_energy}
-                  onChange={(restore_energy) => setForm({ ...form, restore_energy })}
-                />
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Sobrevivência</span>
-                  <select
-                    className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                    value={form.survival_tag}
-                    onChange={(event) => setForm({ ...form, survival_tag: event.target.value })}
-                  >
-                    <option value="">Sem efeito</option>
-                    <option value="Ração">Ração</option>
-                    <option value="Hidratação">Hidratação</option>
-                  </select>
-                </label>
-                <Field
-                  label="Escudo temporário"
-                  type="number"
-                  value={form.temp_shield}
-                  onChange={(temp_shield) => setForm({ ...form, temp_shield })}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="label-caps text-muted-foreground">Bônus de habilidade</span>
-                <select
-                  className="h-9 min-w-48 rounded-md border border-border bg-background px-2 text-sm"
-                  value={bonusSkill}
-                  onChange={(event) => setBonusSkill(event.target.value)}
-                >
-                  <option value="">Escolher perícia</option>
-                  {ALL_SKILLS.map((skill) => (
-                    <option key={skill.key} value={skill.key}>
-                      {skill.name}
-                    </option>
-                  ))}
-                </select>
-                {bonusSkill && (
-                  <>
-                    <Stepper
-                      label="valor do bônus"
-                      value={bonusValue}
-                      min={-5}
-                      max={10}
-                      onChange={setBonusValue}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setForm((current) => ({
-                          ...current,
-                          skill_bonuses: { ...current.skill_bonuses, [bonusSkill]: bonusValue },
-                        }));
-                        setBonusSkill("");
-                      }}
-                    >
-                      Adicionar bônus
-                    </Button>
-                  </>
-                )}
-                {Object.entries(form.skill_bonuses).map(([skillKey, value]) => (
-                  <button
-                    key={skillKey}
-                    type="button"
-                    className="rounded-full border border-success/50 bg-success/10 px-2 py-1 text-xs"
-                    onClick={() =>
-                      setForm((current) => {
-                        const skill_bonuses = { ...current.skill_bonuses };
-                        delete skill_bonuses[skillKey];
-                        return { ...current, skill_bonuses };
-                      })
-                    }
-                  >
-                    {ALL_SKILLS.find((skill) => skill.key === skillKey)?.name ?? skillKey}{" "}
-                    {value > 0 ? "+" : ""}
-                    {value} ×
-                  </button>
+            <details className="rounded-md border border-border px-4">
+              <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-muted-foreground">
+                Mais opções
+              </summary>
+              <div className="space-y-5 pb-4">
+                {others.map((key) => (
+                  <fieldset key={key} className="space-y-3">
+                    <legend className="label-caps pb-1 text-primary">
+                      {categories.find((category) => category.value === key)?.label}
+                    </legend>
+                    {groups[key]}
+                  </fieldset>
                 ))}
               </div>
-            </fieldset>
-            <fieldset className="space-y-2">
-              <legend className="label-caps text-primary">Interação com cenário</legend>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.is_movable}
-                    onChange={(event) => setForm({ ...form, is_movable: event.target.checked })}
-                  />
-                  Objeto movível
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.requires_roll_to_interact}
-                    onChange={(event) =>
-                      setForm({ ...form, requires_roll_to_interact: event.target.checked })
-                    }
-                  />
-                  Exige rolagem para interagir
-                </label>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1">
-                  <span className="label-caps text-muted-foreground">Perícia de interação</span>
-                  <select
-                    className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                    value={form.interaction_skill_key}
-                    onChange={(event) =>
-                      setForm({ ...form, interaction_skill_key: event.target.value })
-                    }
-                  >
-                    <option value="">Sem teste</option>
-                    {ALL_SKILLS.map((skill) => (
-                      <option key={skill.key} value={skill.key}>
-                        {skill.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Field
-                  label="Dificuldade de interação"
-                  type="number"
-                  value={form.interaction_difficulty}
-                  onChange={(interaction_difficulty) => setForm({ ...form, interaction_difficulty })}
-                />
-              </div>
-            </fieldset>
+            </details>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={saveItem.isPending}>
                 {saveItem.isPending
@@ -626,161 +767,163 @@ function ItemsPageContent() {
                     ? "Salvar alterações"
                     : "Adicionar item"}
               </Button>
-              {editingId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setEditingId(null);
-                    setForm(emptyForm);
-                  }}
-                >
-                  Cancelar edição
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saveItem.isPending}
+                onClick={closeEditor}
+              >
+                Cancelar
+              </Button>
             </div>
           </form>
-        </section>
+        </DialogContent>
+      </Dialog>
 
-        <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar item..."
-              aria-label="Buscar item no catálogo"
-            />
-            <Select
-              value={categoryFilter}
-              onValueChange={(value) => setCategoryFilter(value as ItemCategory | "all")}
-            >
-              <SelectTrigger aria-label="Filtrar categoria" className="sm:max-w-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {categories.map((category) => (
-                  <SelectItem key={category.value} value={category.value}>
-                    {category.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {isLoading ? (
-            <p className="py-8 text-center text-muted-foreground">Carregando o catálogo...</p>
-          ) : error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-destructive"
-            >
-              Não foi possível carregar o catálogo: {error.message}
-            </p>
-          ) : filteredItems.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border py-10 text-center italic text-muted-foreground">
-              Nenhum item encontrado.
-            </p>
-          ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredItems.map((item) => (
-                <li
-                  key={item.id}
-                  className="overflow-hidden rounded-lg border border-border bg-card shadow-paint"
-                >
-                  {item.image_url && (
-                    <img
-                      src={item.image_url}
-                      alt=""
-                      className="h-40 w-full object-cover"
-                      loading="lazy"
-                    />
-                  )}
-                  <div className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-xl font-bold uppercase">{item.name}</h3>
-                      <Badge variant="outline">
-                        {categories.find((category) => category.value === item.category)?.label ??
-                          item.category}
-                      </Badge>
-                    </div>
-                    {item.description && (
-                      <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                        {item.description}
-                      </p>
-                    )}
-                    {item.category === "weapon" && <WeaponTraitTags traits={weaponTraits(item)} />}
-                    {modByKey(item.mod_key) && (
-                      <p className="text-xs font-semibold text-primary">
-                        Melhoria de arma
-                        {!canDeliver(item, unlocked) &&
-                          " · trancada: libere o fungo na página do Mestre para entregar"}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      {item.damage && <span>Dano: {item.damage}</span>}
-                      {(item.heal_hp ?? 0) > 0 && <span>PV +{item.heal_hp ?? 0}</span>}
-                      {item.restore_energy > 0 && <span>Energia +{item.restore_energy}</span>}
-                      {item.survival_tag && <span>{item.survival_tag}</span>}
-                      {(item.temp_shield ?? 0) > 0 && <span>Escudo +{item.temp_shield ?? 0}</span>}
-                    </div>
-                    <div className="flex gap-2 border-t border-border pt-3">
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!canDeliver(item, unlocked)}
-                          >
-                            <Send className="mr-1.5 size-3.5" /> Entregar
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Entregar {item.name}</DialogTitle>
-                          </DialogHeader>
-                          <div className="max-h-72 space-y-2 overflow-y-auto">
-                            {characters.map((character) => (
-                              <Button
-                                key={character.id}
-                                className="w-full justify-start"
-                                variant="outline"
-                                disabled={deliverItem.isPending}
-                                onClick={() =>
-                                  deliverItem.mutate({ item, characterId: character.id })
-                                }
-                              >
-                                {character.name}
-                              </Button>
-                            ))}
-                            {characters.length === 0 && (
-                              <p className="text-sm text-muted-foreground">
-                                Não há personagens na mesa.
-                              </p>
-                            )}
-                          </div>
-                        </DialogContent>
-                      </Dialog>
-                      <Button size="sm" variant="outline" onClick={() => editItem(item)}>
-                        <Pencil className="mr-1.5 size-3.5" /> Editar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        disabled={deleteItem.isPending}
-                        onClick={() => {
-                          if (confirm(`Remover "${item.name}" do catálogo?`))
-                            deleteItem.mutate(item.id);
-                        }}
-                      >
-                        <Trash2 className="mr-1.5 size-3.5" /> Excluir
-                      </Button>
-                    </div>
-                  </div>
-                </li>
+      <section className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar item..."
+            aria-label="Buscar item no catálogo"
+          />
+          <Select
+            value={categoryFilter}
+            onValueChange={(value) => setCategoryFilter(value as ItemCategory | "all")}
+          >
+            <SelectTrigger aria-label="Filtrar categoria" className="sm:max-w-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {categories.map((category) => (
+                <SelectItem key={category.value} value={category.value}>
+                  {category.label}
+                </SelectItem>
               ))}
-            </ul>
-          )}
-        </section>
+            </SelectContent>
+          </Select>
+        </div>
+        {isLoading ? (
+          <p className="py-8 text-center text-muted-foreground">Carregando o catálogo...</p>
+        ) : error ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-destructive"
+          >
+            Não foi possível carregar o catálogo: {error.message}
+          </p>
+        ) : filteredItems.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border py-10 text-center italic text-muted-foreground">
+            Nenhum item encontrado.
+          </p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredItems.map((item) => (
+              <li
+                key={item.id}
+                className="overflow-hidden rounded-lg border border-border bg-card shadow-paint"
+              >
+                {item.image_url && (
+                  <img
+                    src={item.image_url}
+                    alt=""
+                    className="h-40 w-full object-cover"
+                    loading="lazy"
+                  />
+                )}
+                <div className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-display text-xl font-bold uppercase">{item.name}</h3>
+                    <Badge variant="outline">
+                      {categories.find((category) => category.value === item.category)?.label ??
+                        item.category}
+                    </Badge>
+                  </div>
+                  {item.description && (
+                    <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                      {item.description}
+                    </p>
+                  )}
+                  {item.document_id && (
+                    <p className="flex items-center gap-1 text-xs font-semibold text-primary">
+                      <FileText className="size-3.5" /> Abre um arquivo na tela
+                    </p>
+                  )}
+                  {item.category === "weapon" && <WeaponTraitTags traits={weaponTraits(item)} />}
+                  {modByKey(item.mod_key) && (
+                    <p className="text-xs font-semibold text-primary">
+                      Melhoria de arma
+                      {!canDeliver(item, unlocked) &&
+                        " · trancada: libere o fungo na página do Mestre para entregar"}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                    {item.damage && <span>Dano: {item.damage}</span>}
+                    {(item.heal_hp ?? 0) > 0 && <span>PV +{item.heal_hp ?? 0}</span>}
+                    {item.restore_energy > 0 && <span>Energia +{item.restore_energy}</span>}
+                    {item.survival_tag && <span>{item.survival_tag}</span>}
+                    {(item.temp_shield ?? 0) > 0 && <span>Escudo +{item.temp_shield ?? 0}</span>}
+                  </div>
+                  <div className="flex gap-2 border-t border-border pt-3">
+                    <Dialog>
+                      <DialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!canDeliver(item, unlocked)}
+                        >
+                          <Send className="mr-1.5 size-3.5" /> Entregar
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Entregar {item.name}</DialogTitle>
+                        </DialogHeader>
+                        <div className="max-h-72 space-y-2 overflow-y-auto">
+                          {characters.map((character) => (
+                            <Button
+                              key={character.id}
+                              className="w-full justify-start"
+                              variant="outline"
+                              disabled={deliverItem.isPending}
+                              onClick={() =>
+                                deliverItem.mutate({ item, characterId: character.id })
+                              }
+                            >
+                              {character.name}
+                            </Button>
+                          ))}
+                          {characters.length === 0 && (
+                            <p className="text-sm text-muted-foreground">
+                              Não há personagens na mesa.
+                            </p>
+                          )}
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                    <Button size="sm" variant="outline" onClick={() => void editItem(item)}>
+                      <Pencil className="mr-1.5 size-3.5" /> Editar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={deleteItem.isPending}
+                      onClick={() => {
+                        if (confirm(`Remover "${item.name}" do catálogo?`))
+                          deleteItem.mutate(item.id);
+                      }}
+                    >
+                      <Trash2 className="mr-1.5 size-3.5" /> Excluir
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }

@@ -40,6 +40,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useBattleMap } from "@/hooks/use-battle-map";
+import { BAG_ICON } from "@/lib/loot";
 import {
   canMoveTo,
   walkReach,
@@ -236,7 +237,8 @@ export function BattleMap({
   const tray = useMemo(() => tokens.filter((t) => !inside.includes(t)), [tokens, inside]);
   const occupied = useMemo(() => {
     const cells = new Set(inside.filter((token) => !token.out).map((t) => cellKey(t.x!, t.y!)));
-    for (const item of items) cells.add(cellKey(item.x, item.y));
+    // Bolsa caída não fecha porta nem corredor.
+    for (const item of items) if (item.icon !== BAG_ICON) cells.add(cellKey(item.x, item.y));
     return cells;
   }, [inside, items]);
   /** Mestre move qualquer um; jogador, só quem ele comanda e, em combate, só na vez dele. */
@@ -867,7 +869,7 @@ export function BattleMap({
       if (!viewerIsMaster && fog[cellKey(item.x, item.y)]) continue;
       if (item.is_chest)
         nearby.push({ key: item.id, label: `Abrir ${item.name}`, run: () => onOpenChest?.(item.id, sel.id) });
-      else if (item.collectible && sel.characterId)
+      else if (item.collectible && (sel.characterId || viewerIsMaster))
         nearby.push({ key: item.id, label: `Pegar ${item.name}`, run: () => onPickItem?.(item.id, sel.id) });
       if (item.movable && sel.characterId)
         nearby.push({ key: `e${item.id}`, label: `Empurrar ${item.name}`, run: () => onPushItem?.(item.id, sel.id) });
@@ -1574,10 +1576,13 @@ export function BattleMap({
             .map((item) => {
               const distance = itemDistances.get(item.id) ?? null;
               const adjacent = distance !== null && distance <= 1;
+              // Bolsa na casa de alguém fica no canto, para não tapar o rosto.
+              const tucked =
+                item.icon === BAG_ICON && inside.some((t) => t.x === item.x && t.y === item.y);
               return (
                 <div
                   key={item.id}
-                  className="absolute left-0 top-0 z-10"
+                  className={cn("absolute left-0 top-0 z-10", tucked && "pointer-events-none z-20")}
                   style={{
                     width: CELL,
                     height: CELL,
@@ -1588,7 +1593,7 @@ export function BattleMap({
                     type="button"
                     aria-label={
                       item.is_chest
-                        ? `Baú: ${item.name}`
+                        ? `${item.icon === BAG_ICON ? "Bolsa" : "Baú"}: ${item.name}`
                         : `${adjacent && item.collectible ? "Pegar" : "Item"}: ${item.name}`
                     }
                     title={
@@ -1604,6 +1609,7 @@ export function BattleMap({
                       "grid size-9 place-items-center border-2 border-primary bg-card text-xl",
                       item.is_chest ? "size-10 rounded-md" : "rounded-full",
                       adjacent && item.collectible && "animate-pulse",
+                      tucked && "pointer-events-auto absolute bottom-0 right-0 size-5 border text-xs",
                     )}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={() => {
@@ -1611,7 +1617,7 @@ export function BattleMap({
                         if (viewerIsMaster) onOpenChest?.(item.id, sel?.id ?? null);
                         else if (adjacent && sel) onOpenChest?.(item.id, sel.id);
                         else if (sel) approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1);
-                        else toast("Chegue ao lado do baú, na sua vez, para abrir.");
+                        else toast("Chegue ao lado, na sua vez, para abrir.");
                         return;
                       }
                       if (adjacent && item.collectible && sel) onPickItem?.(item.id, sel.id);
@@ -1629,7 +1635,7 @@ export function BattleMap({
                         )}
                       />
                     ) : item.is_chest ? (
-                      "🧰"
+                      item.icon === BAG_ICON ? BAG_ICON : "🧰"
                     ) : item.icon && item.icon !== "📦" && item.icon !== "🎁" ? (
                       item.icon
                     ) : (
@@ -1822,9 +1828,8 @@ export function BattleMap({
           {nearby.map((action) => (
             <Button
               key={action.key}
-              size="sm"
               variant="secondary"
-              className="max-w-full"
+              className="h-10 max-w-full"
               onClick={action.run}
             >
               <span className="truncate">{action.label}</span>

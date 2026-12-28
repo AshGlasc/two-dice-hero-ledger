@@ -1,8 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Dices, Plus, Send, Sparkles, Trash2, Utensils, Wrench } from "lucide-react";
+import {
+  Backpack,
+  ChevronRight,
+  Dices,
+  FileText,
+  HeartPulse,
+  Package,
+  Plus,
+  Send,
+  Shield,
+  Sparkles,
+  Trash2,
+  Utensils,
+  Wrench,
+} from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { DocumentDialog } from "@/components/rpg/ItemDocument";
 import { InlineField } from "@/components/rpg/InlineField";
 import { Stepper } from "@/components/rpg/Stepper";
 import { EmptyState } from "@/components/rpg/WeaponsSection";
@@ -33,6 +49,8 @@ import {
   type BackpackItem,
   type CharacterSheet,
 } from "@/lib/rpg-queries";
+import { isUsable, onlyHelpsInScene, usableText } from "@/lib/act";
+import { cn } from "@/lib/utils";
 import { ALL_SKILLS, BODY_PARTS, roll2d6 } from "@/lib/skills";
 import { useBodyPart } from "@/hooks/use-body-part";
 import { skillValueFor } from "@/lib/combat";
@@ -40,6 +58,7 @@ import { characterWounds, worstWound, woundName } from "@/lib/wounds";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
 import { modByKey } from "@/lib/weapon-mods";
+import { spendUnit } from "@/lib/spend-item";
 import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -65,6 +84,9 @@ export function BackpackSection({
   const [improviseSubskill, setImproviseSubskill] = useState<string>("tecnica");
   const [improviseDifficulty, setImproviseDifficulty] = useState<number>(14);
 
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ItemKind | "all">("all");
+  const [reading, setReading] = useState<BackpackItem | null>(null);
   const [modItem, setModItem] = useState<BackpackItem | null>(null);
   const [transferItem, setTransferItem] = useState<BackpackItem | null>(null);
   const [transferTargetId, setTransferTargetId] = useState<string>("");
@@ -90,33 +112,66 @@ export function BackpackSection({
     );
   };
 
-  const removeUnit = (item: BackpackItem) => {
-    if (item.quantity > 1) {
-      mutations.updateItem.mutate({ id: item.id, quantity: item.quantity - 1 });
-    } else {
-      mutations.deleteItem.mutate(item.id);
+  /** Gasta 1 unidade; o efeito só vale se ela saiu mesmo da mochila. */
+  const removeUnit = async (item: BackpackItem) => {
+    try {
+      const spent = await spendUnit(item);
+      if (!spent) toast.error(`${item.name} mudou em outra tela. Confira e tente de novo.`);
+      return spent;
+    } catch (error) {
+      toast.error(`Não foi possível usar o item: ${(error as Error).message}`);
+      return false;
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["sheet", sheet.character.id] });
+      void qc.invalidateQueries({ queryKey: ["group"] });
     }
   };
 
-  const updateSurvival = (
+  /** Lê e grava direto no banco: duas comidas seguidas somam, uma não apaga a outra. */
+  const updateSurvival = async (
     patch: { hunger_state?: string; thirst_state?: string },
     restoreEnergy = 0,
   ) => {
-    const character = sheet.character;
+    const id = sheet.character.id;
     const vigorBonus = sheet.skills.find((skill) => skill.skill_key === "vigor")?.bonus ?? 0;
     const willBonus = sheet.skills.find((skill) => skill.skill_key === "vontade")?.bonus ?? 0;
-    const energyMax = maxEnergyFor({ ...character, ...patch }, vigorBonus, willBonus);
-    mutations.updateCharacter.mutate({
-      ...patch,
-      energia_atual: Math.min(character.energia_atual + restoreEnergy, energyMax),
-      energia_maxima: energyMax,
-    });
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { data: now, error: readError } = await supabase
+          .from("characters")
+          .select("*")
+          .eq("id", id)
+          .single();
+        if (readError) throw readError;
+        const energyMax = maxEnergyFor({ ...now, ...patch }, vigorBonus, willBonus);
+        const { data: saved, error } = await supabase
+          .from("characters")
+          .update({
+            ...patch,
+            energia_atual: Math.min(now.energia_atual + restoreEnergy, energyMax),
+            energia_maxima: energyMax,
+          })
+          .eq("id", id)
+          .eq("energia_atual", now.energia_atual)
+          .select("id");
+        if (error) throw error;
+        if (saved.length > 0) return true;
+      }
+      throw new Error("A energia mudou em outra tela.");
+    } catch (error) {
+      toast.error(`O item foi gasto, mas o efeito não entrou: ${(error as Error).message}`);
+      return false;
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["sheet", id] });
+      void qc.invalidateQueries({ queryKey: ["characters"] });
+      void qc.invalidateQueries({ queryKey: ["group"] });
+    }
   };
 
   const bodyPart = useBodyPart();
   const wounds = characterWounds(sheet.body, sheet.character.id);
 
-  const handleConsume = (it: BackpackItem) => {
+  const handleConsume = async (it: BackpackItem) => {
     const effect = survivalEffectOf(it);
     const isFood = effect === "Ração";
     const isWater = effect === "Hidratação";
@@ -124,20 +179,32 @@ export function BackpackSection({
     const energy = Math.max(0, it.restore_energy ?? 0);
     const energyText = energy > 0 ? ` +${energy} de energia.` : "";
 
-    if (!isFood && !isWater && energy === 0 && ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)) {
+    if (
+      !isFood &&
+      !isWater &&
+      energy === 0 &&
+      ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)
+    ) {
       // PV e escudo só existem no combate: aqui o item seria gasto à toa.
       toast(`Use ${it.name} na tela Agir: ele recupera PV, trata ferimentos ou dá escudo.`);
       return;
     }
 
+    if (
+      usableText(it) === "Só pela história" &&
+      !confirm(`${it.name} não muda nada na ficha. Gastar 1 mesmo assim?`)
+    )
+      return;
+    if (!(await removeUnit(it))) return;
+
     if (isFood) {
-      updateSurvival({ hunger_state: "satisfeito" }, energy);
+      if (!(await updateSurvival({ hunger_state: "satisfeito" }, energy))) return;
       toast.success(`${it.name} consumido. Fome saciada!${energyText}`);
     } else if (isWater) {
-      updateSurvival({ thirst_state: "satisfeito" }, energy);
+      if (!(await updateSurvival({ thirst_state: "satisfeito" }, energy))) return;
       toast.success(`${it.name} consumido. Sede saciada!${energyText}`);
     } else if (energy > 0) {
-      updateSurvival({}, energy);
+      if (!(await updateSurvival({}, energy))) return;
       toast.success(`${it.name} consumido.${energyText}`);
     } else {
       toast.success(`1 unidade de ${it.name} consumida.`);
@@ -152,16 +219,9 @@ export function BackpackSection({
         onSuccess: () => toast.success(`Tratou: ${part} (${woundName(state)}).`),
       });
     }
-
-    // Regra rígida: dec se > 1, deleta se <= 1
-    if (it.quantity > 1) {
-      mutations.updateItem.mutate({ id: it.id, quantity: it.quantity - 1 });
-    } else {
-      mutations.deleteItem.mutate(it.id);
-    }
   };
 
-  const handleImproviseRoll = () => {
+  const handleImproviseRoll = async () => {
     if (!improviseItem) return;
     const skill = ALL_SKILLS.find((s) => s.key === improviseSubskill);
     if (!skill) return;
@@ -182,14 +242,10 @@ export function BackpackSection({
       sheet.character.id,
       skill.key,
     );
+    // Fecha antes de gastar: dois toques não gastam duas unidades.
+    setImproviseItem(null);
+    if (!(await removeUnit(improviseItem))) return;
     const roll = roll2d6(mod, test.difficulty);
-
-    // Consome 1 unidade do item
-    if (improviseItem.quantity > 1) {
-      mutations.updateItem.mutate({ id: improviseItem.id, quantity: improviseItem.quantity - 1 });
-    } else {
-      mutations.deleteItem.mutate(improviseItem.id);
-    }
 
     void logRolls([
       {
@@ -214,8 +270,6 @@ export function BackpackSection({
     toast(`Improviso com ${improviseItem.name}: ${skill.name}`, {
       description: `Resultado: ${roll.total} vs CD ${roll.difficulty} (${outcomeLabel})`,
     });
-
-    setImproviseItem(null);
   };
 
   const handleTransferConfirm = async () => {
@@ -224,7 +278,12 @@ export function BackpackSection({
     try {
       const { error } = await supabase
         .from("backpack_items")
-        .update({ character_id: transferTargetId, equipped: false })
+        .update({
+          character_id: transferTargetId,
+          equipped: false,
+          // Para quem recebe é novidade: o arquivo abre sozinho.
+          ...(transferItem.document_id ? { document_seen: false } : {}),
+        })
         .eq("id", transferItem.id);
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: sheetQueryKey(sheet.character.id) });
@@ -239,6 +298,16 @@ export function BackpackSection({
       setTransferTargetId("");
     }
   };
+
+  const present = new Set(sheet.backpack.map(kindOf));
+  const filters = [
+    { key: "all" as const, label: "Tudo" },
+    ...KINDS.filter((k) => present.has(k.key)),
+  ];
+  const shown = sheet.backpack.filter(
+    (it) => filter === "all" || !present.has(filter) || kindOf(it) === filter,
+  );
+  const opened = sheet.backpack.find((it) => it.id === openId) ?? null;
 
   const totalItems = sheet.backpack.reduce((sum, it) => sum + it.quantity, 0);
   const otherCharacters = characters?.filter((c) => c.id !== sheet.character.id) ?? [];
@@ -269,8 +338,8 @@ export function BackpackSection({
         />
       </div>
       <label className="space-y-1.5">
-        <span className="label-caps text-muted-foreground">Notas</span>
-        <Input placeholder="Opcional" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <span className="label-caps text-muted-foreground">Descrição</span>
+        <Input placeholder="O que é?" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
       <label className="space-y-1.5">
         <span className="label-caps text-muted-foreground">Sobrevivência</span>
@@ -302,139 +371,51 @@ export function BackpackSection({
             <span className="label-caps text-muted-foreground">Conteúdo</span>
             <span className="label-caps text-primary">{totalItems} itens</span>
           </div>
+          {filters.length > 2 && sheet.backpack.length > 6 && (
+            <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3">
+              {filters.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  aria-pressed={filter === f.key}
+                  onClick={() => setFilter(f.key)}
+                  className={cn(
+                    "h-10 rounded-full border px-4 text-sm",
+                    filter === f.key
+                      ? "border-primary bg-primary/15 font-semibold text-primary"
+                      : "border-border text-muted-foreground",
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
           <ul className="divide-y divide-border">
-            {sheet.backpack.map((it) => (
-              <li key={it.id} className="px-4 py-2">
-                <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 md:grid-cols-[2fr_2fr_auto_auto]">
-                  {modByKey(it.mod_key) ? (
-                    <p className="min-w-0 px-1">
-                      <span className="block font-display text-lg font-semibold uppercase leading-tight">
-                        {it.name}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {modByKey(it.mod_key)?.text}, em {modByKey(it.mod_key)?.fits}
-                      </span>
-                    </p>
-                  ) : (
-                    <InlineField
-                      label="Nome do item"
-                      value={it.name}
-                      required
-                      onSave={(v) => mutations.updateItem.mutate({ id: it.id, name: v })}
-                      className="font-display text-lg font-semibold uppercase"
-                    />
-                  )}
-                  <InlineField
-                    label="Notas do item"
-                    value={it.notes}
-                    placeholder="Notas…"
-                    onSave={(v) => mutations.updateItem.mutate({ id: it.id, notes: v })}
-                    className="hidden text-sm text-muted-foreground md:block"
-                  />
-                  <Stepper
-                    label={`quantidade de ${it.name}`}
-                    value={it.quantity}
-                    min={1}
-                    max={999}
-                    onChange={(v) => mutations.updateItem.mutate({ id: it.id, quantity: v })}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remover uma unidade de ${it.name}`}
-                    onClick={() => removeUnit(it)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-                {it.armor_part && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      Proteção: {it.armor_part} · RD {it.armor_reduction}
+            {shown.map((it) => (
+              <li key={it.id}>
+                <button
+                  type="button"
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40"
+                  onClick={() => setOpenId(it.id)}
+                >
+                  <ItemIcon item={it} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold leading-tight [overflow-wrap:anywhere]">
+                      {it.name}
                     </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={it.equipped ? "default" : "outline"}
-                      className="h-7"
-                      onClick={() =>
-                        mutations.updateItem.mutate({ id: it.id, equipped: !it.equipped })
-                      }
-                    >
-                      {it.equipped ? "Equipado" : "Equipar"}
-                    </Button>
-                  </div>
-                )}
-                {!modByKey(it.mod_key) && (
-                <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                  Sobrevivência
-                  <select
-                    className="h-7 rounded border border-border bg-card px-2"
-                    value={it.survival_tag ?? ""}
-                    onChange={(e) =>
-                      mutations.updateItem.mutate({ id: it.id, survival_tag: e.target.value })
-                    }
-                    aria-label={`Efeito de sobrevivência de ${it.name}`}
-                  >
-                    <option value="">Sem efeito</option>
-                    <option value="Ração">Ração</option>
-                    <option value="Hidratação">Hidratação</option>
-                  </select>
-                </label>
-                )}
-                <ItemBonuses
-                  item={it}
-                  onSave={(skill_bonuses) =>
-                    mutations.updateItem.mutate({ id: it.id, skill_bonuses })
-                  }
-                />
-
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-1.5 text-xs">
-                  {modByKey(it.mod_key) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="paint"
-                      className="h-9 gap-1"
-                      onClick={() => setModItem(it)}
-                    >
-                      <Wrench className="size-3.5" /> Instalar
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-6 gap-1 text-[11px] hover:bg-muted"
-                      onClick={() => handleConsume(it)}
-                    >
-                      <Utensils className="size-3 text-amber-400" /> Consumir
-                    </Button>
+                    <span className="line-clamp-1 text-sm text-muted-foreground">
+                      {effectText(it) || it.notes}
+                    </span>
+                  </span>
+                  {it.equipped && (
+                    <span className="rounded-full border border-success/50 px-2 text-xs text-success">
+                      Equipado
+                    </span>
                   )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-6 gap-1 text-[11px] border-primary/50 text-primary hover:bg-primary/10"
-                    onClick={() => setImproviseItem(it)}
-                  >
-                    <Sparkles className="size-3" /> Improvisar
-                  </Button>
-                  {!it.equipped && otherCharacters.length > 0 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                      onClick={() => {
-                        setTransferItem(it);
-                        setTransferTargetId(otherCharacters[0]?.id ?? "");
-                      }}
-                    >
-                      <Send className="size-3" /> Entregar para...
-                    </Button>
-                  )}
-                </div>
+                  {it.quantity > 1 && <span className="tabular font-bold">×{it.quantity}</span>}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </button>
               </li>
             ))}
           </ul>
@@ -451,6 +432,192 @@ export function BackpackSection({
         </details>
       )}
 
+      {/* O item aberto: o que é, o que faz e o que dá para fazer com ele. */}
+      <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
+        {opened && (
+          <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-3 text-left">
+                <ItemIcon item={opened} />
+                <span className="min-w-0">
+                  {opened.name}
+                  {opened.quantity > 1 && ` ×${opened.quantity}`}
+                </span>
+              </DialogTitle>
+              <DialogDescription className="whitespace-pre-wrap text-left text-base">
+                {opened.notes || "Sem descrição."}
+              </DialogDescription>
+            </DialogHeader>
+            {effectText(opened) && (
+              <p className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-semibold">
+                {effectText(opened)}
+              </p>
+            )}
+            <div className="grid gap-2">
+              {opened.document_id && (
+                <Button className="h-11" onClick={() => setReading(opened)}>
+                  <FileText /> Abrir arquivo
+                </Button>
+              )}
+              {modByKey(opened.mod_key) && (
+                <Button
+                  className="h-11"
+                  onClick={() => {
+                    setOpenId(null);
+                    setModItem(opened);
+                  }}
+                >
+                  <Wrench /> Instalar numa arma
+                </Button>
+              )}
+              {isUsable(opened) && onlyHelpsInScene(opened) && (
+                <Button asChild className="h-11">
+                  <Link to="/combate">
+                    <HeartPulse /> Usar pela tela Agir
+                  </Link>
+                </Button>
+              )}
+              {isUsable(opened) && !onlyHelpsInScene(opened) && (
+                <Button
+                  className="h-11"
+                  onClick={() => {
+                    setOpenId(null);
+                    void handleConsume(opened);
+                  }}
+                >
+                  <Utensils /> Usar
+                </Button>
+              )}
+              {opened.armor_part && (
+                <Button
+                  className="h-11"
+                  variant={opened.equipped ? "outline" : "default"}
+                  onClick={() =>
+                    mutations.updateItem.mutate({ id: opened.id, equipped: !opened.equipped })
+                  }
+                >
+                  <Shield /> {opened.equipped ? "Tirar do corpo" : "Equipar"}
+                </Button>
+              )}
+              {opened.equipped && (
+                <p className="text-sm text-muted-foreground">Para entregar, tire do corpo antes.</p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {/* Arquivo é pista: improvisar gastaria o item da história. */}
+                {!opened.document_id && (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => {
+                      setOpenId(null);
+                      setImproviseItem(opened);
+                    }}
+                  >
+                    <Sparkles /> Improvisar
+                  </Button>
+                )}
+                {!opened.equipped && otherCharacters.length > 0 && (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => {
+                      setOpenId(null);
+                      setTransferItem(opened);
+                      setTransferTargetId(otherCharacters[0]?.id ?? "");
+                    }}
+                  >
+                    <Send /> Entregar
+                  </Button>
+                )}
+              </div>
+            </div>
+            <details className="border-t border-border pt-2">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-muted-foreground">
+                Editar ou jogar fora
+              </summary>
+              <div className="space-y-3 pt-1">
+                {!modByKey(opened.mod_key) && (
+                  <label className="block space-y-1">
+                    <span className="label-caps text-muted-foreground">Nome</span>
+                    <InlineField
+                      label="Nome do item"
+                      value={opened.name}
+                      required
+                      onSave={(v) => mutations.updateItem.mutate({ id: opened.id, name: v })}
+                      className="border-border"
+                    />
+                  </label>
+                )}
+                <label className="block space-y-1">
+                  <span className="label-caps text-muted-foreground">Descrição</span>
+                  <InlineField
+                    multiline
+                    label="Descrição do item"
+                    value={opened.notes}
+                    onSave={(v) => mutations.updateItem.mutate({ id: opened.id, notes: v })}
+                    className="border-border"
+                  />
+                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="label-caps text-muted-foreground">Quantidade</span>
+                  <Stepper
+                    label={`quantidade de ${opened.name}`}
+                    value={opened.quantity}
+                    min={1}
+                    max={999}
+                    onChange={(v) => mutations.updateItem.mutate({ id: opened.id, quantity: v })}
+                  />
+                </div>
+                {!modByKey(opened.mod_key) && (
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="label-caps text-muted-foreground">Sobrevivência</span>
+                    <select
+                      className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                      value={opened.survival_tag ?? ""}
+                      onChange={(e) =>
+                        mutations.updateItem.mutate({ id: opened.id, survival_tag: e.target.value })
+                      }
+                      aria-label={`Efeito de sobrevivência de ${opened.name}`}
+                    >
+                      <option value="">Sem efeito</option>
+                      <option value="Ração">Ração</option>
+                      <option value="Hidratação">Hidratação</option>
+                    </select>
+                  </label>
+                )}
+                {isMaster && (
+                  <ItemBonuses
+                    item={opened}
+                    onSave={(skill_bonuses) =>
+                      mutations.updateItem.mutate({ id: opened.id, skill_bonuses })
+                    }
+                  />
+                )}
+                <Button
+                  variant="ghost"
+                  className="h-11 w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    if (!confirm(`Jogar fora 1 ${opened.name}? Não dá para desfazer.`)) return;
+                    void removeUnit(opened);
+                  }}
+                >
+                  <Trash2 /> Jogar fora{opened.quantity > 1 ? " 1 unidade" : ""}
+                </Button>
+              </div>
+            </details>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {reading && (
+        <DocumentDialog
+          title={reading.name}
+          hint={reading.notes}
+          documentId={reading.document_id}
+          onClose={() => setReading(null)}
+        />
+      )}
+
       <InstallModDialog item={modItem} sheet={sheet} onClose={() => setModItem(null)} />
 
       {/* Modal de Improviso */}
@@ -461,7 +628,8 @@ export function BackpackSection({
               <Sparkles className="size-5 text-primary" /> Uso Criativo: {improviseItem?.name}
             </DialogTitle>
             <DialogDescription>
-              Gaste 1 unidade de {improviseItem?.name} para realizar um feito improvisado na cena.
+              Use {improviseItem?.name} de um jeito diferente na cena. Gasta 1 unidade, mesmo se
+              falhar.
             </DialogDescription>
           </DialogHeader>
 
@@ -469,7 +637,7 @@ export function BackpackSection({
             <div className="space-y-1.5">
               <label className="label-caps text-muted-foreground">Escolha a Perícia</label>
               <Select value={improviseSubskill} onValueChange={setImproviseSubskill}>
-                <SelectTrigger>
+                <SelectTrigger className="h-11">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -509,10 +677,20 @@ export function BackpackSection({
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => setImproviseItem(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setImproviseItem(null)}
+            >
               Cancelar
             </Button>
-            <Button type="button" variant="paint" onClick={handleImproviseRoll} className="gap-2">
+            <Button
+              type="button"
+              variant="paint"
+              onClick={() => void handleImproviseRoll()}
+              className="h-11 gap-2"
+            >
               <Dices className="size-4" /> Rolar 2d6 + Perícia
             </Button>
           </DialogFooter>
@@ -527,7 +705,9 @@ export function BackpackSection({
               <Send className="size-5 text-primary" /> Entregar {transferItem?.name}
             </DialogTitle>
             <DialogDescription>
-              Transfira a posse deste item para outro personagem do grupo.
+              {(transferItem?.quantity ?? 1) > 1
+                ? `Vão todas as ${transferItem?.quantity} unidades para outro personagem.`
+                : "Passe este item para outro personagem."}
             </DialogDescription>
           </DialogHeader>
 
@@ -536,7 +716,7 @@ export function BackpackSection({
               Selecione o Personagem
             </label>
             <Select value={transferTargetId} onValueChange={setTransferTargetId}>
-              <SelectTrigger>
+              <SelectTrigger className="h-11">
                 <SelectValue placeholder="Selecione um aliado..." />
               </SelectTrigger>
               <SelectContent>
@@ -550,7 +730,12 @@ export function BackpackSection({
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => setTransferItem(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setTransferItem(null)}
+            >
               Cancelar
             </Button>
             <Button
@@ -558,7 +743,7 @@ export function BackpackSection({
               variant="paint"
               disabled={!transferTargetId}
               onClick={handleTransferConfirm}
-              className="gap-2"
+              className="h-11 gap-2"
             >
               <Send className="size-4" /> Confirmar Entrega
             </Button>
@@ -566,6 +751,73 @@ export function BackpackSection({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+type ItemKind = "document" | "use" | "gear" | "mod" | "other";
+const KINDS: { key: ItemKind; label: string }[] = [
+  { key: "use", label: "Para usar" },
+  { key: "document", label: "Arquivos" },
+  { key: "gear", label: "Equipamento" },
+  { key: "mod", label: "Melhorias" },
+  { key: "other", label: "Outros" },
+];
+
+const bonusesOf = (it: BackpackItem) =>
+  Object.entries((it.skill_bonuses ?? {}) as Record<string, number>).filter(
+    ([, v]) => Number(v) !== 0,
+  );
+
+function kindOf(it: BackpackItem): ItemKind {
+  if (it.document_id) return "document";
+  if (modByKey(it.mod_key)) return "mod";
+  if (isUsable(it)) return "use";
+  return it.armor_part || bonusesOf(it).length ? "gear" : "other";
+}
+
+const ARMOR_NAMES: Record<string, string> = {
+  head: "cabeça",
+  torso: "tronco",
+  arms: "braços",
+  legs: "pernas",
+};
+
+/** O que o item faz, numa linha; vazio quando ele só conta história. */
+function effectText(it: BackpackItem) {
+  const mod = modByKey(it.mod_key);
+  return [
+    mod ? `${mod.text}, em ${mod.fits}` : "",
+    isUsable(it) && usableText(it) !== "Só pela história" ? usableText(it) : "",
+    it.armor_part
+      ? `Reduz ${it.armor_reduction} de dano: ${ARMOR_NAMES[it.armor_part] ?? it.armor_part}`
+      : "",
+    ...bonusesOf(it).map(
+      ([k, v]) => `${v > 0 ? "+" : ""}${v} ${ALL_SKILLS.find((s) => s.key === k)?.name ?? k}`,
+    ),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const KIND_ICONS = {
+  document: FileText,
+  use: Utensils,
+  gear: Shield,
+  mod: Wrench,
+  other: Package,
+} as const;
+
+function ItemIcon({ item }: { item: BackpackItem }) {
+  const kind = kindOf(item);
+  const Icon = kind === "use" && (item.heal_hp ?? 0) > 0 ? HeartPulse : KIND_ICONS[kind];
+  return (
+    <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-muted">
+      {item.image_url ? (
+        <img src={item.image_url} alt="" className="size-full object-cover" />
+      ) : (
+        <Icon className="size-5 text-primary" />
+      )}
+    </span>
   );
 }
 

@@ -253,6 +253,13 @@
       "when": 1793930000014,
       "tag": "0035_weapon_mods",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793930000015,
+      "tag": "0036_loot_documents",
+      "breakpoints": true
     }
   ]
 }

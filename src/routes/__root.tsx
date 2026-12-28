@@ -15,6 +15,7 @@ import { MasterAuthProvider } from "@/context/MasterAuthContext";
 import { SilentRollToggle } from "@/components/rpg/SilentRollToggle";
 import { RollBurst } from "@/components/rpg/RollBurst";
 import { DilemmaOverlay } from "@/components/rpg/DilemmaOverlay";
+import { DocumentOverlay } from "@/components/rpg/ItemDocument";
 import { SkillWhisperOverlay } from "@/components/rpg/SkillWhisperOverlay";
 import { AudioSyncGlobal } from "@/components/rpg/AudioSyncGlobal";
 import { TopNav } from "@/components/rpg/TopNav";
@@ -147,6 +148,7 @@ function RootComponent() {
         </div>
         <RollBurst />
         <SkillWhisperOverlay />
+        <DocumentOverlay />
         <DilemmaOverlay />
         <AudioSyncGlobal />
         <SilentRollToggle />

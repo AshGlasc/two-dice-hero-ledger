@@ -55,6 +55,8 @@ export type Database = {
           category: string
           character_id: string
           created_at: string
+          document_id: string | null
+          document_seen: boolean
           equipped: boolean
           hand_slot: string
           heal_hp: number
@@ -77,6 +79,8 @@ export type Database = {
           category?: string
           character_id: string
           created_at?: string
+          document_id?: string | null
+          document_seen?: boolean
           equipped?: boolean
           hand_slot?: string
           heal_hp?: number
@@ -99,6 +103,8 @@ export type Database = {
           category?: string
           character_id?: string
           created_at?: string
+          document_id?: string | null
+          document_seen?: boolean
           equipped?: boolean
           hand_slot?: string
           heal_hp?: number
@@ -286,6 +292,7 @@ export type Database = {
           created_at: string
           damage: string | null
           description: string
+          document_id: string | null
           hand_slot: string
           heal_hp: number | null
           heal_sanity: number | null
@@ -314,6 +321,7 @@ export type Database = {
           created_at?: string
           damage?: string | null
           description?: string
+          document_id?: string | null
           hand_slot?: string
           heal_hp?: number | null
           heal_sanity?: number | null
@@ -342,6 +350,7 @@ export type Database = {
           created_at?: string
           damage?: string | null
           description?: string
+          document_id?: string | null
           hand_slot?: string
           heal_hp?: number | null
           heal_sanity?: number | null
@@ -572,6 +581,7 @@ export type Database = {
           id: string
           initiative: number | null
           initiative_bonus: number
+          loot: Json | null
           kind: string
           monster_id: string | null
           moved_round: number | null
@@ -597,6 +607,7 @@ export type Database = {
           id?: string
           initiative?: number | null
           initiative_bonus?: number
+          loot?: Json | null
           kind: string
           monster_id?: string | null
           moved_round?: number | null
@@ -622,6 +633,7 @@ export type Database = {
           id?: string
           initiative?: number | null
           initiative_bonus?: number
+          loot?: Json | null
           kind?: string
           monster_id?: string | null
           moved_round?: number | null
@@ -757,6 +769,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      documents: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          image_url: string
+          link: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          image_url?: string
+          link?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          image_url?: string
+          link?: string
+        }
+        Relationships: []
       }
       gm_notes: {
         Row: {
@@ -929,6 +965,7 @@ export type Database = {
           id: string
           initiative_bonus: number
           intelecto: number
+          loot: Json
           money: number
           motor: number
           name: string
@@ -954,6 +991,7 @@ export type Database = {
           id?: string
           initiative_bonus?: number
           intelecto?: number
+          loot?: Json
           money?: number
           motor?: number
           name: string
@@ -979,6 +1017,7 @@ export type Database = {
           id?: string
           initiative_bonus?: number
           intelecto?: number
+          loot?: Json
           money?: number
           motor?: number
           name?: string

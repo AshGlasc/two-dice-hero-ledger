@@ -6,6 +6,7 @@ import { ArrowLeft, Crown, Dices, Lock, Swords, Trash2 } from "lucide-react";
 import { WhaleBody } from "@/components/rpg/BodyAim";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { InlineField } from "@/components/rpg/InlineField";
+import { SheetLootSection } from "@/components/rpg/Loot";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
 import { MoneyField } from "@/components/rpg/MoneyField";
 import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
@@ -18,6 +19,7 @@ import { useMonsters } from "@/hooks/use-monsters";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { MONSTER_LIMITS } from "@/lib/combat";
 import { parseMonsterAttacks, getSkillLabel } from "@/lib/custom-attacks";
+import { hasLoot } from "@/lib/loot";
 import { logRolls } from "@/lib/roll-log";
 import { monstersQuery } from "@/lib/rpg-queries";
 import { defaultMonsterBodyParts, monsterBodyLabel, monsterBodyType } from "@/lib/monster-body";
@@ -159,12 +161,15 @@ function MonsterPage() {
             onSave={(v) => save({ former_life: v })}
             className="px-1 italic"
           />
-          <MoneyField
-            value={m.money}
-            canEdit={isMaster}
-            onSave={(v) => save({ money: v })}
-            className="mt-1"
-          />
+          {/* O que ele tem no bolso só aparece quando a bolsa cai. */}
+          {isMaster && (
+            <MoneyField
+              value={m.money}
+              canEdit
+              onSave={(v) => save({ money: v })}
+              className="mt-1"
+            />
+          )}
         </div>
       </header>
 
@@ -248,6 +253,11 @@ function MonsterPage() {
           </div>
         </div>
       </section>
+
+      {isMaster && hasLoot(m) && (
+        <SheetLootSection loot={m.loot}
+          money={m.money} onSave={(loot) => save({ loot })} />
+      )}
 
       <section>
         <h2 className="mb-1 text-2xl font-bold uppercase">O que restou da pessoa</h2>

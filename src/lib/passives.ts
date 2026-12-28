@@ -30,18 +30,28 @@ export function levelDamageBonus(level: number | null | undefined) {
   return Math.floor(Math.max(1, level ?? 1) / 2);
 }
 
-export type ChestEntry = { uid: string; catalog_item_id: string; name: string };
+/** Item do catálogo guardado num baú ou carregado por um NPC; com `money`, é dinheiro. */
+export type ChestEntry = { uid: string; catalog_item_id: string; name: string; money?: number };
 
 /** Lê a lista de itens guardados num baú, ignorando entradas inválidas. */
 export function parseChestItems(raw: unknown): ChestEntry[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
-    const e = entry as { uid?: unknown; catalog_item_id?: unknown; name?: unknown };
-    if (typeof e.catalog_item_id !== "string" || typeof e.uid !== "string") return [];
-    return [{ uid: e.uid, catalog_item_id: e.catalog_item_id, name: String(e.name ?? "Item") }];
+    const e = entry as Record<string, unknown>;
+    if (typeof e["catalog_item_id"] !== "string" || typeof e["uid"] !== "string") return [];
+    const money = Number(e["money"]);
+    return [
+      {
+        uid: e["uid"],
+        catalog_item_id: e["catalog_item_id"],
+        name: String(e["name"] ?? "Item"),
+        ...(money > 0 ? { money } : {}),
+      },
+    ];
   });
 }
 
 export const removeChestEntry = (list: ChestEntry[], uid: string) =>
-  list.filter((entry) => entry.uid !== uid);
+  // Só a primeira: dois montes de dinheiro podem ter o mesmo uid.
+  list.filter((_, index) => index !== list.findIndex((entry) => entry.uid === uid));

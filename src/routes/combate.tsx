@@ -40,7 +40,9 @@ import {
 import { fxKindFor, playAttackFx, readFx, type AttackFx } from "@/lib/attack-fx";
 import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
+import { entryName, NpcLootDialog } from "@/components/rpg/Loot";
 import { giveCatalogItem } from "@/lib/give-item";
+import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
@@ -216,6 +218,8 @@ function CombatPage() {
   const { data: monsters } = useSuspenseQuery(monstersQuery);
   const { data: map } = useSuspenseQuery(battleMapQuery);
   const { data: mapItems } = useSuspenseQuery(battleMapItemsQuery);
+  /** Bolsa caída não fecha porta nem corredor: dá para pisar nela. */
+  const solidItems = mapItems.filter((x) => x.icon !== BAG_ICON);
   const myId = getPlayerCharacterId();
   const { data: myBodyParts = [] } = useQuery({
     ...bodyPartsQuery(myId ?? ""),
@@ -241,7 +245,9 @@ function CombatPage() {
   );
   const { data: appSettings } = useQuery(appSettingsQuery);
   /** O que o mestre pode pôr no mapa e nos baús agora. */
-  const deliverable = catalogItems.filter((item) => canDeliver(item, fungusUnlocked(appSettings)));
+  const deliverable = catalogItems
+    .filter((item) => canDeliver(item, fungusUnlocked(appSettings)))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const { isMaster } = useMasterAuth();
   const c = useCombat();
   const saveMap = useBattleMap();
@@ -689,7 +695,7 @@ function CombatPage() {
     }
     const reach = walkReach({ x: owner.pos_x, y: owner.pos_y }, map.cols, map.rows, terrain, 3);
     const taken = occupied();
-    for (const mapItem of mapItems) taken.add(cellKey(mapItem.x, mapItem.y));
+    for (const mapItem of solidItems) taken.add(cellKey(mapItem.x, mapItem.y));
     const cell = cellBeside({ x: owner.pos_x, y: owner.pos_y }, (x, y) =>
       reach.has(cellKey(x, y)) && !taken.has(cellKey(x, y)),
     );
@@ -1342,7 +1348,7 @@ function CombatPage() {
       target.pos_y != null
     ) {
       const blocked = occupied();
-      for (const mapItem of mapItems) blocked.add(cellKey(mapItem.x, mapItem.y));
+      for (const mapItem of solidItems) blocked.add(cellKey(mapItem.x, mapItem.y));
       pushed = pushedCell(
         { x: attacker.pos_x, y: attacker.pos_y },
         { x: target.pos_x, y: target.pos_y },
@@ -1871,10 +1877,120 @@ function CombatPage() {
     toast.success(`${item.name} colocado no mapa.`);
   };
 
+  const npcSheetOf = (x: Combatant) => monsters.find((m) => m.id === x.monster_id);
+
+  /** Itens que só existem na mão de um NPC em cena somem com ele: avisa antes. */
+  const lootWarning = (leaving: Combatant[]) => {
+    const lost = leaving.flatMap((x) =>
+      x.kind === "monster" && x.loot != null
+        ? parseChestItems(x.loot).map((e) => `${entryName(e)} (${x.name})`)
+        : [],
+    );
+    return lost.length
+      ? `\n\nVai sumir junto o que NPCs pegaram ou ainda carregam: ${lost.join(", ")}. Para guardar, cancele e solte no chão pelo botão Pertences.`
+      : "";
+  };
+
+  /** NPC guarda um item do chão entre os pertences dele. */
+  const npcPickup = async (item: (typeof mapItems)[number], npc: Combatant) => {
+    if (item.is_chest) return;
+    if (!hasLoot(npc)) {
+      toast("NPCs ainda não podem guardar itens: falta atualizar o banco.");
+      return;
+    }
+    if (!item.catalog_item_id) {
+      toast("Só personagens podem pegar essa arma do chão.");
+      return;
+    }
+    const entry = newEntry({ id: item.catalog_item_id, name: item.name });
+    const { data: gone, error } = await supabase
+      .from("battle_map_items")
+      .delete()
+      .eq("id", item.id)
+      .select("id");
+    if (error || !gone.length) {
+      toast.error(error ? `Não foi possível pegar o item: ${error.message}` : "O item já foi coletado.");
+      return;
+    }
+    try {
+      await changeLoot(npc.id, npcSheetOf(npc), (list) => [...list, entry]);
+      toast.success(`${npc.name} pegou ${item.name}.`);
+    } catch (failure) {
+      const { error: restoreError } = await supabase.from("battle_map_items").insert(item);
+      if (restoreError) console.error("O item não voltou ao mapa.", restoreError);
+      toast.error((failure as Error).message);
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+      void qc.invalidateQueries({ queryKey: ["combat"] });
+    }
+  };
+
+  /** Tira do NPC e só então entrega; se a entrega falhar, volta para ele. */
+  const moveLoot = async (npc: Combatant, entries: ChestEntry[], deliver: () => Promise<void>) => {
+    const uids = new Set(entries.map((x) => x.uid));
+    const sheet = npcSheetOf(npc);
+    const taken = await changeLoot(npc.id, sheet, (list) => {
+      const rest = list.filter((x) => !uids.has(x.uid));
+      return rest.length === list.length - entries.length ? rest : null;
+    });
+    try {
+      if (!taken) throw new Error("Os pertences mudaram em outra tela. Tente de novo.");
+      await deliver().catch(async (error: unknown) => {
+        await changeLoot(npc.id, sheet, (list) => [...list, ...entries]);
+        throw error;
+      });
+    } finally {
+      for (const key of ["combat", "battle_map_items", "group"])
+        void qc.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
+  const giveLoot = (npc: Combatant, entry: ChestEntry, characterId: string) =>
+    moveLoot(npc, [entry], async () => {
+      await deliverEntry(entry, characterId, catalogItems);
+      const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
+      void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
+      toast.success(`${npc.name} deu ${entryName(entry)} para ${who}.`);
+      void logCombatEvent(npc, `${npc.name} deu ${entryName(entry)} para ${who}.`);
+    });
+
+  const dropLoot = (npc: Combatant, entries: ChestEntry[]) =>
+    moveLoot(npc, entries, async () => {
+      // Já tem bolsa nesta casa: junta nela em vez de empilhar várias iguais.
+      const bag = mapItems.find(
+        (x) => x.icon === BAG_ICON && x.x === npc.pos_x && x.y === npc.pos_y,
+      );
+      if (bag) {
+        // uid novo: dois NPCs da mesma ficha trazem itens com o mesmo uid.
+        const added = entries.map((e) => ({ ...e, uid: crypto.randomUUID() }));
+        const { data: still, error: readError } = await supabase
+          .from("battle_map_items")
+          .select("id")
+          .eq("id", bag.id)
+          .maybeSingle();
+        if (readError) throw readError;
+        if (still) {
+          await updateChest(bag.id, (list) => [...list, ...added]);
+          return;
+        }
+      }
+      const { error } = await supabase.from("battle_map_items").insert({
+        name: `Pertences de ${npc.name}`,
+        icon: BAG_ICON,
+        x: npc.pos_x!,
+        y: npc.pos_y!,
+        is_chest: true,
+        collectible: true,
+        movable: false,
+        chest_items: entries,
+      });
+      if (error) throw error;
+    });
+
   const pickupMapItem = async (itemId: string, tokenId: string) => {
     const item = mapItems.find((entry) => entry.id === itemId);
     const combatant = combat.combatants.find((entry) => entry.id === tokenId);
-    if (!item || !combatant || combatant.kind !== "character" || !combatant.character_id) return;
+    if (!item || !combatant) return;
     if (
       combatant.pos_x == null ||
       combatant.pos_y == null ||
@@ -1885,6 +2001,10 @@ function CombatPage() {
     }
     if (!mine(combatant)) {
       toast.error("Você não pode pegar itens com esse personagem.");
+      return;
+    }
+    if (combatant.kind !== "character" || !combatant.character_id) {
+      if (isMaster) await npcPickup(item, combatant);
       return;
     }
     if (item.is_chest) {
@@ -1984,25 +2104,21 @@ function CombatPage() {
       void logCombatEvent(combatant, `${combatant.name} pegou ${item.name} do chão.`);
       return;
     }
-    const { error: insertError } = await supabase.from("backpack_items").insert({
-      character_id: combatant.character_id,
-      catalog_item_id: catalogItem?.id ?? item.catalog_item_id,
-      name: catalogItem?.name ?? item.name,
-      notes: catalogItem?.description ?? "",
-      category: catalogItem?.category ?? "equipment",
-      quantity: 1,
-      skill_bonuses: catalogItem?.skill_bonuses ?? {},
-      heal_hp: catalogItem?.heal_hp ?? 0,
-      restore_energy: catalogItem?.restore_energy ?? 0,
-      temp_shield: catalogItem?.temp_shield ?? 0,
-      survival_tag: catalogItem?.survival_tag ?? "",
-      image_url: catalogItem?.image_url ?? item.image_url,
-      armor_part: catalogItem?.armor_part ?? "",
-      armor_reduction: catalogItem?.armor_reduction ?? 0,
-      hand_slot: catalogItem?.hand_slot ?? "none",
-      equipped: false,
-      ...(catalogItem?.mod_key ? { mod_key: catalogItem.mod_key } : {}),
-    });
+    const { where, error: insertError } = catalogItem
+      ? await giveCatalogItem(catalogItem, combatant.character_id).then(
+          (place) => ({ where: place, error: null }),
+          (error: Error) => ({ where: "backpack" as const, error }),
+        )
+      : {
+          where: "backpack" as const,
+          error: (
+            await supabase.from("backpack_items").insert({
+              character_id: combatant.character_id,
+              name: item.name,
+              image_url: item.image_url,
+            })
+          ).error,
+        };
     if (insertError) {
       const { error: restoreError } = await supabase.from("battle_map_items").insert(item);
       if (restoreError)
@@ -2013,7 +2129,10 @@ function CombatPage() {
     }
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
-    toast.success(`${item.name} guardado na mochila.`);
+    void qc.invalidateQueries({ queryKey: ["sheet", combatant.character_id] });
+    toast.success(`${item.name} foi para ${where === "weapon" ? "as armas" : "a mochila"}.`, {
+      ...(catalogItem?.description ? { description: catalogItem.description } : {}),
+    });
     void logCombatEvent(combatant, `${combatant.name} pegou ${item.name}.`);
   };
 
@@ -2079,11 +2198,7 @@ function CombatPage() {
     const chest = mapItems.find((entry) => entry.id === chestId);
     const catalogItem = catalogItems.find((entry) => entry.id === catalogItemId);
     if (!chest || !catalogItem) return;
-    const entry: ChestEntry = {
-      uid: crypto.randomUUID(),
-      catalog_item_id: catalogItem.id,
-      name: catalogItem.name,
-    };
+    const entry = newEntry(catalogItem);
     try {
       await changeChest(chestId, (list) => [...list, entry]);
     } catch (error) {
@@ -2091,7 +2206,8 @@ function CombatPage() {
     }
   };
 
-  const takeFromChest = async (chestId: string, entry: ChestEntry, characterId: string) => {
+  /** Devolve o que o personagem conseguiu levar. */
+  const takeFromChest = async (chestId: string, entries: ChestEntry[], characterId: string) => {
     const tokenId = chestView?.tokenId ?? null;
     const combatant = combat.combatants.find((x) => x.id === tokenId);
     if (
@@ -2102,42 +2218,82 @@ function CombatPage() {
       toast.error("Aguarde seu turno para pegar itens do baú.");
       return;
     }
-    let catalogItem = catalogItems.find((x) => x.id === entry.catalog_item_id);
-    if (!catalogItem) {
-      const { data } = await supabase
-        .from("catalog_items")
-        .select("*")
-        .eq("id", entry.catalog_item_id)
-        .maybeSingle();
-      catalogItem = data ?? undefined;
-    }
-    if (!catalogItem) {
-      toast.error("Esse item foi apagado do catálogo.");
+    const bag = mapItems.find((x) => x.id === chestId);
+    if (
+      !isMaster &&
+      bag &&
+      (combatant?.pos_x == null ||
+        combatant.pos_y == null ||
+        gridDistance(combatant.pos_x, combatant.pos_y, bag.x, bag.y) > 1)
+    ) {
+      toast.error("Você se afastou. Chegue ao lado para pegar.");
       return;
     }
+    const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
+    const got: string[] = [];
+    let where: Awaited<ReturnType<typeof deliverEntry>> = "backpack";
     try {
-      // Primeiro tira do baú (só um jogador consegue), depois entrega.
-      const taken = await changeChest(chestId, (list) =>
-        list.some((x) => x.uid === entry.uid) ? removeChestEntry(list, entry.uid) : null,
-      );
-      if (!taken) {
-        toast("Alguém já pegou esse item.");
-        return;
+      for (const entry of entries) {
+        // Primeiro tira do baú (só um jogador consegue), depois entrega.
+        const taken = await changeChest(chestId, (list) =>
+          list.some((x) => x.uid === entry.uid) ? removeChestEntry(list, entry.uid) : null,
+        );
+        if (!taken) {
+          toast(`Alguém já pegou ${entryName(entry)}.`);
+          continue;
+        }
+        where = await deliverEntry(entry, characterId, catalogItems).catch(async (error: unknown) => {
+          // A entrega falhou: devolve ao baú para o item não sumir.
+          await changeChest(chestId, (list) => [...list, entry]).catch(async (gone: unknown) => {
+            // Outro jogador esvaziou e a bolsa sumiu nesse meio tempo: ela volta com o item.
+            if (!bag) throw gone;
+            const { error: failed } = await supabase
+              .from("battle_map_items")
+              .insert({ ...bag, chest_items: [entry] });
+            if (failed) throw gone;
+          });
+          throw error;
+        });
+        got.push(entryName(entry));
       }
-      const where = await giveCatalogItem(catalogItem, characterId).catch(async (error: unknown) => {
-        // A entrega falhou: devolve ao baú para o item não sumir.
-        await changeChest(chestId, (list) => [...list, entry]);
-        throw error;
-      });
-      const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
-      void qc.invalidateQueries({ queryKey: ["group"] });
-      void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
-      toast.success(`${entry.name} foi para ${where === "weapon" ? "as armas" : "a mochila"} de ${who}.`);
-      if (combatant) void logCombatEvent(combatant, `${who} pegou ${entry.name} do baú.`);
     } catch (error) {
       toast.error(`Não foi possível pegar o item: ${(error as Error).message}`);
     }
+    if (got.length === 0) return;
+    void qc.invalidateQueries({ queryKey: ["group"] });
+    void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
+    const place = { money: "a carteira", weapon: "as armas", backpack: "a mochila" }[where];
+    toast.success(
+      got.length === 1 ? `${got[0]} foi para ${place} de ${who}.` : `${who} pegou ${got.join(", ")}.`,
+    );
+    const from = bag?.icon === BAG_ICON ? `(${bag.name})` : "do baú";
+    if (combatant) void logCombatEvent(combatant, `${who} pegou ${got.join(", ")} ${from}.`);
+    if (bag?.icon === BAG_ICON) {
+      // Bolsa vazia sai do mapa; se alguém pôs algo nela agora, ela fica.
+      const { data: gone } = await supabase
+        .from("battle_map_items")
+        .delete()
+        .eq("id", chestId)
+        .eq("chest_items", "[]")
+        .select("id");
+      if (gone?.length) {
+        setChestView(null);
+        void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+      }
+    }
   };
+
+  /** Avisa a mesa quando alguém cai e deixa os pertences, se a casa não estiver na névoa. */
+  const knownBags = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const bags = mapItems.filter((x) => x.icon === BAG_ICON);
+    const before = knownBags.current;
+    knownBags.current = new Set(bags.map((x) => x.id));
+    if (!before) return;
+    for (const x of bags)
+      if (!before.has(x.id) && (isMaster || !(map.fog as Record<string, unknown>)[cellKey(x.x, x.y)]))
+        toast(`${x.name} no chão. Chegue ao lado para revistar.`);
+  }, [mapItems, isMaster, map.fog]);
 
   const pushMapItem = async (itemId: string, tokenId: string) => {
     const item = mapItems.find((entry) => entry.id === itemId);
@@ -2196,7 +2352,7 @@ function CombatPage() {
       const occupiedCells = occupied();
       if (who?.pos_x != null && who.pos_y != null)
         occupiedCells.delete(cellKey(who.pos_x, who.pos_y));
-      for (const mapItem of mapItems) occupiedCells.add(cellKey(mapItem.x, mapItem.y));
+      for (const mapItem of solidItems) occupiedCells.add(cellKey(mapItem.x, mapItem.y));
       if (!canMoveTo(x, y, map.cols, map.rows, terrain, occupiedCells)) {
         toast.error("Essa casa está fora do mapa, bloqueada ou ocupada.");
         return;
@@ -2485,7 +2641,7 @@ function CombatPage() {
               <Button
                 size="sm"
                 variant="destructive"
-                onClick={() => confirm("Encerrar combate?") && c.end.mutate()}
+                onClick={() => confirm(`Encerrar combate?${lootWarning(combat.combatants)}`) && c.end.mutate()}
               >
                 <X /> Encerrar
               </Button>
@@ -2551,7 +2707,9 @@ function CombatPage() {
                   }
                   onCompanion={() => {
                     if (myCompanionToken) {
-                      if (!inFight)
+                      if (parseChestItems(myCompanionToken.loot).length > 0)
+                        toast(`${myCompanionToken.name} ainda carrega algo desta cena. Fale com o mestre.`);
+                      else if (!inFight)
                         void companionTap(() => c.remove.mutateAsync(myCompanionToken.id));
                     } else if (myCombatant) void companionTap(() => callCompanion(myCombatant));
                   }}
@@ -3057,6 +3215,23 @@ function CombatPage() {
                       ))}
                     {renderWounds(x)}
                     {renderCustomConditions(x)}
+                    {isMaster && x.kind === "monster" && hasLoot(x) && (
+                      <NpcLootDialog
+                        name={x.name}
+                        entries={lootOf(x, npcSheetOf(x))}
+                        deliverable={deliverable}
+                        characters={group.characters}
+                        onMap={x.pos_x != null && x.pos_y != null}
+                        keeps={!!companionOwner(x, group.characters)}
+                        change={(fn) =>
+                          changeLoot(x.id, npcSheetOf(x), fn).finally(() =>
+                            qc.invalidateQueries({ queryKey: ["combat"] }),
+                          )
+                        }
+                        onGive={(entry, characterId) => giveLoot(x, entry, characterId)}
+                        onDrop={(entries) => dropLoot(x, entries)}
+                      />
+                    )}
                   </div>
                   {isMaster && (
                     <>
@@ -3100,7 +3275,10 @@ function CombatPage() {
                       size="icon"
                       variant="ghost"
                       className="size-8"
-                      onClick={() => c.remove.mutate(x.id)}
+                      onClick={() => {
+                        const warning = lootWarning([x]);
+                        if (!warning || confirm(`Tirar ${x.name} da cena?${warning}`)) c.remove.mutate(x.id);
+                      }}
                       aria-label="Remover"
                     >
                       <Trash2 />
@@ -3412,7 +3590,7 @@ function CombatPage() {
               defender.pos_x != null && defender.pos_y != null && foe.pos_x != null && foe.pos_y != null
                 ? (() => {
                   const occ = occupied();
-                  for (const mapItem of mapItems) occ.add(cellKey(mapItem.x, mapItem.y));
+                  for (const mapItem of solidItems) occ.add(cellKey(mapItem.x, mapItem.y));
                   return intimidationRetreatCell(
                     { x: foe.pos_x, y: foe.pos_y },
                     { x: defender.pos_x, y: defender.pos_y },
@@ -3550,8 +3728,8 @@ function CombatPage() {
               catalogItems={catalogItems}
               deliverable={deliverable}
               takers={takers}
-              onTake={async (entry, characterId) => {
-                if (chest) await takeFromChest(chest.id, entry, characterId);
+              onTake={async (entries, characterId) => {
+                if (chest) await takeFromChest(chest.id, entries, characterId);
               }}
               onAdd={(catalogItemId) => chest && void addToChest(chest.id, catalogItemId)}
               onRemove={(uid) =>

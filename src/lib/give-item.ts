@@ -3,6 +3,17 @@ import type { Tables } from "@/integrations/supabase/types";
 
 export type CatalogItemRow = Tables<"catalog_items">;
 
+const sameItem = (x: Tables<"backpack_items">, item: CatalogItemRow) =>
+  !x.document_id &&
+  x.name === item.name &&
+  x.notes === item.description &&
+  x.image_url === item.image_url &&
+  (x.heal_hp ?? 0) === (item.heal_hp ?? 0) &&
+  (x.restore_energy ?? 0) === (item.restore_energy ?? 0) &&
+  (x.temp_shield ?? 0) === (item.temp_shield ?? 0) &&
+  (x.survival_tag ?? "") === (item.survival_tag ?? "") &&
+  JSON.stringify(x.skill_bonuses ?? {}) === JSON.stringify(item.skill_bonuses ?? {});
+
 /** Entrega um item do catálogo a um personagem: armas vão para o arsenal, o resto para a mochila. */
 export async function giveCatalogItem(item: CatalogItemRow, characterId: string) {
   if (item.category === "weapon") {
@@ -24,6 +35,26 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     if (error) throw error;
     return "weapon" as const;
   }
+  // Consumível repetido junta na mesma linha da mochila em vez de encher a lista.
+  if (item.category === "consumable" && !item.document_id) {
+    const { data: same } = await supabase
+      .from("backpack_items")
+      .select("*")
+      .eq("character_id", characterId)
+      .eq("catalog_item_id", item.id);
+    // Só junta com cópia igual: a mochila guarda o efeito de quando o item foi entregue.
+    const row = same?.find((x) => sameItem(x, item));
+    if (row) {
+      const { data, error } = await supabase
+        .from("backpack_items")
+        .update({ quantity: row.quantity + 1 })
+        .eq("id", row.id)
+        .eq("quantity", row.quantity)
+        .select("id");
+      if (error) throw error;
+      if (data.length) return "backpack" as const;
+    }
+  }
   const { error } = await supabase.from("backpack_items").insert({
     character_id: characterId,
     catalog_item_id: item.id,
@@ -42,6 +73,7 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     hand_slot: item.hand_slot,
     equipped: false,
     ...(item.mod_key ? { mod_key: item.mod_key } : {}),
+    ...(item.document_id ? { document_id: item.document_id } : {}),
   });
   if (error) throw error;
   return "backpack" as const;

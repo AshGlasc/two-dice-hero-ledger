@@ -31,6 +31,16 @@ export const charactersQuery = queryOptions({
   },
 });
 
+/** Catálogo em ordem alfabética, para as listas de escolha. */
+export const catalogQuery = queryOptions({
+  queryKey: ["catalog_items", "names"],
+  queryFn: async () => {
+    const { data, error } = await supabase.from("catalog_items").select("*").order("name");
+    if (error) throw error;
+    return data;
+  },
+});
+
 export const sheetQueryKey = (id: string) => ["sheet", id] as const;
 
 export const sheetQuery = (id: string) =>

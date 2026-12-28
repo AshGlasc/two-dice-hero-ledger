@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 // Ordem respeita dependências: pais antes dos filhos.
 const TABLES = [
-  "app_settings", "gm_notes", "monsters", "characters", "catalog_items",
+  "app_settings", "gm_notes", "monsters", "characters", "documents", "catalog_items",
   "character_skills", "body_parts", "weapons", "backpack_items",
   "battle_map", "battle_map_items", "map_clue_finds", "map_layouts", "regional_maps", "regional_map_pins",
   "combatants", "combat_state",
@@ -41,6 +41,8 @@ async function readAll(table: Table) {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from(table).select("*").order("id").range(from, from + PAGE - 1);
+    // Tabela que ainda não existe neste banco (migração pendente): nada para guardar.
+    if (error?.code === "PGRST205" || error?.code === "42P01") return rows;
     if (error) throw new Error(`${table}: ${error.message}`);
     rows.push(...((data ?? []) as Row[]));
     if ((data?.length ?? 0) < PAGE) return rows;

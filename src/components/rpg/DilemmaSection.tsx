@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Scale, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,20 +36,13 @@ import {
 } from "@/lib/dilemmas";
 import { appSettingsQuery } from "@/lib/difficulty";
 import { formatMoney } from "@/lib/phone";
+import { catalogQuery } from "@/lib/rpg-queries";
 import { canDeliver, fungusUnlocked } from "@/lib/weapon-mods";
 import { ATTRIBUTES, ALL_SKILLS } from "@/lib/skills";
 
 type Person = { id: string; name: string };
 const FIELD = "h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-sm";
 
-const itemNamesQuery = queryOptions({
-  queryKey: ["catalog_items", "names"],
-  queryFn: async () => {
-    const { data, error } = await supabase.from("catalog_items").select("*").order("name");
-    if (error) throw error;
-    return data;
-  },
-});
 
 /** Mestre: criar dilemas, acompanhar votos e lembrar dos preços a cobrar. */
 export function DilemmaSection({ characters }: { characters: Person[] }) {
@@ -371,7 +364,7 @@ function DilemmaEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { data: catalog = [] } = useQuery(itemNamesQuery);
+  const { data: catalog = [] } = useQuery(catalogQuery);
   const { data: settings } = useQuery(appSettingsQuery);
   /** Peça trancada fica de fora, menos a que este dilema já promete. */
   const itemsFor = (chosen: string) =>
