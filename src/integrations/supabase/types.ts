@@ -430,6 +430,7 @@ export type Database = {
           psique: number
           sanity_current: number
           sanity_max: number
+          died_at: string | null
           scars: string[]
           skill_points: number
           thirst_state: string | null
@@ -460,6 +461,7 @@ export type Database = {
           psique?: number
           sanity_current?: number
           sanity_max?: number
+          died_at?: string | null
           scars?: string[]
           skill_points?: number
           thirst_state?: string | null
@@ -490,6 +492,7 @@ export type Database = {
           psique?: number
           sanity_current?: number
           sanity_max?: number
+          died_at?: string | null
           scars?: string[]
           skill_points?: number
           thirst_state?: string | null
@@ -576,6 +579,7 @@ export type Database = {
           custom_conditions: Json | null
           defending: boolean
           defense: number | null
+          downed: Json | null
           hp_current: number | null
           hp_max: number | null
           id: string
@@ -602,6 +606,7 @@ export type Database = {
           custom_conditions?: Json | null
           defending?: boolean
           defense?: number | null
+          downed?: Json | null
           hp_current?: number | null
           hp_max?: number | null
           id?: string
@@ -628,6 +633,7 @@ export type Database = {
           custom_conditions?: Json | null
           defending?: boolean
           defense?: number | null
+          downed?: Json | null
           hp_current?: number | null
           hp_max?: number | null
           id?: string

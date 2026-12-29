@@ -29,6 +29,7 @@ type CharacterPatch = Partial<
     | "sanity_max"
     | "energia_atual"
     | "energia_maxima"
+    | "died_at"
     | "vicio"
     | "conforto"
     | "hunger_state"

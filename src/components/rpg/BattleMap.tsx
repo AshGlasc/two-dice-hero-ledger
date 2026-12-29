@@ -247,6 +247,7 @@ export function BattleMap({
     if (isMaster) return true;
     if (!myCharacterId) return false;
     if (t.characterId !== myCharacterId && t.controllerId !== myCharacterId) return false;
+    if (t.out) return false; // no chão ninguém anda
     return !combatActive || currentCombatantId === t.id;
   };
   /** Escolhido com um toque no rosto. */
@@ -1147,6 +1148,7 @@ export function BattleMap({
                     ? (() => {
                         const currentToken = tokens.find((t) => t.id === currentCombatantId);
                         if (currentToken && myCharacterId) {
+                          if (currentToken.out) return `${currentToken.name}: no chão, sem movimento.`;
                           if (currentToken.characterId === myCharacterId)
                             return "Turno ativo: selecionar o personagem e a casa de destino.";
                           if (currentToken.controllerId === myCharacterId)

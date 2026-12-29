@@ -260,6 +260,13 @@
       "when": 1793930000015,
       "tag": "0036_loot_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793930000016,
+      "tag": "0037_downed",
+      "breakpoints": true
     }
   ]
 }

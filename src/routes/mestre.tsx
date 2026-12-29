@@ -406,10 +406,12 @@ function PartyRestButton({ group }: { group: GroupData }) {
       // 2. Quem está em combate recupera 2 PV (o PV só existe em combate)
       const { data: fighters, error: readError } = await supabase
         .from("combatants")
-        .select("id, hp_current, hp_max")
+        .select("*")
         .eq("kind", "character");
       if (readError) throw readError;
       for (const fighter of fighters) {
+        // Quem está no chão não levanta dormindo: precisa de socorro.
+        if ((fighter.hp_current ?? 0) <= 0 && fighter.downed) continue;
         const max = fighter.hp_max ?? 0;
         const next = changeHp(fighter.hp_current ?? 0, 2, max);
         if (next === fighter.hp_current) continue;

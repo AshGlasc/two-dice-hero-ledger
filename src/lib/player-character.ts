@@ -57,6 +57,8 @@ export function checkCanCreateCharacter(
   }
 
   const existing = characters.find((c) => c.id === myId);
+  // Morte permanente libera um personagem novo.
+  if (existing?.died_at) return { allowed: true };
   if (existing) {
     return { allowed: false, existingCharacter: existing };
   }

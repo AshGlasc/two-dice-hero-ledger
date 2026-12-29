@@ -111,7 +111,8 @@ export function NewCharacterDialog() {
                 Limite de Personagem
               </DialogTitle>
             </div>
-            <DialogDescription className="space-y-2 pt-2 text-sm text-foreground/90">
+            <DialogDescription asChild>
+              <div className="space-y-2 pt-2 text-sm text-foreground/90">
               <p>
                 Jogadores podem criar apenas <strong>1 personagem por vez</strong> nesta mesa. O
                 mestre da mesa não possui essa restrição.
@@ -126,6 +127,7 @@ export function NewCharacterDialog() {
                 {existing.concept && (
                   <p className="text-xs italic text-muted-foreground">{existing.concept}</p>
                 )}
+              </div>
               </div>
             </DialogDescription>
           </DialogHeader>

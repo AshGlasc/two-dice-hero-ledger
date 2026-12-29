@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { BackpackItem } from "@/lib/rpg-queries";
 import { maxEnergyFor } from "@/lib/survival";
 
 /** Gasta 1 unidade só se a quantidade ainda é a que o jogador viu; `false` se mudou em outra tela. */
@@ -12,6 +13,18 @@ export async function spendUnit(item: { id: string; quantity: number }): Promise
     .select("id");
   if (error) throw error;
   return data.length > 0;
+}
+
+/** Devolve a unidade gasta quando o efeito não aconteceu. */
+export async function refundUnit(item: BackpackItem) {
+  const rows = supabase.from("backpack_items");
+  const { error } = await (item.quantity > 1
+    ? rows
+        .update({ quantity: item.quantity })
+        .eq("id", item.id)
+        .eq("quantity", item.quantity - 1)
+    : rows.insert(item));
+  if (error) console.error("Falha ao devolver o item.", error);
 }
 
 /**

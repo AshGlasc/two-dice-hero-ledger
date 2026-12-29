@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { Backpack, Brain, ChevronDown, Printer, Swords, Trash2, Users } from "lucide-react";
+import { Backpack, Brain, ChevronDown, Printer, Skull, Swords, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -193,6 +193,30 @@ function CharacterPage() {
           />
           <h1 className="mb-6 mt-3 text-4xl font-bold uppercase print:hidden">Mochila</h1>
         </>
+      )}
+
+      {character.died_at && (
+        <div
+          role="status"
+          className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-destructive bg-destructive/10 p-3"
+        >
+          <Skull className="size-5 text-destructive" />
+          <span className="font-display text-xl font-bold uppercase text-destructive">Morto</span>
+          <span className="text-sm text-muted-foreground">A história continua sem este personagem.</span>
+          {/* Em cena, quem desfaz é o Combate: lá o corpo também precisa levantar. */}
+          {isMaster && !fighter && (
+            <Button
+              variant="outline"
+              className="ml-auto h-11 print:hidden"
+              onClick={() => {
+                if (confirm(`Trazer ${character.name} de volta à vida?`))
+                  mutations.updateCharacter.mutate({ died_at: null });
+              }}
+            >
+              Trazer de volta
+            </Button>
+          )}
+        </div>
       )}
 
       {!backpackView && !isMaster && (

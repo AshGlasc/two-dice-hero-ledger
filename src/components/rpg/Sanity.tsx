@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { sequelasOf } from "@/lib/downed";
 import type { Character } from "@/lib/rpg-queries";
 import {
   needsScar,
@@ -166,17 +167,23 @@ function ScarPicker({ character }: { character: Character }) {
   );
 }
 
+/** Cicatrizes da mente e sequelas do corpo, com o efeito já escrito. */
+const marksOf = (character: Character) => [
+  ...scarsOf(character).map((s) => ({ ...s, effect: scarEffect(s) })),
+  ...sequelasOf(character).map((s) => ({ ...s, effect: `−1 ${skillName(s.down)}` })),
+];
+
 /** Na ficha: só aparece para quem já tem alguma. */
 export function ScarList({ character }: { character: Character }) {
-  const scars = scarsOf(character);
-  if (scars.length === 0) return null;
+  const marks = marksOf(character);
+  if (marks.length === 0) return null;
   return (
     <div className="mt-3 rounded-md border border-border/60 bg-card/60 p-2.5 text-sm">
-      <p className="px-1 font-semibold">Cicatrizes da mente</p>
+      <p className="px-1 font-semibold">Cicatrizes e sequelas</p>
       <ul className="mt-1 space-y-1 px-1">
-        {scars.map((s) => (
+        {marks.map((s) => (
           <li key={s.key}>
-            <span className="font-semibold text-primary">{s.name}</span>: {scarEffect(s)}.{" "}
+            <span className="font-semibold text-primary">{s.name}</span>: {s.effect}.{" "}
             <span className="italic text-muted-foreground">{s.text}</span>
           </li>
         ))}
@@ -195,13 +202,13 @@ export function MasterSanity({ character }: { character: Character }) {
     await changeSanity(character.id, delta, delta < 0 ? "abalo" : "calma");
     setBusy(false);
   };
-  const removeScar = async (scar: Scar) => {
-    if (!confirm(`Apagar a cicatriz ${scar.name} de ${character.name}?`)) return;
+  const removeScar = async (scar: { key: string; name: string }) => {
+    if (!confirm(`Apagar a marca ${scar.name} de ${character.name}?`)) return;
     try {
       await eraseScar(character.id, scar);
     } catch (error) {
       toast.error(
-        `Não foi possível apagar a cicatriz: ${error instanceof Error ? error.message : "erro desconhecido"}`,
+        `Não foi possível apagar a marca: ${error instanceof Error ? error.message : "erro desconhecido"}`,
       );
     }
   };
@@ -234,15 +241,15 @@ export function MasterSanity({ character }: { character: Character }) {
         </span>
       </div>
       {waiting && <p className="text-warning">O jogador está escolhendo uma cicatriz.</p>}
-      {scarsOf(character).length > 0 && (
+      {marksOf(character).length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-muted-foreground">Cicatrizes:</span>
-          {scarsOf(character).map((s) => (
+          <span className="text-muted-foreground">Marcas:</span>
+          {marksOf(character).map((s) => (
             <button
               key={s.key}
               type="button"
-              title={scarEffect(s)}
-              aria-label={`Apagar a cicatriz ${s.name}`}
+              title={s.effect}
+              aria-label={`Apagar a marca ${s.name}`}
               onClick={() => void removeScar(s)}
               className="inline-flex min-h-7 items-center gap-1 rounded-sm border border-border px-1.5 text-xs hover:border-destructive"
             >

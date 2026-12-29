@@ -118,7 +118,18 @@ export async function takeScar(character: { id: string; name: string }, scar: Sc
   return true;
 }
 
-export async function eraseScar(characterId: string, scar: Scar) {
+/** Junta uma sequela às marcas da ficha, a partir da lista que está no banco. */
+export async function addSequela(characterId: string, key: string) {
+  const scars = await freshScars(characterId);
+  if (scars.includes(key)) return;
+  const { error } = await supabase
+    .from("characters")
+    .update({ scars: [...scars, key] })
+    .eq("id", characterId);
+  if (error) throw new Error(error.message);
+}
+
+export async function eraseScar(characterId: string, scar: { key: string }) {
   const scars = await freshScars(characterId);
   const { error } = await supabase
     .from("characters")

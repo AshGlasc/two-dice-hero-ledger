@@ -1,3 +1,4 @@
+import { sequelasOf } from "@/lib/downed";
 import { ALL_SKILLS } from "@/lib/skills";
 
 export const SANITY_MAX = 6;
@@ -70,7 +71,8 @@ export type Scar = (typeof SCARS)[number];
 export const scarsOf = (c: Mind): Scar[] => SCARS.filter((s) => c.scars?.includes(s.key));
 
 export const scarBonus = (c: Mind, skillKey: string) =>
-  scarsOf(c).reduce((sum, s) => sum + (s.up === skillKey ? 1 : s.down === skillKey ? -1 : 0), 0);
+  scarsOf(c).reduce((sum, s) => sum + (s.up === skillKey ? 1 : s.down === skillKey ? -1 : 0), 0) -
+  sequelasOf(c).filter((s) => s.down === skillKey).length;
 
 /** Chegou a zero e ainda não escolheu. Sem a migração 0031 não há onde guardar a escolha. */
 export const needsScar = (c: Mind) => sanityOf(c) === 0 && Array.isArray(c.scars);

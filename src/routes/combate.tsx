@@ -24,7 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { ActPanel, type Actor } from "@/components/rpg/ActPanel";
+import { ActPanel, type Actor, type Fallen } from "@/components/rpg/ActPanel";
 import { MasterEye } from "@/components/rpg/Eye";
 import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { AttackDialog, type AttackTarget } from "@/components/rpg/AttackDialog";
@@ -42,7 +42,25 @@ import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
 import { entryName, NpcLootDialog } from "@/components/rpg/Loot";
 import { giveCatalogItem } from "@/lib/give-item";
-import { feedCharacter, spendUnit } from "@/lib/spend-item";
+import {
+  afterTry,
+  causeOf,
+  DOWNED_ROUNDS,
+  DOWNED_ROUNDS_CRIT,
+  downedText,
+  HELP_SKILL,
+  isDead,
+  itemAtRisk,
+  parseDowned,
+  RESIST_SKILL,
+  SAVE_DIFFICULTY,
+  sequelaFor,
+  sequelasOf,
+  type Downed,
+} from "@/lib/downed";
+import { infectedMonster } from "@/lib/infected";
+import { addSequela, changeSanity } from "@/lib/sanity-actions";
+import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
 import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
@@ -100,6 +118,7 @@ import {
   monsterMoveRange,
   nextTurn,
   playerCombatStats,
+  outOfTurn,
   previousTurn,
   rollDamage,
   rollHit,
@@ -141,7 +160,6 @@ import {
   monsterBodyTargetOptions,
   monsterBodyType,
 } from "@/lib/monster-body";
-import { changeSanity } from "@/lib/sanity-actions";
 import {
   canDeliver,
   fungusUnlocked,
@@ -299,8 +317,12 @@ function CombatPage() {
   const seenPresencePrompts = useRef(new Set<string>());
 
   const order = sortByInitiative(combat.combatants);
-  const slots = order.map((x) => ({ id: x.id, out: x.kind === "monster" && x.hp_current <= 0 }));
+  const slots = order.map((x) => ({ id: x.id, out: outOfTurn(x) }));
   const { state } = combat;
+  /** Estado de quem está em 0 PV; null para quem está de pé, monstros e bancos sem a regra. */
+  const clock = combat.state.active ? combat.state.round : null;
+  const downedOf = (x: Combatant) =>
+    x.kind === "character" && (x.hp_current ?? 0) <= 0 ? parseDowned(x.downed) : null;
   const terrain = (map.terrain ?? {}) as Terrain;
   const fog = (map.fog ?? {}) as Fog;
   /** Monstro sob a névoa não aparece em listas, alvos nem avisos dos jogadores. */
@@ -740,7 +762,22 @@ function CombatPage() {
       const lead = owner && rolled.find(({ x }) => x.character_id === owner.id);
       return lead ? { x: entry.x, r: lead.r, follows: true } : { ...entry, follows: false };
     });
-    c.update.mutate(results.map(({ x, r }) => ({ id: x.id, patch: { initiative: r.total, moved_round: null } })));
+    c.update.mutate(
+      results.map(({ x, r }) => {
+        const fallen = downedOf(x);
+        return {
+          id: x.id,
+          patch: {
+            initiative: r.total,
+            moved_round: null,
+            // Já estava no chão quando a luta começou: o prazo conta a partir da rodada 1.
+            ...(fallen && !fallen.dead
+              ? { downed: { until: 1 + DOWNED_ROUNDS, part: fallen.part, cause: fallen.cause } }
+              : {}),
+          },
+        };
+      }),
+    );
     await logRolls(
       results.filter(({ x, follows }) => !follows && seenByPlayers(x)).map(({ x, r }) => ({
         characterId: x.character_id,
@@ -755,10 +792,11 @@ function CombatPage() {
         initiative: results.find((y) => y.x.id === x.id)!.r.total,
       })),
     );
-    c.setState.mutate({ active: true, round: 1, current_combatant_id: sorted[0]?.id ?? null });
-    if (sorted[0]) {
-      prepareTurnEffect(sorted[0].id);
-      recoverPassiveEnergy(sorted[0].id);
+    const first = sorted.find((x) => !outOfTurn(x)) ?? sorted[0];
+    c.setState.mutate({ active: true, round: 1, current_combatant_id: first?.id ?? null });
+    if (first) {
+      prepareTurnEffect(first.id);
+      recoverPassiveEnergy(first.id);
     }
     if (isMaster && sorted.length > 0) {
       void postCombatStartToDiscord(sorted.filter(seenByPlayers)).catch((error: unknown) => {
@@ -805,7 +843,13 @@ function CombatPage() {
     if (latest.state.current_combatant_id !== state.current_combatant_id) return; // já passou
     const combatants = latest.combatants.map(withHp);
     const next = planNextTurn(combatants, latest.state.current_combatant_id, latest.state.round);
-    if (next.patches.length > 0) c.update.mutate(next.patches);
+    // A morte tem gravação própria, que só vale se ninguém socorreu nesse meio-tempo.
+    const patches = next.patches.flatMap(({ id, patch: { downed, ...patch } }) => {
+      const x = downed?.dead && combatants.find((entry) => entry.id === id);
+      if (x) void settleDeath(x, downed);
+      return Object.keys(patch).length > 0 ? [{ id, patch }] : [];
+    });
+    if (patches.length > 0) c.update.mutate(patches);
     c.setState.mutate({ active: true, current_combatant_id: next.currentId, round: next.round });
     if (next.currentId) {
       const patch = next.patches.find((p) => p.id === next.currentId)?.patch;
@@ -1014,6 +1058,8 @@ function CombatPage() {
   /** Por que o ⚔️ está bloqueado agora (null = liberado). O mestre age a qualquer hora. */
   const attackBlockedReason = (x: Combatant) => {
     if (x.kind === "monster" && (x.hp_current ?? 0) <= 0) return `${x.name} está fora de combate.`;
+    const fallen = downedOf(x);
+    if (fallen) return `${x.name}: ${downedText(fallen, clock).toLowerCase()}.`;
     if (x.conditions.includes("Hostilidade Quebrada"))
       return isMaster
         ? "O alvo perdeu a intenção hostil até ser atingido por um ataque."
@@ -1430,15 +1476,29 @@ function CombatPage() {
       return;
     }
 
+    const hpAfter = changeHp(target.hp_current, -(damage - shieldAbsorbed), target.hp_max);
+    // Sem a migração 0037 a coluna não existe: nada de prazo, como antes.
+    const falls = target.kind === "character" && "downed" in target && hpAfter <= 0;
     const saved = await saveCombatants([
       {
         id: target.id,
         patch: {
-          hp_current: changeHp(
-            target.hp_current,
-            -(damage - shieldAbsorbed),
-            target.hp_max,
-          ),
+          hp_current: hpAfter,
+          ...(falls
+            ? {
+                downed: {
+                  until: state.active
+                    ? state.round + (crit ? DOWNED_ROUNDS_CRIT : DOWNED_ROUNDS)
+                    : null,
+                  part: struckPart,
+                  cause: causeOf(
+                    fxKindFor(option),
+                    mentalHit,
+                    nextConditions.includes("Infectado"),
+                  ),
+                },
+              }
+            : {}),
           temporary_shield: Math.max(0, target.temporary_shield - shieldAbsorbed),
           conditions: nextConditions.filter((condition) => condition !== "Hostilidade Quebrada"),
           condition_durations: durationMap,
@@ -1696,6 +1756,212 @@ function CombatPage() {
     if (state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
 
+  /** Prazo esgotado. Só a primeira tela que gravar a morte conta a história e levanta o infectado. */
+  const settleDeath = async (x: Combatant, downed: Downed) => {
+    if (!x.character_id || downed.until === null) return;
+    const { data: killed, error: killError } = await supabase
+      .from("combatants")
+      .update({ downed })
+      .eq("id", x.id)
+      .eq("hp_current", 0)
+      .eq("downed->>until", String(downed.until))
+      .is("downed->>dead", null)
+      .select("id");
+    void qc.invalidateQueries({ queryKey: ["combat"] });
+    if (killError) {
+      console.error("A morte não foi gravada.", killError);
+      toast.error(`Não foi possível gravar a morte de ${x.name}: ${killError.message}`);
+      return;
+    }
+    if (killed.length === 0) return;
+    const { data, error } = await supabase
+      .from("characters")
+      .update({ died_at: new Date().toISOString() })
+      .eq("id", x.character_id)
+      .is("died_at", null)
+      .select("id");
+    if (error) {
+      console.error("A morte não foi registrada na ficha.", error);
+      toast.error(`A morte de ${x.name} não foi registrada na ficha: ${error.message}`);
+      return;
+    }
+    if (data.length === 0) return;
+    void qc.invalidateQueries({ queryKey: ["group"] });
+    void qc.invalidateQueries({ queryKey: ["characters"] });
+    void qc.invalidateQueries({ queryKey: ["sheet", x.character_id] });
+    toast.error(`${x.name} morreu.`);
+    void logCombatEvent(x, `${x.name} morreu.`);
+    if (downed.cause !== "fungo") return;
+    const risen = infectedMonster(x.name, avatarOf(x));
+    const { data: monster, error: monsterError } = await supabase
+      .from("monsters")
+      .insert(risen)
+      .select("id")
+      .single();
+    if (monsterError) {
+      toast.error(`O infectado não levantou: ${monsterError.message}`);
+      return;
+    }
+    void qc.invalidateQueries({ queryKey: ["monsters"] });
+    const { pos_x, pos_y } = x;
+    if (!(await saveCombatants([{ id: x.id, patch: { pos_x: null, pos_y: null } }]))) return;
+    try {
+      await c.add.mutateAsync([
+        {
+          kind: "monster",
+          monster_id: monster.id,
+          name: risen.name,
+          hp_current: risen.hp_max,
+          hp_max: risen.hp_max,
+          defense: risen.defense,
+          attack_bonus: risen.attack_bonus,
+          initiative_bonus: risen.initiative_bonus,
+          initiative: x.initiative,
+          pos_x,
+          pos_y,
+        },
+      ]);
+      toast.error(`O corpo de ${x.name} se levanta.`);
+      void logCombatEvent(x, `O corpo de ${x.name} se levanta.`);
+    } catch {
+      // useCombat já avisou o erro na tela.
+    }
+  };
+
+  /** Muda quem está no chão só se ainda está lá, vivo. `false` se outra tela resolveu antes. */
+  const changeFallen = async (id: string, patch: { hp_current?: number; downed: Downed | null }) => {
+    const { data, error } = await supabase
+      .from("combatants")
+      .update(patch)
+      .eq("id", id)
+      .eq("hp_current", 0)
+      .is("downed->>dead", null)
+      .select("id");
+    if (error) throw new Error(error.message);
+    await qc.invalidateQueries({ queryKey: ["combat"] });
+    if (data.length === 0) toast.error("Tarde demais: a situação já mudou.");
+    return data.length > 0;
+  };
+
+  /** Volta do chão com sequela; fogo e explosão também levam um item da mochila. */
+  const raiseFallen = async (fallen: Combatant, downed: Downed, hp: number) => {
+    const max = Math.max(1, fallen.hp_max ?? 1);
+    const patch = { hp_current: Math.min(max, Math.max(1, hp)), downed: null };
+    if (!(await changeFallen(fallen.id, patch))) return false;
+    const character = group.characters.find((entry) => entry.id === fallen.character_id);
+    const notes: string[] = [];
+    if (character) {
+      const sequela = sequelaFor(downed, character.scars ?? []);
+      try {
+        if (sequela) {
+          await addSequela(character.id, sequela.key);
+          const skill = ALL_SKILLS.find((s) => s.key === sequela.down)!.name;
+          notes.push(`Sequela: ${sequela.name} (−1 ${skill}).`);
+        } else void changeSanity(character.id, -1, "volta do chão");
+        const lost = itemAtRisk(
+          group.backpack.filter((item) => item.character_id === character.id),
+          downed.cause,
+        );
+        if (lost && (await spendUnit(lost))) notes.push(`${lost.name} se perdeu.`);
+      } catch (error) {
+        toast.error(`A sequela não foi gravada: ${(error as Error).message}`);
+      }
+      void qc.invalidateQueries({ queryKey: ["group"] });
+      void qc.invalidateQueries({ queryKey: ["sheet", character.id] });
+    }
+    const text = [`${fallen.name} volta do chão.`, ...notes].join(" ");
+    toast.success(text);
+    void logCombatEvent(fallen, text);
+    return true;
+  };
+
+  /** Tirar de cena apaga o prazo: quem está no chão sobrevive sem sequela. */
+  const fallenWarning = (list: Combatant[]) => {
+    const names = list.filter((x) => {
+      const downed = downedOf(x);
+      return downed && !downed.dead;
+    });
+    return names.length === 0
+      ? ""
+      : `\n\nAinda no chão: ${names.map((x) => x.name).join(", ")}. Fora da cena, o prazo acaba sem morte e sem sequela.`;
+  };
+
+  /** Um socorro por vez: toque duplo não gasta dois itens nem rola duas vezes. */
+  const rescuing = useRef(false);
+  const rescue = async (
+    helper: Combatant,
+    fallen: Combatant,
+    item: (typeof group.backpack)[number] | null,
+  ) => {
+    const downed = downedOf(fallen);
+    if (rescuing.current || !downed || downed.dead || !helper.character_id) return;
+    rescuing.current = true;
+    try {
+      if (item) {
+        if (!(await spendUnit(item))) {
+          toast.error("O item já foi usado ou alterado.");
+          void qc.invalidateQueries({ queryKey: ["group"] });
+          return;
+        }
+        let raised = false;
+        try {
+          raised = await raiseFallen(fallen, downed, item.heal_hp ?? 1);
+        } finally {
+          if (!raised) await refundUnit(item);
+        }
+        if (!raised) return;
+      } else {
+        const alone = helper.id === fallen.id;
+        const skillKey = alone ? RESIST_SKILL : HELP_SKILL;
+        const { difficulty, masterBonus } = applyMasterDifficulty(
+          SAVE_DIFFICULTY,
+          appSettings?.difficulty_modifiers,
+          helper.character_id,
+          skillKey,
+        );
+        const r = roll2d6(skillValueFor(group, helper.character_id, skillKey), difficulty);
+        await logRolls([
+          {
+            characterId: helper.character_id,
+            characterName: helper.name,
+            label: alone ? "Resistir no chão" : `Primeiros socorros em ${fallen.name}`,
+            result: r,
+            skillKey,
+            ...(masterBonus !== 0 ? { masterBonus } : {}),
+          },
+        ]);
+        if (r.outcome === "success" || r.outcome === "critical-success") {
+          if (!(await raiseFallen(fallen, downed, 1))) return;
+        } else {
+          const next = afterTry(downed, state.round, r.outcome === "critical-failure");
+          if (!(await changeFallen(fallen.id, { downed: next }))) return;
+          toast.error(`${fallen.name} continua no chão. ${downedText(next, clock)}.`);
+        }
+      }
+      if (state.active && state.current_combatant_id === helper.id) advanceTurn();
+    } catch (error) {
+      toast.error(`O socorro falhou: ${(error as Error).message}`);
+    } finally {
+      rescuing.current = false;
+    }
+  };
+
+  /** Só o mestre: desfaz a morte permanente. */
+  const bringBack = async (x: Combatant) => {
+    if (!x.character_id || !confirm(`Trazer ${x.name} de volta à vida, com 1 PV?`)) return;
+    const { error } = await supabase
+      .from("characters")
+      .update({ died_at: null })
+      .eq("id", x.character_id);
+    if (error) {
+      toast.error(`Não foi possível desfazer a morte: ${error.message}`);
+      return;
+    }
+    await saveCombatants([{ id: x.id, patch: { hp_current: 1, downed: null } }]);
+    void qc.invalidateQueries({ queryKey: ["group"] });
+    void qc.invalidateQueries({ queryKey: ["characters"] });
+  };
+
   const defend = async (x: Combatant) => {
     if (!(await saveCombatants([{ id: x.id, patch: { defending: true } }]))) return;
     toast(`${x.name} se defende: +${DEFEND_BONUS} em defesa e esquiva até o próximo turno.`);
@@ -1743,6 +2009,10 @@ function CombatPage() {
     item: (typeof group.backpack)[number],
   ) => {
     if ((combatant && combatant.character_id !== item.character_id) || item.quantity <= 0) return;
+    if (combatant && downedOf(combatant)) {
+      if ((item.heal_hp ?? 0) > 0) await rescue(combatant, combatant, item);
+      return;
+    }
     const character = group.characters.find((entry) => entry.id === item.character_id);
     if (!character) return;
     const effect = survivalEffectOf(item);
@@ -2475,6 +2745,23 @@ function CombatPage() {
   const myCombatant = combat.combatants.find((entry) => entry.character_id === myId) ?? null;
   const me = isMaster ? null : (group.characters.find((entry) => entry.id === myId) ?? null);
   const inFight = state.active;
+  const myDowned = myCombatant && downedOf(myCombatant);
+  /** Aliados no chão que este jogador ainda pode salvar. */
+  const fallenAllies: Fallen[] = !myCombatant
+    ? []
+    : order.flatMap((x) => {
+        const downed = x.id !== myCombatant.id && downedOf(x);
+        if (!downed || downed.dead) return [];
+        return [
+          {
+            id: x.id,
+            name: x.name,
+            text: downedText(downed, clock),
+            tried: inFight && downed.tried === state.round,
+            near: (distanceBetween(myCombatant, x) ?? 0) <= 1,
+          },
+        ];
+      });
   const myCompanion = companionOf(me, monsters);
   const myCompanionToken =
     me?.companion_id &&
@@ -2484,9 +2771,11 @@ function CombatPage() {
   const onTurn = order.find((x) => x.id === state.current_combatant_id) ?? null;
   /** Em combate, quem está na vez (se for deste jogador); fora dele, o próprio personagem. */
   const acting = inFight ? (onTurn && commandedBy(onTurn, myId) ? onTurn : null) : myCombatant;
-  const queue = (inFight ? rotateQueue(order, state.current_combatant_id) : order).filter(
+  const line = (inFight ? rotateQueue(order, state.current_combatant_id) : order).filter(
     visibleToMe,
   );
+  // Morto não ocupa lugar na fila; o mestre ainda o vê no fim, para poder desfazer.
+  const queue = [...line.filter((x) => !isDead(x)), ...(isMaster ? line.filter(isDead) : [])];
   const actor: Actor | null = acting && {
     id: acting.id,
     name: acting.name,
@@ -2520,6 +2809,12 @@ function CombatPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-3 md:p-6">
       {!isMaster && <h1 className="sr-only">Agir</h1>}
+      {me && sequelasOf(me).some((s) => s.key === "seq_vista") && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-0 z-20 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgb(0_0_0/0.85)_100%)]"
+        />
+      )}
       {me && (
         <PlayerStrip
           energy={me.energia_atual}
@@ -2558,7 +2853,7 @@ function CombatPage() {
               >
                 <option value="">+ Jogador</option>
                 {group.characters
-                  .filter((ch) => !inCombat.has(ch.id))
+                  .filter((ch) => !inCombat.has(ch.id) && !ch.died_at)
                   .map((ch) => (
                     <option key={ch.id} value={ch.id}>
                       {ch.name}
@@ -2624,7 +2919,7 @@ function CombatPage() {
               <Button
                 size="sm"
                 variant="destructive"
-                onClick={() => confirm(`Encerrar combate?${lootWarning(combat.combatants)}`) && c.end.mutate()}
+                onClick={() => confirm(`Encerrar combate?${lootWarning(combat.combatants)}${fallenWarning(combat.combatants)}`) && c.end.mutate()}
               >
                 <X /> Encerrar
               </Button>
@@ -2679,6 +2974,22 @@ function CombatPage() {
                   onBreathe={() => acting && void recoverBreath(acting)}
                   onIntimidate={(id) => acting && void resolveIntimidation(acting, id)}
                   onConvince={(id) => acting && void resolveConvince(acting, id)}
+                  down={
+                    me.died_at || myDowned
+                      ? {
+                          text: myDowned ? downedText(myDowned, clock) : "Morto",
+                          tried: inFight && myDowned?.tried === state.round,
+                          dead: !!me.died_at || !!myDowned?.dead,
+                        }
+                      : null
+                  }
+                  fallen={fallenAllies}
+                  onResist={() => myCombatant && void rescue(myCombatant, myCombatant, null)}
+                  onRescue={(fallenId, item) => {
+                    const target = combat.combatants.find((x) => x.id === fallenId);
+                    if (myCombatant && target) void rescue(myCombatant, target, item);
+                  }}
+                  onPass={advanceTurn}
                   companion={
                     myCompanionToken
                       ? {
@@ -3127,6 +3438,31 @@ function CombatPage() {
                         <span title={`Defendendo: +${DEFEND_BONUS} em defesa e esquiva`}>🛡️</span>
                       )}
                     </p>
+                    {(() => {
+                      const downed = downedOf(x);
+                      if (!downed) return null;
+                      return (
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-destructive">
+                          {downedText(downed, clock)}
+                          {isMaster && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void (downed.dead
+                                  ? bringBack(x)
+                                  : raiseFallen(x, downed, 1).catch((error: Error) =>
+                                      toast.error(`Não foi possível levantar: ${error.message}`),
+                                    ))
+                              }
+                            >
+                              {downed.dead ? "Trazer de volta" : "Levantar com sequela"}
+                            </Button>
+                          )}
+                        </p>
+                      );
+                    })()}
                     <p className="text-xs text-muted-foreground">
                       Inic. {x.initiative ?? "—"} · Def {x.defense}
                       {x.defending && ` (+${DEFEND_BONUS})`}
@@ -3259,7 +3595,7 @@ function CombatPage() {
                       variant="ghost"
                       className="size-8"
                       onClick={() => {
-                        const warning = lootWarning([x]);
+                        const warning = lootWarning([x]) + fallenWarning([x]);
                         if (!warning || confirm(`Tirar ${x.name} da cena?${warning}`)) c.remove.mutate(x.id);
                       }}
                       aria-label="Remover"

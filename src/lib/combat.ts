@@ -10,6 +10,7 @@ import { parseDamage } from "@/lib/damage";
 import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
+import { isDead, parseDowned, runsOut, type Downed } from "@/lib/downed";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
 import { characterWounds, woundPenalties } from "@/lib/wounds";
@@ -161,6 +162,10 @@ function byInitiative<T extends Orderable>(list: T[]): T[] {
 
 type TurnSlot = { id: string; out: boolean };
 
+/** Fora da fila: monstro em 0 PV ou personagem morto. Caído ainda tem a vez, para resistir. */
+export const outOfTurn = (x: { kind: string; hp_current: number; downed?: unknown }) =>
+  (x.kind === "monster" && x.hp_current <= 0) || isDead(x);
+
 /**
  * Passa a vez para o próximo na ordem, pulando quem está fora de combate (monstro com 0 PV).
  * Ao voltar para o topo da fila, começa uma nova rodada.
@@ -200,9 +205,11 @@ type TurnCombatant = Orderable & {
   conditions: string[];
   condition_durations: unknown;
   defending: boolean;
+  downed?: unknown;
 };
 
 export type TurnPatch = {
+  downed?: Downed;
   conditions?: string[];
   condition_durations?: Record<string, number>;
   defending?: boolean;
@@ -211,20 +218,31 @@ export type TurnPatch = {
 /**
  * Tudo o que muda ao passar a vez: quem é o próximo e um único ajuste por combatente.
  * Rodada nova desconta 1 das durações; "Hesitante" sai de quem acabou de agir; "Defender"
- * acaba quando a vez de quem se defendeu chega de novo.
+ * acaba quando a vez de quem se defendeu chega de novo. Caído que passou do prazo morre.
  */
 export function planNextTurn(
   combatants: TurnCombatant[],
   currentId: string | null,
   round: number,
 ) {
-  const slots = sortByInitiative(combatants).map((x) => ({
-    id: x.id,
-    out: x.kind === "monster" && x.hp_current <= 0,
-  }));
-  const next = nextTurn(slots, currentId, round);
+  const slots = sortByInitiative(combatants).map((x) => ({ id: x.id, out: outOfTurn(x) }));
+  let next = nextTurn(slots, currentId, round);
+  const dying = new Map<string, Downed>();
+  if (next.round !== round)
+    for (const x of combatants) {
+      const downed = parseDowned(x.downed);
+      if (downed && runsOut(downed, next.round)) dying.set(x.id, { ...downed, dead: true });
+    }
+  if (dying.size > 0)
+    next = nextTurn(
+      slots.map((s) => (dying.has(s.id) ? { ...s, out: true } : s)),
+      currentId,
+      round,
+    );
   const patches = combatants.flatMap((x) => {
     const patch: TurnPatch = {};
+    const dead = dying.get(x.id);
+    if (dead) patch.downed = dead;
     let conditions = x.conditions;
     if (x.id === currentId) conditions = conditions.filter((c) => c !== "Hesitante");
     const durations = Object.entries(parseDurations(x.condition_durations));
