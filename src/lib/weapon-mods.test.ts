@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { attackOptionsForCharacter, infectedPenalty } from "./combat";
-import { attackToWeaponPayload, equippedWeaponToAttack } from "./custom-attacks";
+import { attackToWeaponPayload } from "./custom-attacks";
 import { damageText, parseDamage } from "./damage";
 import { applyManeuver } from "./maneuvers";
 import { attackBudget } from "./progression";
@@ -145,9 +145,9 @@ describe("efeito no ataque", () => {
     expect(keepsGrip(blade(["micelio"]))).toBe(false);
   });
   it("a ficha mostra os números já melhorados", () => {
-    expect(equippedWeaponToAttack(gun(["mira", "micelio"]))).toMatchObject({
+    expect(optionOf(gun(["mira", "micelio"]))).toMatchObject({
       range: 7,
-      damageFormula: "2d6+2",
+      damage: { count: 2, sides: 6, bonus: 2 },
     });
   });
 });

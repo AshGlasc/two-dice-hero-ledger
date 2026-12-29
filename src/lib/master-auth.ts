@@ -108,7 +108,7 @@ export async function verifyMasterPin(
     return { success: true };
   }
 
-  return { success: false, error: "PIN incorreto. Tente novamente." };
+  return { success: false, error: "PIN incorreto." };
 }
 
 /** Altera o PIN de mestre requerendo o PIN atual. */

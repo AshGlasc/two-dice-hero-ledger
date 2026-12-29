@@ -188,9 +188,9 @@ function DecisionDialog({
       if (!table)
         await deliverDilemmaItem(dilemma.id).catch((error: Error) => {
           console.error("Falha ao entregar o item da decisão.", error);
-          toast.error("O item não chegou. Avise o mestre: ele pode entregar de novo.");
+          toast.error("O item não chegou. O mestre pode entregar de novo.");
         });
-      else toast.success("Voto registrado. Dá para trocar até o mestre encerrar.");
+      else toast.success("Voto registrado. Troca livre até o fim da votação.");
       onClose();
     } catch (error) {
       toast.error(`Não deu para decidir: ${(error as Error).message}`);
@@ -207,7 +207,7 @@ function DecisionDialog({
     <Dialog open onOpenChange={(value) => !value && !busy && onClose()}>
       <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{table ? "O grupo precisa decidir" : "Você precisa decidir"}</DialogTitle>
+          <DialogTitle>{table ? "O grupo precisa decidir" : "Hora de decidir"}</DialogTitle>
           <DialogDescription className="whitespace-pre-wrap text-base text-foreground">
             {dilemma.situation}
           </DialogDescription>
@@ -239,7 +239,7 @@ function DecisionDialog({
                   >
                     {locked && <Lock className="size-3.5" />}
                     {skill} {o.skill_min}
-                    {locked && group && ` (você tem ${value})`}
+                    {locked && group && ` (atual: ${value})`}
                   </span>
                 )}
                 {o.text}

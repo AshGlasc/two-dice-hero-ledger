@@ -181,7 +181,7 @@ export function ActPanel({
       </div>
       {view === "test" && fighting && actor && (
         <Button type="button" className="h-11 w-full" role="status" onClick={() => setView("")}>
-          <Swords /> {actor.isSelf ? "É a sua vez" : `Vez de ${actor.name}`}: ver ações
+          <Swords /> {actor.isSelf ? "Turno ativo" : `Turno de ${actor.name}`}: ver ações
         </Button>
       )}
       {children}
@@ -195,7 +195,7 @@ export function ActPanel({
     return page(
       "Usar item",
       <div className="space-y-2">
-        {fighting && <p className="text-sm text-muted-foreground">Usar um item gasta a sua vez.</p>}
+        {fighting && <p className="text-sm text-muted-foreground">Usar um item consome o turno.</p>}
         {usable.map((item) => {
           const useless =
             !inScene && onlyHelpsInScene(item) && !(wounded && (item.heal_hp ?? 0) > 0);
@@ -212,7 +212,7 @@ export function ActPanel({
         })}
         {usable.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Nada para usar agora. Comida, água e remédios da Mochila aparecem aqui.
+            Nenhum consumível. Comida, água e remédios da Mochila ficam nesta lista.
           </p>
         )}
       </div>,
@@ -235,7 +235,7 @@ export function ActPanel({
               <Row
                 icon={PawPrint}
                 title={`Chamar ${companion.name}`}
-                hint="Gasta a vez · age logo depois de você"
+                hint="Consome o turno · age logo após o personagem"
                 disabled={!!blocked || !actor.onMap}
                 onClick={act(onCompanion)}
               />
@@ -306,7 +306,7 @@ export function ActPanel({
           </h2>
           <p className="text-sm text-muted-foreground">
             Rodada {round}.{" "}
-            {inScene ? "Seus botões voltam quando chegar a sua vez." : "Você não está nesta cena."}
+            {inScene ? "Ações liberadas no próximo turno do personagem." : "Personagem fora desta cena."}
           </p>
           {companionHp}
         </div>
@@ -322,7 +322,7 @@ export function ActPanel({
       title="Mover"
       hint={
         !actor
-          ? "Você não está no mapa"
+          ? "Fora do mapa"
           : !actor.onMap
             ? "Entrar no mapa"
             : steps === 0
@@ -353,7 +353,7 @@ export function ActPanel({
             tabIndex={-1}
             className="font-display text-2xl font-semibold outline-none text-primary"
           >
-            {actor.isSelf ? "É a sua vez" : `Vez de ${actor.name}, seu aliado`}
+            {actor.isSelf ? "Turno ativo" : `Turno de ${actor.name}, aliado`}
           </h2>
           <p className="text-sm text-muted-foreground">Rodada {round}</p>
           {companionHp}
@@ -391,7 +391,7 @@ export function ActPanel({
   return (
     <section className="space-y-3">
       <h2 ref={heading} tabIndex={-1} className="font-display text-2xl font-semibold outline-none">
-        O que você faz?
+        Ações
       </h2>
       <div className="grid grid-cols-2 gap-2">
         <BigButton
@@ -429,8 +429,8 @@ export function ActPanel({
             companion.inScene
               ? `${companion.hp} · sai da cena e recupera a vida`
               : actor.onMap
-                ? "Entra no mapa ao seu lado"
-                : "Você precisa estar no mapa"
+                ? "Entra no mapa ao lado do personagem"
+                : "Exige estar no mapa"
           }
           disabled={!companion.inScene && !actor.onMap}
           onClick={onCompanion}

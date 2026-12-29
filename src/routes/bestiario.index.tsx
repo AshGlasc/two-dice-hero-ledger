@@ -120,7 +120,7 @@ function BestiaryPage() {
             {isMaster ? (
               <span
                 className="flex items-center gap-1 text-xs text-primary"
-                title="Você tem permissão de mestre"
+                title="Acesso de mestre ativo"
               >
                 <Crown className="size-3" /> Mestre Ativo
               </span>
@@ -135,7 +135,7 @@ function BestiaryPage() {
           </div>
           <h1 className="text-6xl font-bold uppercase leading-none md:text-7xl">Bestiário</h1>
           <p className="mt-2 max-w-xl text-muted-foreground">
-            Cada monstro já foi alguém. Guarde quem eram, o que viraram e como lutam.
+            Cada monstro já foi alguém. Aqui fica quem eram, o que viraram e como lutam.
           </p>
         </div>
         {isMaster ? (
@@ -154,7 +154,7 @@ function BestiaryPage() {
       {monsters.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border py-16 text-center text-muted-foreground">
           <Skull className="size-10" />
-          <p className="italic">Nenhum monstro ainda. Crie o primeiro para o combate.</p>
+          <p className="italic">Nenhuma criatura registrada.</p>
           {isMaster ? (
             <NewMonsterDialog />
           ) : (

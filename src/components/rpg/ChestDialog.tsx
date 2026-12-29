@@ -77,7 +77,7 @@ export function ChestDialog({
             <PackageOpen className="size-5 text-primary" /> {chest.name}
           </DialogTitle>
           <DialogDescription className="text-left">
-            {isMaster ? "Coloque itens do catálogo ou troque a foto." : "Escolha o que levar."}
+            {isMaster ? "Conteúdo e imagem do baú." : "Conteúdo encontrado."}
           </DialogDescription>
         </DialogHeader>
 
@@ -132,7 +132,7 @@ export function ChestDialog({
 
         {entries.length === 0 ? (
           <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-            {isBag ? "Não sobrou nada aqui." : "O baú está vazio."}
+            {isBag ? "Vazia." : "Baú vazio."}
           </p>
         ) : (
           <ul className="max-h-72 space-y-1.5 overflow-y-auto">

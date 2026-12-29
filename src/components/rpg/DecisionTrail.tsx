@@ -31,7 +31,7 @@ export function DecisionTrail({ characterId, marks }: { characterId: string; mar
           ))}
         </span>
         <span className="text-muted-foreground">
-          {MARKS_PER_POINT} Marcas viram 1 ponto de habilidade
+          {MARKS_PER_POINT} Marcas viram 1 ponto de perícia
         </span>
       </p>
       {past.length > 0 && (

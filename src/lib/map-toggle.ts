@@ -33,5 +33,5 @@ export async function toggleMapObject(key: string, isMaster: boolean) {
     if (saveError) throw new Error(saveError.message);
     if (saved) return result;
   }
-  throw new Error("O mapa está sendo alterado por outra pessoa. Tente de novo.");
+  throw new Error("O mapa está sendo alterado por outra pessoa. Repetir em instantes.");
 }

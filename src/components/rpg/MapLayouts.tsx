@@ -99,7 +99,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
         onChange={(e) => setPick(e.target.value)}
         aria-label="Layout salvo"
       >
-        <option value="">{layouts.length ? "Escolha um layout…" : "Nenhum salvo"}</option>
+        <option value="">{layouts.length ? "Layout" : "Nenhum salvo"}</option>
         {layouts.map((l) => (
           <option key={l.id} value={l.id}>
             {l.name} ({l.cols}×{l.rows})

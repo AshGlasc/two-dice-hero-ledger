@@ -31,13 +31,13 @@ export const ATTRIBUTES: AttributeDef[] = [
         key: "enciclopedia",
         name: "Enciclopédia",
         description:
-          "Tudo que você decorou na vida. Datas, capitais, músicas, fatos inúteis que de repente se tornam úteis em certas situações.",
+          "Memória enciclopédica. Datas, capitais, músicas, fatos inúteis que de repente salvam o dia.",
       },
       {
         key: "retorica",
         name: "Retórica",
         description:
-          "A arte de discutir. Debater, persuadir e fazer as pessoas acreditarem no que você está dizendo, mesmo às vezes sem ter razão.",
+          "A arte de discutir. Debater, persuadir e fazer os outros acreditarem, com ou sem razão.",
       },
       { key: "drama", name: "Drama", description: "Mentir, atuar e detectar mentiras." },
       {
@@ -50,7 +50,7 @@ export const ATTRIBUTES: AttributeDef[] = [
         key: "calculo_visual",
         name: "Cálculo Visual",
         description:
-          "Reconstruir cenas na sua cabeça. Geometria, trajetórias, o que aconteceu aqui baseado nos vestígios.",
+          "Reconstruir cenas na mente. Geometria, trajetórias, o que os vestígios contam.",
       },
     ],
   },
@@ -61,7 +61,7 @@ export const ATTRIBUTES: AttributeDef[] = [
       {
         key: "vontade",
         name: "Vontade",
-        description: "A determinação que mantém sua moral e sua capacidade de agir.",
+        description: "A determinação que sustenta a moral e a capacidade de agir.",
       },
       {
         key: "imperio_interior",
@@ -72,23 +72,23 @@ export const ATTRIBUTES: AttributeDef[] = [
       {
         key: "empatia",
         name: "Empatia",
-        description: "Sinta pelos outros, faça os outros sentirem o que você sente.",
+        description: "Sentir a dor alheia e fazer os outros sentirem a própria.",
       },
       {
         key: "autoridade",
         name: "Autoridade",
-        description: "Se mostre capaz, seja respeitado e temido.",
+        description: "Presença que impõe respeito e medo.",
       },
       {
         key: "tecnica",
         name: "Técnica",
-        description: "O quão bem você conhece e executa suas ideias.",
+        description: "Conhecimento prático e execução precisa das ideias.",
       },
       {
         key: "sugestao",
         name: "Sugestão",
         description:
-          "O quão bem você manipula as pessoas e o quão difícil é você ser manipulado.",
+          "Manipular pessoas e resistir à manipulação.",
       },
     ],
   },
@@ -100,35 +100,35 @@ export const ATTRIBUTES: AttributeDef[] = [
         key: "vigor",
         name: "Vigor",
         description:
-          "O quanto você aguenta fisicamente. Resistência a venenos, porradas e desgastes.",
+          "Fôlego do corpo. Resistência a venenos, porradas e desgastes.",
       },
       {
         key: "limiar_dor",
         name: "Limiar da Dor",
         description:
-          "O quanto você resiste a dores, desconfortos e continua de pé mesmo quando deveria cair.",
+          "Suportar a dor e continuar de pé quando o corpo deveria cair.",
       },
       {
         key: "eletroquimica",
         name: "Eletroquímica",
         description:
-          "O quanto você consegue lidar com vícios, desejos e impulsos químicos do seu próprio corpo.",
+          "Domínio sobre vícios, desejos e impulsos químicos do corpo.",
       },
       {
         key: "instinto",
         name: "Instinto",
-        description: "Sua agressividade primitiva. Luta, paranoia, fuga e sobrevivência.",
+        description: "Agressividade primitiva. Luta, paranoia, fuga e sobrevivência.",
       },
       {
         key: "calafrios",
         name: "Calafrios",
         description:
-          "Perceber o mundo através do corpo. O mundo conversa com você através do físico.",
+          "Perceber o mundo através do corpo. A cidade fala pela pele.",
       },
       {
         key: "ferramenta_fisica",
         name: "Ferramenta Física",
-        description: "O quão forte, intimidador e musculoso você é. Força bruta pura.",
+        description: "Músculo, intimidação e força bruta pura.",
       },
     ],
   },
@@ -140,25 +140,25 @@ export const ATTRIBUTES: AttributeDef[] = [
         key: "coordenacao_motora",
         name: "Coordenação Motora",
         description:
-          "Sua habilidade motora. Precisão com armas, pegar objetos no ar, etc.",
+          "Mãos firmes. Precisão com armas, objetos apanhados no ar.",
       },
       {
         key: "velocidade_reacao",
         name: "Velocidade de Reação",
         description:
-          "O quão rápido você percebe o mundo à sua volta. Desviar de socos, entender situações num piscar de olhos.",
+          "Reflexo diante do perigo. Desviar de socos, entender situações num piscar de olhos.",
       },
       {
         key: "percepcao",
         name: "Percepção",
         description:
-          "O quão bem seus sentidos são treinados. Ver, ouvir e cheirar o que os outros deixam passar.",
+          "Sentidos treinados. Ver, ouvir e cheirar o que os outros deixam passar.",
       },
       {
         key: "interacao",
         name: "Interação",
         description:
-          "Sua habilidade com acrobacias, furtividade e movimentos difíceis. Seu corpo sabe onde se esconder.",
+          "Acrobacias, furtividade e movimentos difíceis. O corpo sabe onde se esconder.",
       },
       {
         key: "compostura",

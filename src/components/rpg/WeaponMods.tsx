@@ -101,7 +101,7 @@ export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack:
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-9"
+                className="h-11"
                 disabled={busy || weapon.hand_slot === "ground"}
                 aria-label={`Tirar ${mod.name} de ${weapon.name}`}
                 onClick={() =>
@@ -125,7 +125,7 @@ export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack:
               type="button"
               size="sm"
               variant="outline"
-              className="h-auto min-h-9 whitespace-normal py-1 text-left"
+              className="h-auto min-h-11 whitespace-normal py-1 text-left"
               disabled={busy}
               title={mod.text}
               onClick={() => {
@@ -161,13 +161,13 @@ export function InstallModDialog({
         <DialogHeader>
           <DialogTitle className="font-display uppercase">Instalar {mod?.name}</DialogTitle>
           <DialogDescription>
-            Efeito: {mod?.text}. Dá para tirar depois: a peça volta para a mochila.
+            Efeito: {mod?.text}. Removível: a peça volta para a mochila.
             {mod?.fungal &&
               " É uma peça viva: instalar custa 1 de sanidade, e tirar duplo 1 com a arma custa mais 1."}
           </DialogDescription>
         </DialogHeader>
         {weapons.length === 0 && (
-          <p className="text-sm text-muted-foreground">Você não tem nenhuma arma.</p>
+          <p className="text-sm text-muted-foreground">Nenhuma arma no inventário.</p>
         )}
         <div className="grid gap-2">
           {item &&
@@ -227,7 +227,7 @@ export function MasterFungus() {
       </span>
       <span className="min-w-0 flex-1 basis-48 text-muted-foreground">
         {on
-          ? "Liberadas: você já pode entregar as peças vivas. Trancar não recolhe as que já estão com jogadores, em baús, no mapa ou em Dilemas."
+          ? "Liberadas: peças vivas disponíveis para entrega. Trancar não recolhe as que já estão com jogadores, em baús, no mapa ou em Dilemas."
           : "Trancadas: os jogadores não veem nada sobre elas."}
       </span>
       <Button

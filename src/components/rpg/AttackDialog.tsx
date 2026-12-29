@@ -405,8 +405,8 @@ export function AttackDialog({
           <DialogTitle>{simple ? "Atacar" : `Ação de ${attackerName}`}</DialogTitle>
           <DialogDescription>
             {simple
-              ? "Escolha o alvo, toque onde quer acertar e confirme."
-              : "Escolha o ataque, o alvo e a parte do corpo. Um golpe forte fere a parte atingida."}
+              ? "Alvo, parte do corpo e golpe."
+              : "Ataque, alvo e parte do corpo. Um golpe forte fere a parte atingida."}
           </DialogDescription>
         </DialogHeader>
         {disabledReason ? (
@@ -438,8 +438,8 @@ export function AttackDialog({
                     <p className="text-sm text-warning" role="status">
                       {selectedTarget.name} está longe demais para {selectedOption?.name}.{" "}
                       {improvising
-                        ? "Aumente o alcance ou ande até perto."
-                        : "Ande até perto ou troque de arma."}
+                        ? "Exige mais alcance ou aproximação."
+                        : "Exige aproximação ou outra arma."}
                     </p>
                   )}
                   {selectedOption && selectedTarget && canAttackSelected && (

@@ -105,10 +105,10 @@ export function parseResult(raw: unknown): DilemmaResult | null {
 
 /** Por que o dilema ainda não pode ser guardado ou enviado (null = pode). */
 export function dilemmaProblem(situation: string, options: Pick<DilemmaOption, "text" | "skill_key">[]) {
-  if (!situation.trim()) return "Escreva a situação.";
-  if (options.length < 2) return "Crie pelo menos 2 opções.";
-  if (options.some((o) => !o.text.trim())) return "Escreva o texto de todas as opções.";
-  if (options.every((o) => o.skill_key)) return "Deixe pelo menos uma opção sem exigir subskill.";
+  if (!situation.trim()) return "Falta a situação.";
+  if (options.length < 2) return "O dilema exige pelo menos 2 opções.";
+  if (options.some((o) => !o.text.trim())) return "Há opção sem texto.";
+  if (options.every((o) => o.skill_key)) return "Pelo menos uma opção deve ficar livre de perícia.";
   return null;
 }
 

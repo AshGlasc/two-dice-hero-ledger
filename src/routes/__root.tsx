@@ -59,7 +59,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Essa página não carregou
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Algo deu errado. Tente de novo ou volte ao início.
+          A conexão com a cena se perdeu. Recarregar ou voltar ao início.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button

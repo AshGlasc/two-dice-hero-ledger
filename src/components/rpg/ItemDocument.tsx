@@ -100,7 +100,7 @@ export function DocumentDialog({
             {isLoading
               ? "Abrindo…"
               : error
-                ? "Não foi possível abrir. Confira a internet e tente de novo."
+                ? "Não foi possível abrir. Sem conexão."
                 : "Este arquivo foi apagado."}
           </p>
         )}

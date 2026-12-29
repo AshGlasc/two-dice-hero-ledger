@@ -68,7 +68,7 @@ export function NpcGenerator() {
 
   const save = async (contactToo: boolean) => {
     if (!npc.name.trim()) {
-      toast.error("Dê um nome ao NPC.");
+      toast.error("Falta o nome do NPC.");
       return;
     }
     setBusy(true);
@@ -86,7 +86,7 @@ export function NpcGenerator() {
       });
       if (error) throw new Error(error.message);
       void qc.invalidateQueries({ queryKey: ["monsters"] });
-      toast.success(`${npc.name} está pronto. Em Combate, use "+ Monstro" para colocar no mapa.`);
+      toast.success(`${npc.name} está pronto. Entrada no mapa por Combate, "+ Monstro".`);
       if (contactToo) {
         const { error: contactError } = await supabase.from("phone_contacts").insert({ name: npc.name.trim() });
         if (contactError) toast.error(`O NPC foi salvo, mas o contato da Linha não: ${contactError.message}`);

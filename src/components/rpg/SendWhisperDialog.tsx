@@ -81,7 +81,7 @@ export function SendWhisperDialog({
     mutationFn: async () => {
       const title = newPresetTitle.trim() || `${skillName} - Revelação`;
       const text = message.trim();
-      if (!text) throw new Error("Digite uma mensagem antes de salvar o modelo.");
+      if (!text) throw new Error("O modelo exige uma mensagem.");
       const { error } = await supabase.from("whisper_presets").insert({
         skill_key: skillKey,
         title,
@@ -120,8 +120,8 @@ export function SendWhisperDialog({
   const sendWhisperMutation = useMutation({
     mutationFn: async () => {
       const text = message.trim();
-      if (!text) throw new Error("Escreva o texto do sussurro.");
-      if (selectedIds.length === 0) throw new Error("Selecione ao menos um personagem.");
+      if (!text) throw new Error("O sussurro está vazio.");
+      if (selectedIds.length === 0) throw new Error("Nenhum personagem selecionado.");
 
       const rows = selectedIds.map((charId) => ({
         character_id: charId,
@@ -193,7 +193,7 @@ export function SendWhisperDialog({
                 )}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Envie uma pista mental ou revelação diretamente para a mente dos investigadores.
+                Uma pista ou revelação direto na mente dos investigadores.
               </DialogDescription>
             </div>
           </div>
@@ -311,7 +311,7 @@ export function SendWhisperDialog({
                       ? "Carregando modelos..."
                       : presets.length === 0
                         ? "Nenhum modelo salvo para esta perícia"
-                        : "Escolha um modelo salvo..."
+                        : "Modelo salvo"
                   }
                 />
               </SelectTrigger>

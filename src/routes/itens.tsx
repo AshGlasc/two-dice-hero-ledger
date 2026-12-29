@@ -350,11 +350,11 @@ function ItemsPageContent() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.name.trim()) {
-      toast.error("Informe o nome do item.");
+      toast.error("Falta o nome do item.");
       return;
     }
     if (!form.description.trim()) {
-      toast.error("Escreva uma descrição: é o que o jogador lê quando abre o item.");
+      toast.error("Falta a descrição, lida pelo jogador ao abrir o item.");
       return;
     }
     const withFile = form.category !== "weapon" && form.category !== "scenery";
@@ -509,7 +509,7 @@ function ItemsPageContent() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="label-caps text-muted-foreground">Bônus de habilidade</span>
+          <span className="label-caps text-muted-foreground">Bônus de perícia</span>
           <select
             className="h-9 min-w-48 rounded-md border border-border bg-background px-2 text-sm"
             value={bonusSkill}
@@ -855,7 +855,7 @@ function ItemsPageContent() {
                     <p className="text-xs font-semibold text-primary">
                       Melhoria de arma
                       {!canDeliver(item, unlocked) &&
-                        " · trancada: libere o fungo na página do Mestre para entregar"}
+                        " · trancada: entrega só com o fungo liberado no painel do Mestre"}
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">

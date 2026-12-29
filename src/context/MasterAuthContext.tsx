@@ -21,7 +21,7 @@ interface MasterAuthContextType {
   refresh: () => Promise<void>;
 }
 
-const OFFLINE = "Sem conexão com a mesa. Verifique a internet e tente de novo.";
+const OFFLINE = "Sem conexão com a mesa. Verificar a internet.";
 
 const MasterAuthContext = createContext<MasterAuthContextType | undefined>(undefined);
 
@@ -81,7 +81,7 @@ export function MasterAuthProvider({ children }: { children: React.ReactNode }) 
       const current = await fetchMasterConfig();
       if (current.configured) {
         setConfig(current);
-        return { success: false, error: "Já existe um PIN de mestre. Digite o PIN atual." };
+        return { success: false, error: "Já existe um PIN de mestre. PIN atual obrigatório." };
       }
     } catch {
       return { success: false, error: OFFLINE };

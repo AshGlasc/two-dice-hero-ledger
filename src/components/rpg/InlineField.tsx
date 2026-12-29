@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 
 type InlineFieldProps = {
   value: string;
-  onSave: (value: string) => void;
+  /** Devolver `false` recusa o texto: o campo volta ao valor salvo. */
+  onSave: (value: string) => unknown;
   placeholder?: string;
   label: string;
   multiline?: boolean;
@@ -25,22 +26,37 @@ export function InlineField({
   className,
 }: InlineFieldProps) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  /** O que já foi mandado salvar e ainda não voltou em `value`. */
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    sent.current = null;
+    setDraft(value);
+  }, [value]);
 
-  const commit = () => {
+  const commit = (closing = false) => {
+    if (draft === value) return;
     const next = draft.trim();
     if (required && !next) {
       setDraft(value);
       return;
     }
-    if (next !== value) onSave(next);
+    // Ao fechar, não repete o que a saída do campo já mandou salvar.
+    if (next !== value && !(closing && next === sent.current)) {
+      sent.current = next;
+      if (onSave(next) === false && !closing) setDraft(value);
+    }
   };
+
+  // Fechar uma janela tira o campo da tela sem "sair" dele: salva o que ficou digitado.
+  const latest = useRef(commit);
+  latest.current = commit;
+  useEffect(() => () => latest.current(true), []);
 
   const shared = {
     "aria-label": label,
     value: draft,
     placeholder,
-    onBlur: commit,
+    onBlur: () => commit(),
     className: cn(
       "border-transparent bg-transparent shadow-none hover:border-border focus-visible:border-primary focus-visible:ring-0",
       className,

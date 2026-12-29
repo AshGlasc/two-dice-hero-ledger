@@ -23,6 +23,8 @@ import {
   type CustomAttack,
   type HandSlot,
 } from "@/lib/custom-attacks";
+import { attackOptionsForMonster } from "@/lib/combat";
+import { damageText } from "@/lib/damage";
 import type { Monster } from "@/lib/rpg-queries";
 
 const EMPTY_FORM: {
@@ -49,6 +51,8 @@ export function MonsterAttacksSection({
   onSave: (attacks: string) => void;
 }) {
   const attacks = parseMonsterAttacks(monster.id, monster.attacks);
+  // O mesmo dano que o combate usa, inclusive o escrito na descrição.
+  const options = attackOptionsForMonster(monster.id, monster.attacks, monster.attack_bonus);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
@@ -133,12 +137,12 @@ export function MonsterAttacksSection({
             </label>
 
             <label className="space-y-1.5">
-              <span className="label-caps text-muted-foreground">Skill / Base</span>
+              <span className="label-caps text-muted-foreground">Perícia / base</span>
               <Select
                 value={form.skillKey}
                 onValueChange={(val) => setForm({ ...form, skillKey: val })}
               >
-                <SelectTrigger aria-label="Skill do ataque do monstro">
+                <SelectTrigger aria-label="Perícia do ataque do monstro">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
@@ -146,7 +150,7 @@ export function MonsterAttacksSection({
                     <SelectItem value="attack_bonus">Bônus de Ataque Geral</SelectItem>
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel className="text-primary font-bold">Skills de Combate</SelectLabel>
+                    <SelectLabel className="text-primary font-bold">Perícias de combate</SelectLabel>
                     {COMBAT_SKILLS.map((s) => (
                       <SelectItem key={s.key} value={s.key}>
                         {s.name}
@@ -234,12 +238,12 @@ export function MonsterAttacksSection({
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-8 text-center text-muted-foreground">
           <Swords className="size-8 opacity-50" />
           <p className="text-sm italic">
-            Nenhum ataque configurado. Adicione ações de combate para este monstro.
+            Nenhum ataque configurado.
           </p>
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {attacks.map((atk) => (
+          {attacks.map((atk, i) => (
             <div
               key={atk.id}
               className="flex flex-col justify-between rounded-lg border border-border bg-background/50 p-3 transition-colors hover:border-destructive/40"
@@ -284,7 +288,7 @@ export function MonsterAttacksSection({
                 </span>
                 <span className="flex items-center gap-1">
                   <Dices className="size-3 text-destructive" />
-                  {atk.diceCount}d6
+                  {options[i] && damageText(options[i].damage)}
                 </span>
               </div>
             </div>

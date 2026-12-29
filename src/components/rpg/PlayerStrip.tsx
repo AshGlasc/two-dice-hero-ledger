@@ -73,7 +73,7 @@ export function PlayerStrip({
   ].filter((n) => n.level === "amarelo" || n.level === "vermelho");
   return (
     <section
-      aria-label="Seu estado"
+      aria-label="Estado do personagem"
       className="sticky top-14 z-30 -mx-3 space-y-1.5 border-b border-border bg-background px-3 py-2 print:hidden md:mx-0 md:px-0"
     >
       <div className="flex gap-4">

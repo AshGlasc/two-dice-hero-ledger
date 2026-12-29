@@ -33,7 +33,7 @@ export function DilemmaResultList({
       {result.secret && (
         <blockquote className="rounded-md border border-border bg-muted/40 p-3">
           <p className="mb-1 text-xs text-muted-foreground">
-            {shared ? "Só quem votou sabe disto" : "Só você sabe disto"}
+            {shared ? "Segredo de quem votou" : "Segredo do personagem"}
           </p>
           <p className="whitespace-pre-wrap">{result.secret}</p>
         </blockquote>

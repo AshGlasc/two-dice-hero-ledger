@@ -215,7 +215,7 @@ export async function recordFind(
       if (error && error.code !== "23505") ({ error } = await keep());
       if (error && error.code !== "23505") {
         console.error("O detalhe não foi guardado.", error);
-        toast.warning("Anote o detalhe desta pista: ele não ficou guardado no ponto.");
+        toast.warning("O detalhe desta pista não ficou guardado no ponto: vale anotar.");
       }
     }
     const { error } = await supabase.from("sanity_whispers").insert({

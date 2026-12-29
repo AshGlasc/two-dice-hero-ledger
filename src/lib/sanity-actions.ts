@@ -11,9 +11,9 @@ import {
 } from "@/lib/sanity";
 
 const EDGE_LINES = [
-  "Respire. Conte as saídas. Ainda dá tempo.",
-  "Você já esteve pior. Não esteve?",
-  "Alguma coisa aqui dentro está cedendo.",
+  "O ar falta. Três saídas. Ainda dá tempo.",
+  "Já foi pior. Não foi?",
+  "Alguma coisa por dentro está cedendo.",
 ];
 
 /**

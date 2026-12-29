@@ -110,7 +110,7 @@ export function SheetLootSection({
         <Backpack className="size-5 text-primary" /> Pertences
       </h2>
       <p className="mb-3 text-sm text-muted-foreground">
-        Só você vê. Quando ele cai no mapa, os itens e as rupias viram uma bolsa no chão para os
+        Visível só para o mestre. Ao cair no mapa, os itens e as rupias viram uma bolsa no chão para os
         jogadores revistarem.
         {money > 0 && ` Além dos itens, leva ${formatMoney(money)} rupias (campo lá em cima).`}
       </p>
@@ -172,7 +172,7 @@ export function NpcLootDialog({
           <DialogHeader>
             <DialogTitle>Pertences de {name}</DialogTitle>
             <DialogDescription>
-              Só você vê.{" "}
+              Visível só para o mestre.{" "}
               {keeps
                 ? `${name} é companheiro de um jogador e não larga nada ao cair.`
                 : `Se ${name} cair no mapa, tudo vira uma bolsa no chão.`}

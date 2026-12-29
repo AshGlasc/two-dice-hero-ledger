@@ -82,7 +82,7 @@ export function AvatarUpload({
           try {
             onChange(await fileToSmallImage(file, 160, 0.82));
           } catch {
-            toast.error("Não consegui abrir essa imagem.");
+            toast.error("Não foi possível abrir a imagem.");
           }
         }}
       />

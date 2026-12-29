@@ -35,8 +35,8 @@ describe("Transferências em rupias", () => {
     });
   });
   it("não deixa enviar para si mesmo nem valor zero", () => {
-    expect(transferError(50, 10, "a", "a")).toBe("Não dá para enviar para si mesmo.");
-    expect(transferError(50, 0, "a", "b")).toBe("Digite um valor maior que zero.");
+    expect(transferError(50, 10, "a", "a")).toBe("Remetente e destinatário são o mesmo.");
+    expect(transferError(50, 0, "a", "b")).toBe("O valor deve ser maior que zero.");
   });
 });
 

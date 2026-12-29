@@ -186,7 +186,7 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
         <div>
           <h2 className="font-display text-2xl font-bold uppercase">Mapa do Mundo</h2>
           <p className="text-sm text-muted-foreground">
-            Configure o mapa da campanha e marque locais; jogadores veem apenas os pontos revelados.
+            Mapa e locais da campanha. Jogadores veem apenas os pontos revelados.
           </p>
         </div>
         <RegionalMapViewer isMaster />
@@ -224,7 +224,7 @@ function PartySurvivalControls({ group }: { group: GroupData }) {
   const advanceSurvival = async (kind: "hunger" | "thirst") => {
     const selected = group.characters.filter((character) => selectedIds.includes(character.id));
     if (!selected.length) {
-      toast.error("Selecione ao menos um personagem.");
+      toast.error("Nenhum personagem selecionado.");
       return;
     }
 
@@ -320,7 +320,7 @@ function PartySurvivalControls({ group }: { group: GroupData }) {
       <div>
         <h2 className="font-display text-xl font-bold uppercase">Sobrevivência do grupo</h2>
         <p className="text-sm text-muted-foreground">
-          Selecione personagens para avançar a fome ou a sede em um nível.
+          Avança a fome ou a sede dos personagens selecionados em um nível.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -508,7 +508,7 @@ function DiscordWebhookSettings() {
         </Button>
       </form>
       <p className="text-xs text-warning">
-        Trate a URL como senha. Ela vale para toda a mesa: qualquer rolagem pública vai para o
+        A URL vale como senha e serve para toda a mesa: qualquer rolagem pública vai para o
         canal.
       </p>
     </section>
@@ -668,8 +668,8 @@ function PassivePerceptions({ group }: { group: GroupData }) {
         <h2 className="text-2xl font-bold uppercase">Percepções passivas</h2>
       </div>
       <p className="mb-4 text-sm text-muted-foreground">
-        Sem pedir rolagem: quem tem valor passivo (6 + skill) igual ou maior que a dificuldade da
-        cena percebe sozinho. Conte a informação só para essa pessoa.
+        Sem pedir rolagem: quem tem valor passivo (6 + perícia) igual ou maior que a dificuldade da
+        cena percebe sozinho. A informação vai só para essa pessoa.
       </p>
       <div className="mb-4 flex flex-wrap gap-1.5">
         {DIFFICULTIES.slice(0, 6).map((d) => (
@@ -774,7 +774,7 @@ function GroupTest({ group }: { group: GroupData }) {
 
   const run = (key: string, dc: number | null, label: string) => {
     if (chosen.length === 0) {
-      toast("Escolha quem vai rolar.");
+      toast("Nenhum personagem selecionado para a rolagem.");
       return;
     }
     const rolled = chosen
@@ -839,9 +839,9 @@ function GroupTest({ group }: { group: GroupData }) {
       </div>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="space-y-1.5">
-          <span className="label-caps text-muted-foreground">Skill</span>
+          <span className="label-caps text-muted-foreground">Perícia</span>
           <Select value={skillKey} onValueChange={setSkillKey}>
-            <SelectTrigger aria-label="Skill do teste">
+            <SelectTrigger aria-label="Perícia do teste">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1017,7 +1017,7 @@ function VoiceRequestListener() {
     <div className="rounded-lg border-2 border-primary/80 bg-primary/10 p-4 shadow-lg animate-in fade-in">
       <div className="mb-2 flex items-center justify-between">
         <span className="flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wider text-primary">
-          🧠 {activeRequest.question ? "Consulta à Subskill:" : "Monólogo sob demanda:"} {activeRequest.skillLabel}
+          🧠 {activeRequest.question ? "Consulta à perícia:" : "Monólogo sob demanda:"} {activeRequest.skillLabel}
         </span>
         <button
           type="button"
@@ -1246,7 +1246,7 @@ function CharacterProgression({
       !Number.isInteger(nextPoints) ||
       nextPoints < 0
     ) {
-      toast.error("Informe um nível inteiro (mínimo 1) e pontos inteiros (mínimo 0).");
+      toast.error("Nível: inteiro, mínimo 1. Pontos: inteiros, mínimo 0.");
       return;
     }
     update.mutate({ level: nextLevel, skill_points: nextPoints });
@@ -1275,7 +1275,7 @@ function CharacterProgression({
           disabled={update.isPending}
           onClick={() => update.mutate({ skill_points: skillPoints + 1 })}
         >
-          +1 Ponto de Habilidade
+          +1 Ponto de Perícia
         </Button>
       </div>
       <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
@@ -1298,7 +1298,7 @@ function CharacterProgression({
             step={1}
             value={manualPoints}
             onChange={(event) => setManualPoints(event.target.value)}
-            aria-label="Ajustar pontos de habilidade"
+            aria-label="Ajustar pontos de perícia"
           />
         </label>
         <Button variant="outline" disabled={update.isPending} onClick={saveManualValues}>
@@ -1390,7 +1390,7 @@ function DifficultyControl({ group }: { group: GroupData }) {
         <p className="label-caps text-primary">Controle da sessão</p>
         <h2 className="text-2xl font-bold uppercase">Dificuldade da Mesa</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Ajuste o modificador de dificuldade aplicado às rolagens escolhidas.
+          Modificador de dificuldade das rolagens selecionadas.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1517,7 +1517,7 @@ function RollFeed() {
       </div>
       {rolls.length === 0 ? (
         <p className="py-6 text-center text-sm italic text-muted-foreground">
-          As rolagens dos jogadores aparecem aqui.
+          Nenhuma rolagem registrada.
         </p>
       ) : (
         <ul className="max-h-[480px] space-y-1 overflow-y-auto pr-1 text-sm">
@@ -1584,7 +1584,7 @@ function GmNotes() {
         onSave={(v) => save.mutate(v)}
         className="min-h-40 border-border"
       />
-      <p className="mt-1 text-xs text-muted-foreground">Salva quando você clica fora.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Salvamento automático ao sair do campo.</p>
     </section>
   );
 }

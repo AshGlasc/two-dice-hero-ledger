@@ -58,7 +58,7 @@ function notifyMessage(m: Message) {
   const me = getPlayerCharacterId();
   if (!me || m.from_character_id === me) return;
   if (m.kind === "pix" && m.to_character_id === me) {
-    toast.success(`💴 ${m.from_name} te enviou ${formatMoney(m.amount ?? 0)}`);
+    toast.success(`💴 ${formatMoney(m.amount ?? 0)} de ${m.from_name}`);
   } else if (m.to_character_id === me || m.to_character_id === null) {
     toast(`📱 ${m.from_name || "Desconhecido"}: ${m.body.slice(0, 80)}`);
   }

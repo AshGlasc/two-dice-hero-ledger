@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Dices, MessageSquare, Plus } from "lucide-react";
+import { ChevronDown, Dices, MessageSquare, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -7,7 +7,6 @@ import { BodyMap } from "@/components/rpg/BodyMap";
 import { DiceFace } from "@/components/rpg/DiceFace";
 import { PushButton, useEyeLevel, useOneTap } from "@/components/rpg/Eye";
 import { SkillIcon } from "@/components/rpg/SkillIcon";
-import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import {
@@ -30,7 +29,6 @@ import { logRolls } from "@/lib/roll-log";
 import type { CharacterSheet } from "@/lib/rpg-queries";
 import {
   ATTRIBUTES,
-  ATTRIBUTE_MIN,
   BONUS_MAX,
   BONUS_MIN,
   DIFFICULTIES,
@@ -42,7 +40,7 @@ import {
 } from "@/lib/skills";
 import { itemBonusFor, skillValueFor } from "@/lib/combat";
 import { cn } from "@/lib/utils";
-import { ATTRIBUTE_POOL, attributeMaxFor, attributePoolUsed } from "@/lib/progression";
+import { ATTRIBUTE_POOL, attributePoolUsed } from "@/lib/progression";
 import { supabase } from "@/integrations/supabase/client";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -50,6 +48,8 @@ type LoggedRoll = RollResult & { id: number; label: string; masterBonus?: number
   /** Teste que ainda pode ser forçado: a perícia e a dificuldade escolhida. */
   retry?: { skillKey: string; name: string; dc: number };
 };
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `−${-n}`);
 
 export function SkillsSection({
   sheet,
@@ -59,25 +59,17 @@ export function SkillsSection({
   mutations: Mutations;
 }) {
   const [difficulty, setDifficulty] = useState<string>("none");
+  const [openSkill, setOpenSkill] = useState<string | null>(null);
   const [rolls, setRolls] = useState<LoggedRoll[]>([]);
   const { data: appSettings } = useQuery(appSettingsQuery);
   const { isMaster } = useMasterAuth();
   const eye = useEyeLevel();
   const { holding, tap } = useOneTap();
   const { character, skills } = sheet;
+  const points = character.skill_points ?? 0;
 
   const bonusOf = (key: string) => skills.find((s) => s.skill_key === key)?.bonus ?? 0;
   const itemsOf = (key: string) => itemBonusFor(sheet.backpack, character.id, key);
-
-  const allocateSkillPoint = (skillKey: string, skillName: string, currentBonus: number) => {
-    if ((character.skill_points ?? 0) <= 0) {
-      toast.error("Nenhum ponto de habilidade disponível.");
-      return;
-    }
-    mutations.upsertSkill.mutate({ skillKey, bonus: currentBonus + 1 });
-    mutations.updateCharacter.mutate({ skill_points: (character.skill_points ?? 0) - 1 });
-    toast.success(`Ponto atribuído a ${skillName}!`);
-  };
 
   const requestVoice = (skillKey: string, skillName: string) => {
     const channel = supabase.channel("game-voices-gm");
@@ -96,7 +88,7 @@ export function SkillsSection({
               },
             });
             if (result !== "ok") throw new Error(`Realtime retornou ${result}.`);
-            toast.success(`Você chamou a voz interior de ${skillName}. Aguarde o mestre...`);
+            toast.success(`A voz de ${skillName} foi invocada. O silêncio responde primeiro…`);
             setTimeout(() => void supabase.removeChannel(channel), 1500);
           } catch (sendError) {
             toast.error(
@@ -107,7 +99,7 @@ export function SkillsSection({
         })();
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
         console.error("Não foi possível abrir o canal de vozes.", error);
-        toast.error("Não foi possível conectar às vozes. Tente de novo.");
+        toast.error("Não foi possível conectar às vozes. Repetir a ação.");
         void supabase.removeChannel(channel);
       }
     });
@@ -166,11 +158,11 @@ export function SkillsSection({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {/* Celular: dificuldade sempre à mão, sem precisar descer até a mesa de dados */}
-        <div className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-2 lg:hidden">
+        <div className="sticky top-14 z-30 -mx-4 print:hidden flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-2 lg:hidden">
           <Select value={difficulty} onValueChange={setDifficulty}>
-            <SelectTrigger aria-label="Dificuldade" className="h-9 flex-1">
+            <SelectTrigger aria-label="Dificuldade" className="h-11 flex-1">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -182,40 +174,42 @@ export function SkillsSection({
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" size="sm" onClick={() => doRoll("2d6 puro", 0)}>
+          <Button variant="outline" className="h-11" onClick={() => doRoll("2d6 puro", 0)}>
             <Dices /> 2d6
           </Button>
           {(retry || holding) && <PushButton disabled={holding} onPush={push} />}
         </div>
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Atributos">
-          {ATTRIBUTES.map((attr) => {
-            const theme = ATTRIBUTE_THEME[attr.key];
-            return (
-              <a
-                key={attr.key}
-                href={`#attr-${attr.key}`}
-                className={cn(
-                  "rounded-md border px-3 py-2 transition-colors hover:bg-muted",
-                  theme.border,
-                  theme.panel,
-                )}
-              >
-                <span className={cn("label-caps", theme.text)}>{attr.name}</span>
-                <span className="tabular block font-display text-3xl font-bold">
-                  {character[attr.key]}
-                </span>
-              </a>
-            );
-          })}
+        <nav className="grid grid-cols-4 gap-2 print:hidden" aria-label="Atributos">
+          {ATTRIBUTES.map((attr) => (
+            <a
+              key={attr.key}
+              href={`#attr-${attr.key}`}
+              className={cn(
+                "rounded-md border px-2 py-1.5 text-center hover:bg-muted",
+                ATTRIBUTE_THEME[attr.key].border,
+                ATTRIBUTE_THEME[attr.key].panel,
+              )}
+            >
+              <span className={cn("block text-sm font-semibold", ATTRIBUTE_THEME[attr.key].text)}>
+                {attr.name}
+              </span>
+              <span className="tabular font-display text-2xl font-bold">{character[attr.key]}</span>
+            </a>
+          ))}
         </nav>
 
-        <p className="text-sm text-muted-foreground">
-          Pontos de atributo: {attributePoolUsed(character)}/{ATTRIBUTE_POOL} · máximo 7 em cada
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Atributos base são definidos na criação. Cada ponto de level-up permite +1 em uma perícia.
-          Pontos disponíveis: {character.skill_points ?? 0}.
-        </p>
+        <div className="text-sm text-muted-foreground">
+          {points > 0 && (
+            <p className="font-semibold text-primary">
+              {points === 1 ? "1 ponto de perícia disponível" : `${points} pontos de perícia disponíveis`}
+            </p>
+          )}
+          {isMaster && (
+            <p>
+              Pontos de atributo: {attributePoolUsed(character)}/{ATTRIBUTE_POOL}, máximo 7 em cada.
+            </p>
+          )}
+        </div>
 
         {ATTRIBUTES.map((attr) => {
           const attrValue = character[attr.key];
@@ -225,33 +219,24 @@ export function SkillsSection({
               key={attr.key}
               id={`attr-${attr.key}`}
               className={cn(
-                "scroll-mt-20 overflow-hidden rounded-lg border shadow-paint",
+                "scroll-mt-32 overflow-hidden rounded-lg border shadow-paint lg:scroll-mt-20",
                 theme.border,
                 theme.panel,
               )}
             >
               <header
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4",
+                  "flex items-center justify-between gap-4 border-b px-4 py-2",
                   theme.border,
                 )}
               >
-                <div>
-                  <p className={cn("label-caps", theme.text)}>Atributo</p>
-                  <h2 className={cn("text-4xl font-bold uppercase", theme.text)}>{attr.name}</h2>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <span className="label-caps text-muted-foreground">Pontos</span>
-                  <Stepper
-                    size="lg"
-                    label={attr.name}
-                    value={attrValue}
-                    min={ATTRIBUTE_MIN}
-                    max={Math.max(attrValue, attributeMaxFor(character, attr.key))}
-                    disabled
-                    onChange={() => undefined}
-                  />
-                </div>
+                <h2 className={cn("text-2xl font-bold uppercase", theme.text)}>{attr.name}</h2>
+                <span
+                  className={cn("tabular font-display text-3xl font-bold", theme.text)}
+                  aria-label={`${attr.name}: ${attrValue}`}
+                >
+                  {attrValue}
+                </span>
               </header>
 
               <ul className="divide-y divide-border">
@@ -260,113 +245,124 @@ export function SkillsSection({
                   const items = itemsOf(skill.key);
                   const total = valueOf(skill.key);
                   // Fome, sede e exaustão: o que sobra depois de base, extras e itens.
-                  const penalty = total - skillTotal(attrValue, bonus) - items;
+                  const state = total - skillTotal(attrValue, bonus) - items;
+                  const open = openSkill === skill.key;
+                  const saving = mutations.moveSkillPoint.isPending;
                   return (
-                    <li
-                      key={skill.key}
-                      className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 px-4 py-4 md:grid-cols-[auto_1fr_auto_auto_auto] md:px-5"
-                    >
-                      <SkillIcon skillKey={skill.key} attribute={attr.key} name={skill.name} />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-xl font-semibold uppercase text-foreground">
+                    <li key={skill.key}>
+                      <div className="flex items-center gap-2 pr-3">
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          aria-controls={`skill-${skill.key}`}
+                          onClick={() => setOpenSkill(open ? null : skill.key)}
+                          className="print-row flex min-h-14 min-w-0 flex-1 items-center gap-2 py-1.5 pl-3 text-left hover:bg-muted/40"
+                        >
+                          <SkillIcon
+                            skillKey={skill.key}
+                            attribute={attr.key}
+                            name=""
+                            className="h-11 w-9"
+                          />
+                          <span className="min-w-0 flex-1 text-lg font-semibold leading-tight hyphens-auto [overflow-wrap:anywhere]">
                             {skill.name}
-                          </h3>
-                          <button
-                            type="button"
-                            onClick={() => requestVoice(skill.key, skill.name)}
-                            title={`Chamar voz interior de ${skill.name}`}
-                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
-                          >
-                            <MessageSquare className="size-4" />
-                          </button>
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground md:line-clamp-none">
-                          {skill.description}
-                        </p>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-between gap-4 md:col-span-1">
-                        <div className="text-center">
-                          <p className="label-caps text-muted-foreground">Base</p>
-                          <p
-                            className={cn("tabular font-display text-lg font-semibold", theme.text)}
-                          >
-                            {attrValue}
-                          </p>
-                          {items !== 0 && (
-                            <p
-                              className="text-[10px] font-bold text-success"
-                              title="Bônus dos itens da mochila"
-                            >
-                              {items > 0 ? "+" : ""}
-                              {items} itens
-                            </p>
-                          )}
-                          {penalty !== 0 && (
-                            <p
+                          </span>
+                          {state !== 0 && (
+                            <span
                               className={cn(
-                                "text-[10px] font-bold",
-                                penalty > 0 ? "text-success" : "text-destructive",
+                                "tabular text-sm font-semibold",
+                                state > 0 ? "text-success" : "text-destructive",
                               )}
                               title="Fome, sede, exaustão, ferimentos, sanidade e cicatrizes"
                             >
-                              {penalty > 0 ? "+" : ""}
-                              {penalty} estado
-                            </p>
+                              {signed(state)}
+                            </span>
                           )}
-                        </div>
-                        <div className="text-center">
-                          <p className="label-caps text-muted-foreground">Extra</p>
-                          <Stepper
-                            label={`pontos extras de ${skill.name}`}
-                            value={bonus}
-                            min={BONUS_MIN}
-                            max={BONUS_MAX}
-                            decreaseDisabled={!isMaster}
-                            increaseDisabled={
-                              ((character.skill_points ?? 0) <= 0 ||
-                                mutations.updateCharacter.isPending ||
-                                mutations.upsertSkill.isPending)
-                            }
-                            onChange={(v) => {
-                              if (v === bonus + 1) {
-                                allocateSkillPoint(skill.key, skill.name, bonus);
-                              } else if (isMaster && v === bonus - 1) {
-                                // Mestre desfaz um ponto e devolve para a reserva.
-                                mutations.setSkillBonus.mutate({ skillKey: skill.key, bonus: v });
-                                mutations.updateCharacter.mutate({
-                                  skill_points: (character.skill_points ?? 0) + 1,
-                                });
-                              }
-                            }}
+                          <span className="tabular w-7 text-right font-display text-2xl font-bold">
+                            {total}
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              "size-4 shrink-0 text-muted-foreground transition-transform",
+                              open && "rotate-180",
+                            )}
                           />
-                        </div>
-                        <div className="text-center md:hidden">
-                          <p className="label-caps text-muted-foreground">Total</p>
-                          <p className="tabular font-display text-3xl font-bold">{total}</p>
-                        </div>
+                        </button>
                         <Button
                           variant={theme.button}
-                          className="md:hidden"
+                          size="icon"
+                          className="size-11 shrink-0 print:hidden"
                           onClick={() => doRoll(skill.name, total, skill.key)}
+                          aria-label={`Rolar ${skill.name}`}
+                          title={`Rolar ${skill.name}`}
                         >
-                          <Dices /> Rolar
+                          <Dices />
                         </Button>
                       </div>
-                      <div className="hidden text-center md:block">
-                        <p className="label-caps text-muted-foreground">Total</p>
-                        <p className="tabular font-display text-3xl font-bold text-foreground">
-                          {total}
-                        </p>
-                      </div>
-                      <Button
-                        variant={theme.button}
-                        className="hidden md:inline-flex"
-                        onClick={() => doRoll(skill.name, total, skill.key)}
-                        aria-label={`Rolar ${skill.name}`}
-                      >
-                        <Dices /> Rolar
-                      </Button>
+                      {open && (
+                        <div id={`skill-${skill.key}`} className="space-y-3 px-4 pb-4 pt-1">
+                          <p className="leading-relaxed text-muted-foreground">
+                            {skill.description}
+                          </p>
+                          <p className="tabular text-sm">
+                            {attr.name} {attrValue}
+                            {bonus !== 0 && ` · pontos ${signed(bonus)}`}
+                            {items !== 0 && ` · itens ${signed(items)}`}
+                            {state !== 0 && ` · estado ${signed(state)}`}
+                            {" · "}
+                            <b>total {total}</b>
+                          </p>
+                          {state !== 0 && (
+                            <p className="text-sm text-muted-foreground">
+                              Estado: fome, sede, cansaço, ferimentos, sanidade e cicatrizes.
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-2 print:hidden">
+                            {points > 0 && bonus < BONUS_MAX && (
+                              <Button
+                                variant="paint"
+                                className="h-11"
+                                disabled={saving}
+                                onClick={() =>
+                                  mutations.moveSkillPoint.mutate(
+                                    { skillKey: skill.key, bonus, points, by: 1 },
+                                    {
+                                      onSuccess: () =>
+                                        toast.success(`${skill.name} subiu de nível!`),
+                                    },
+                                  )
+                                }
+                              >
+                                <Plus /> Aumentar nível
+                              </Button>
+                            )}
+                            {isMaster && bonus > BONUS_MIN && (
+                              <Button
+                                variant="outline"
+                                className="h-11"
+                                disabled={saving}
+                                onClick={() =>
+                                  mutations.moveSkillPoint.mutate({
+                                    skillKey: skill.key,
+                                    bonus,
+                                    points,
+                                    by: -1,
+                                  })
+                                }
+                              >
+                                <Minus /> Reduzir nível
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              className="h-11"
+                              onClick={() => requestVoice(skill.key, skill.name)}
+                            >
+                              <MessageSquare /> Chamar a voz interior
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -380,7 +376,7 @@ export function SkillsSection({
         <div className="hidden space-y-4 rounded-lg border border-border bg-card p-5 shadow-paint lg:block">
           <div>
             <p className="label-caps text-primary">Mesa de dados</p>
-            <h2 className="text-2xl font-bold uppercase">2d6 + skill</h2>
+            <h2 className="text-2xl font-bold uppercase">2d6 + perícia</h2>
           </div>
 
           <div className="space-y-1.5">
@@ -422,7 +418,7 @@ export function SkillsSection({
               </div>
             ) : (
               <p className="py-8 text-center text-sm italic text-muted-foreground">
-                Escolha uma skill e role os dados.
+                Teste de perícia: 2d6 + total.
               </p>
             )}
           </div>
@@ -458,7 +454,7 @@ export function SkillsSection({
           <h2 className="mb-1 text-2xl font-bold uppercase">Ferimentos</h2>
           <p className="mb-4 text-xs text-muted-foreground">
             {isMaster
-              ? "Clique num membro: amarelo = ferido, vermelho = grave, de novo = normal."
+              ? "Estado do membro: amarelo = ferido, vermelho = grave."
               : "Golpes fortes ferem a parte atingida. Curativo e Descanso da Cena melhoram um nível."}
           </p>
           <BodyMap characterId={character.id} body={sheet.body} readOnly={!isMaster} />

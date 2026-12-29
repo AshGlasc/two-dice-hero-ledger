@@ -36,8 +36,8 @@ export function CompanionCard({ character }: { character: Character }) {
   if (!companion)
     return (
       <p className="flex items-center gap-2 rounded-lg border border-dashed border-primary/60 p-4 text-sm">
-        <PawPrint className="size-5 shrink-0 text-primary" /> Você já pode ter um companheiro.
-        Conquiste a confiança de alguém na história.
+        <PawPrint className="size-5 shrink-0 text-primary" /> Vaga de companheiro aberta.
+        A confiança de alguém se conquista na história.
       </p>
     );
   const stats = companionStats(companion, character.level);
@@ -84,7 +84,7 @@ export function CompanionCard({ character }: { character: Character }) {
         ))}
       </ul>
       <p className="text-sm text-muted-foreground">
-        Chame pela tela Agir. Ao seu lado ele luta contido e fica mais forte quando você sobe de
+        Entra em cena pela tela Agir. Ao lado do personagem luta contido, e fica mais forte a cada
         nível.
       </p>
     </section>
@@ -116,7 +116,7 @@ export function MasterCompanion({
       if (combat.error) throw combat.error;
       // Apagar alguém da fila no meio da luta faria a rodada recomeçar.
       if (scene.data.length > 0 && combat.data?.active)
-        throw new Error("ele está lutando. Troque quando o combate acabar.");
+        throw new Error("em combate. Troca liberada no fim da luta.");
       const { error } = await supabase
         .from("characters")
         .update({ companion_id })

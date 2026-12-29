@@ -100,7 +100,7 @@ export function NewCharacterDialog() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button variant="paint" size="lg" className="gap-2">
-            <User className="size-5" /> Meu Personagem: {existing.name}
+            <User className="size-5" /> Personagem: {existing.name}
           </Button>
         </DialogTrigger>
         <DialogContent>
@@ -118,7 +118,7 @@ export function NewCharacterDialog() {
               </p>
               <div className="rounded-lg border border-border bg-card p-3">
                 <span className="text-xs uppercase text-muted-foreground">
-                  Seu personagem ativo:
+                  Personagem ativo:
                 </span>
                 <p className="font-display text-xl font-bold uppercase text-primary">
                   {existing.name}
@@ -135,7 +135,7 @@ export function NewCharacterDialog() {
             </Button>
             <Button asChild variant="paint" onClick={() => setOpen(false)}>
               <Link to="/personagem/$id" params={{ id: existing.id }}>
-                Abrir Minha Ficha
+                Abrir Ficha
               </Link>
             </Button>
           </DialogFooter>
@@ -164,7 +164,7 @@ export function NewCharacterDialog() {
               )}
             </div>
             <DialogDescription>
-              As subskills começam com os mesmos pontos do atributo. Você adiciona extras depois.
+              Cada perícia começa com o valor do atributo e evolui com pontos.
               {!isMaster && " (Jogadores possuem 1 personagem por vez)."}
             </DialogDescription>
           </DialogHeader>

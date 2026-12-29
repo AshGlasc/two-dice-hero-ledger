@@ -47,7 +47,7 @@ export function MasterUnlockModal({
     setErrorMsg("");
 
     if (!pin.trim()) {
-      setErrorMsg("Digite o PIN.");
+      setErrorMsg("PIN obrigatório.");
       return;
     }
 
@@ -103,8 +103,8 @@ export function MasterUnlockModal({
           </div>
           <DialogDescription>
             {isSetup
-              ? "Defina um PIN para gerenciar os bastidores, monstros e o combate."
-              : "Digite o PIN de mestre para ter acesso total a esta ação."}
+              ? "O PIN protege os bastidores, os monstros e o combate."
+              : "Ação restrita ao mestre."}
           </DialogDescription>
         </DialogHeader>
 
@@ -129,7 +129,7 @@ export function MasterUnlockModal({
                   setErrorMsg("");
                   setPin(e.target.value);
                 }}
-                placeholder={isSetup ? "Crie um PIN" : "Digite o PIN"}
+                placeholder={isSetup ? "Novo PIN" : "PIN"}
                 className="h-11 pr-10 font-mono text-center text-lg tracking-wider"
               />
               <button
@@ -155,7 +155,7 @@ export function MasterUnlockModal({
                   setErrorMsg("");
                   setConfirmPin(e.target.value);
                 }}
-                placeholder="Repita o PIN"
+                placeholder="Confirmação do PIN"
                 className="h-11 text-center font-mono text-lg tracking-wider"
               />
             </div>

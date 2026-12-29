@@ -38,7 +38,7 @@ async function saveMods(weapon: Weapon, mods: string[]) {
     .filter("mods", "eq", list(weapon.mods))
     .select("id");
   if (error) throw new Error(error.message);
-  if (!data?.length) throw new Conflict("A arma mudou em outra tela. Tente de novo.");
+  if (!data?.length) throw new Conflict("A arma mudou em outra tela. Repetir a ação.");
 }
 
 /** A arma tem esta peça agora? null = não deu para saber. */
@@ -51,7 +51,7 @@ async function hasMod(weaponId: string, key: ModKey): Promise<boolean | null> {
 
 const lostPiece = (mod: WeaponMod, weapon: Weapon) =>
   new Error(
-    `A conexão caiu no meio da troca. Confira se ${mod.name} está em ${weapon.name} ou na mochila; se sumiu, peça ao mestre para entregar de novo.`,
+    `A conexão caiu no meio da troca. ${mod.name} pode estar em ${weapon.name} ou na mochila; se sumiu, o mestre entrega de novo.`,
   );
 
 /** Tira uma unidade da mochila; só um aparelho consegue. */
@@ -66,7 +66,7 @@ async function takePiece(item: BackpackItem) {
     .eq("quantity", item.quantity)
     .select("id");
   if (error) throw new Error(error.message);
-  if (!data?.length) throw new Conflict("A mochila mudou em outra tela. Tente de novo.");
+  if (!data?.length) throw new Conflict("A mochila mudou em outra tela. Repetir a ação.");
 }
 
 async function putPiece(characterId: string, mod: WeaponMod) {
@@ -121,7 +121,7 @@ export async function installMod(itemId: string, weaponId: string) {
   const block = installBlock(weapon, mod);
   if (block) throw new Error(`${weapon.name}: ${block}.`);
   if (mod.fungal && needsScar(owner))
-    throw new Error("Sua mente cedeu. Escolha a cicatriz antes de instalar.");
+    throw new Error("A mente cedeu. A cicatriz vem antes da instalação.");
 
   await takePiece(piece).catch((cause) => {
     throw cause instanceof Conflict ? cause : lostPiece(mod, weapon);
@@ -149,7 +149,7 @@ export async function removeMod(weaponId: string, key: ModKey) {
   const weapon = await freshWeapon(weaponId);
   const mod = modByKey(key)!;
   if (!weapon.mods.includes(key)) throw new Error("Essa melhoria já foi tirada.");
-  if (weapon.hand_slot === "ground") throw new Error("Pegue a arma do chão primeiro.");
+  if (weapon.hand_slot === "ground") throw new Error("A arma está no chão.");
   try {
     await saveMods(
       weapon,

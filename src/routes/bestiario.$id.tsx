@@ -17,7 +17,8 @@ import { isNpc, publicDescription } from "@/lib/npc-generator";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
-import { MONSTER_LIMITS } from "@/lib/combat";
+import { attackOptionsForMonster, MONSTER_LIMITS } from "@/lib/combat";
+import { damageText } from "@/lib/damage";
 import { parseMonsterAttacks, getSkillLabel } from "@/lib/custom-attacks";
 import { hasLoot } from "@/lib/loot";
 import { logRolls } from "@/lib/roll-log";
@@ -329,6 +330,7 @@ function MonsterPage() {
           <h2 className="mb-3 text-2xl font-bold uppercase">Ações de Combate</h2>
           {(() => {
             const atks = parseMonsterAttacks(m.id, m.attacks);
+            const options = attackOptionsForMonster(m.id, m.attacks, m.attack_bonus);
             if (atks.length === 0) {
               return (
                 <p className="text-sm italic text-muted-foreground">
@@ -338,7 +340,7 @@ function MonsterPage() {
             }
             return (
               <ul className="space-y-2">
-                {atks.map((atk) => (
+                {atks.map((atk, i) => (
                   <li
                     key={atk.id}
                     className="flex items-start gap-3 rounded-lg border border-border bg-background/50 p-3"
@@ -347,7 +349,7 @@ function MonsterPage() {
                     <div>
                       <p className="font-display font-bold uppercase">{atk.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {getSkillLabel(atk.skillKey)} · {atk.diceCount}d6 · {atk.turnsCost}{" "}
+                        {getSkillLabel(atk.skillKey)} · {options[i] && damageText(options[i].damage)} · {atk.turnsCost}{" "}
                         {atk.turnsCost === 1 ? "turno" : "turnos"}
                       </p>
                       {atk.description && (

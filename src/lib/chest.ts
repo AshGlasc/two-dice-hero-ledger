@@ -33,5 +33,5 @@ export async function updateChest(
     if (saveError) throw saveError;
     if (saved.length > 0) return true;
   }
-  throw new Error("Outra pessoa está mexendo no baú. Tente de novo.");
+  throw new Error("Baú em uso por outro personagem. Repetir em instantes.");
 }

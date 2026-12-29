@@ -58,8 +58,8 @@ import { characterWounds, worstWound, woundName } from "@/lib/wounds";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
 import { modByKey } from "@/lib/weapon-mods";
-import { spendUnit } from "@/lib/spend-item";
-import { maxEnergyFor, survivalEffectOf } from "@/lib/survival";
+import { feedCharacter, spendUnit } from "@/lib/spend-item";
+import { survivalEffectOf } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
 
@@ -116,7 +116,7 @@ export function BackpackSection({
   const removeUnit = async (item: BackpackItem) => {
     try {
       const spent = await spendUnit(item);
-      if (!spent) toast.error(`${item.name} mudou em outra tela. Confira e tente de novo.`);
+      if (!spent) toast.error(`${item.name} mudou em outra tela. Conferir a quantidade.`);
       return spent;
     } catch (error) {
       toast.error(`Não foi possível usar o item: ${(error as Error).message}`);
@@ -127,7 +127,6 @@ export function BackpackSection({
     }
   };
 
-  /** Lê e grava direto no banco: duas comidas seguidas somam, uma não apaga a outra. */
   const updateSurvival = async (
     patch: { hunger_state?: string; thirst_state?: string },
     restoreEnergy = 0,
@@ -136,28 +135,8 @@ export function BackpackSection({
     const vigorBonus = sheet.skills.find((skill) => skill.skill_key === "vigor")?.bonus ?? 0;
     const willBonus = sheet.skills.find((skill) => skill.skill_key === "vontade")?.bonus ?? 0;
     try {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const { data: now, error: readError } = await supabase
-          .from("characters")
-          .select("*")
-          .eq("id", id)
-          .single();
-        if (readError) throw readError;
-        const energyMax = maxEnergyFor({ ...now, ...patch }, vigorBonus, willBonus);
-        const { data: saved, error } = await supabase
-          .from("characters")
-          .update({
-            ...patch,
-            energia_atual: Math.min(now.energia_atual + restoreEnergy, energyMax),
-            energia_maxima: energyMax,
-          })
-          .eq("id", id)
-          .eq("energia_atual", now.energia_atual)
-          .select("id");
-        if (error) throw error;
-        if (saved.length > 0) return true;
-      }
-      throw new Error("A energia mudou em outra tela.");
+      await feedCharacter(id, patch, restoreEnergy, { vigor: vigorBonus, will: willBonus });
+      return true;
     } catch (error) {
       toast.error(`O item foi gasto, mas o efeito não entrou: ${(error as Error).message}`);
       return false;
@@ -186,7 +165,7 @@ export function BackpackSection({
       ((it.heal_hp ?? 0) > 0 || (it.temp_shield ?? 0) > 0)
     ) {
       // PV e escudo só existem no combate: aqui o item seria gasto à toa.
-      toast(`Use ${it.name} na tela Agir: ele recupera PV, trata ferimentos ou dá escudo.`);
+      toast(`${it.name}: uso pela tela Agir. Recupera PV, trata ferimentos ou dá escudo.`);
       return;
     }
 
@@ -339,7 +318,7 @@ export function BackpackSection({
       </div>
       <label className="space-y-1.5">
         <span className="label-caps text-muted-foreground">Descrição</span>
-        <Input placeholder="O que é?" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <Input placeholder="Descrição" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
       <label className="space-y-1.5">
         <span className="label-caps text-muted-foreground">Sobrevivência</span>
@@ -396,7 +375,7 @@ export function BackpackSection({
               <li key={it.id}>
                 <button
                   type="button"
-                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40"
+                  className="print-row flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40"
                   onClick={() => setOpenId(it.id)}
                 >
                   <ItemIcon item={it} />
@@ -500,7 +479,7 @@ export function BackpackSection({
                 </Button>
               )}
               {opened.equipped && (
-                <p className="text-sm text-muted-foreground">Para entregar, tire do corpo antes.</p>
+                <p className="text-sm text-muted-foreground">Item equipado: a entrega exige tirar do corpo.</p>
               )}
               <div className="grid grid-cols-2 gap-2">
                 {/* Arquivo é pista: improvisar gastaria o item da história. */}
@@ -628,14 +607,14 @@ export function BackpackSection({
               <Sparkles className="size-5 text-primary" /> Uso Criativo: {improviseItem?.name}
             </DialogTitle>
             <DialogDescription>
-              Use {improviseItem?.name} de um jeito diferente na cena. Gasta 1 unidade, mesmo se
-              falhar.
+              Uso improvisado de {improviseItem?.name} na cena. Consome 1 unidade, mesmo em caso
+              de falha.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <label className="label-caps text-muted-foreground">Escolha a Perícia</label>
+              <label className="label-caps text-muted-foreground">Perícia</label>
               <Select value={improviseSubskill} onValueChange={setImproviseSubskill}>
                 <SelectTrigger className="h-11">
                   <SelectValue />
@@ -706,18 +685,18 @@ export function BackpackSection({
             </DialogTitle>
             <DialogDescription>
               {(transferItem?.quantity ?? 1) > 1
-                ? `Vão todas as ${transferItem?.quantity} unidades para outro personagem.`
-                : "Passe este item para outro personagem."}
+                ? `As ${transferItem?.quantity} unidades passam para outro personagem.`
+                : "O item passa para outro personagem."}
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-3">
             <label className="label-caps mb-1.5 block text-muted-foreground">
-              Selecione o Personagem
+              Personagem
             </label>
             <Select value={transferTargetId} onValueChange={setTransferTargetId}>
               <SelectTrigger className="h-11">
-                <SelectValue placeholder="Selecione um aliado..." />
+                <SelectValue placeholder="Aliado" />
               </SelectTrigger>
               <SelectContent>
                 {otherCharacters.map((c) => (
@@ -866,9 +845,9 @@ function ItemBonuses({
             className="h-7 rounded border border-border bg-card px-1"
             value={skill}
             onChange={(e) => setSkill(e.target.value)}
-            aria-label="Skill do bônus"
+            aria-label="Perícia do bônus"
           >
-            <option value="">+ bônus em skill…</option>
+            <option value="">+ bônus em perícia…</option>
             {ALL_SKILLS.map((s) => (
               <option key={s.key} value={s.key}>
                 {s.name}

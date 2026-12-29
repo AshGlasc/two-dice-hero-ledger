@@ -47,8 +47,8 @@ export function ConvinceDialog({
         <DialogHeader>
           <DialogTitle>Convencer — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 2 de energia. Role 2 dados + a melhor entre Empatia e Sugestão contra 7 + o
-            mental do alvo. Se der certo, ele fica Hesitante por uma rodada.
+            Custo: 2 de energia. Teste: 2d6 + a melhor entre Empatia e Sugestão contra 7 + mental do
+            alvo. Sucesso: Hesitante por uma rodada.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (
@@ -75,7 +75,7 @@ export function ConvinceDialog({
                 />
                 <span className="flex-1 text-left">{target.name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {target.distance === null ? "sem posição" : `${target.distance} casas`}
+                  {target.distance === null ? "sem posição" : `${target.distance} ${target.distance === 1 ? "casa" : "casas"}`}
                 </span>
               </Button>
             ))}

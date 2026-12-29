@@ -26,7 +26,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Eco dos Caídos — Fichas de RPG" },
       {
         property: "og:description",
-        content: "Personagens, skills, armas e mochila de cada jogador, sincronizados ao vivo.",
+        content: "Personagens, perícias, armas e mochila de cada jogador, sincronizados ao vivo.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -78,7 +78,7 @@ function Index() {
         <div className="mb-6 flex items-baseline justify-between border-b border-border pb-3">
           <h2 className="text-3xl font-bold uppercase">Jogadores</h2>
           <span className="label-caps text-muted-foreground">
-            {isMaster ? `${characters.length} fichas` : "Minha ficha"}
+            {isMaster ? `${characters.length} fichas` : "Ficha ativa"}
           </span>
         </div>
 
@@ -87,10 +87,10 @@ function Index() {
             <Users className="size-10" />
             <p className="italic">
               {isMaster
-                ? "Nenhum personagem ainda. Crie o primeiro da mesa."
+                ? "Nenhum personagem na mesa."
                 : playerCharacterId
-                  ? "Sua ficha não está disponível. Crie um personagem para começar."
-                  : "Crie seu personagem para acessar sua ficha e sua Linha."}
+                  ? "Ficha indisponível neste aparelho."
+                  : "Nenhum personagem. A ficha e a Linha nascem com ele."}
             </p>
             <NewCharacterDialog />
           </div>

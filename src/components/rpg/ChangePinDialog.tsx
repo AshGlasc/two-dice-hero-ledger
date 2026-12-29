@@ -27,7 +27,7 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
     setErrorMsg("");
 
     if (!currentPin.trim() || !newPin.trim()) {
-      setErrorMsg("Preencha todos os campos.");
+      setErrorMsg("Todos os campos são obrigatórios.");
       return;
     }
 
@@ -74,7 +74,7 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
             <DialogTitle className="font-display text-2xl uppercase">Alterar PIN do Mestre</DialogTitle>
           </div>
           <DialogDescription>
-            Digite o PIN atual e defina um novo PIN para proteger o acesso às partes do mestre.
+            O PIN protege as áreas do mestre.
           </DialogDescription>
         </DialogHeader>
 
@@ -96,7 +96,7 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
                 setErrorMsg("");
                 setCurrentPin(e.target.value);
               }}
-              placeholder="Digite o PIN atual"
+              placeholder="PIN atual"
               className="h-10 text-center font-mono"
             />
           </div>
@@ -110,7 +110,7 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
                 setErrorMsg("");
                 setNewPin(e.target.value);
               }}
-              placeholder="Digite o novo PIN"
+              placeholder="Novo PIN"
               className="h-10 text-center font-mono"
             />
           </div>
@@ -124,7 +124,7 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
                 setErrorMsg("");
                 setConfirmPin(e.target.value);
               }}
-              placeholder="Repita o novo PIN"
+              placeholder="Confirmação do PIN"
               className="h-10 text-center font-mono"
             />
           </div>

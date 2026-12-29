@@ -47,9 +47,8 @@ export function IntimidateDialog({
         <DialogHeader>
           <DialogTitle>Intimidar — {attackerName}</DialogTitle>
           <DialogDescription>
-            Custa 1 de energia. Escolha um adversário visível a até 6 casas. Role 2 dados +
-            Autoridade contra 7 + o mental do alvo. Se der certo, ele fica Amedrontado por até 2
-            rodadas e recua 1 casa.
+            Custo: 1 de energia. Alcance: 6 casas, alvo visível. Teste: 2d6 + Autoridade contra 7 +
+            mental do alvo. Sucesso: Amedrontado por até 2 rodadas e recua 1 casa.
           </DialogDescription>
         </DialogHeader>
         {targets.length === 0 ? (
@@ -75,7 +74,7 @@ export function IntimidateDialog({
                   className="size-8 text-[10px]"
                 />
                 <span className="flex-1 font-semibold">{target.name}</span>
-                <span className="text-xs text-muted-foreground">{target.distance} casas</span>
+                <span className="text-xs text-muted-foreground">{target.distance} {target.distance === 1 ? "casa" : "casas"}</span>
               </button>
             ))}
           </div>

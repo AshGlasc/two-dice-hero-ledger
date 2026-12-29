@@ -47,10 +47,10 @@ export async function saveDiscordWebhookUrl(value: string): Promise<string | nul
         ) ||
         !parsed.pathname.startsWith("/api/webhooks/")
       ) {
-        return "Informe uma URL HTTPS válida de webhook do Discord.";
+        return "URL inválida. Exige um webhook HTTPS do Discord.";
       }
     } catch {
-      return "Informe uma URL HTTPS válida de webhook do Discord.";
+      return "URL inválida. Exige um webhook HTTPS do Discord.";
     }
   }
   const { error } = await supabase

@@ -109,7 +109,7 @@ export function MasterAudioSection() {
   const handleAddTrack = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) {
-      toast.error("Preencha título e URL da música.");
+      toast.error("Título e URL da música são obrigatórios.");
       return;
     }
 
@@ -393,7 +393,7 @@ export function MasterAudioSection() {
         {/* Lista de trilhas salvas */}
         {musicTracks.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs italic text-muted-foreground">
-            Nenhuma trilha pré-salva. Adicione links de áudio para tocar para a mesa.
+            Nenhuma trilha pré-salva. Links de áudio tocam para toda a mesa.
           </p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">

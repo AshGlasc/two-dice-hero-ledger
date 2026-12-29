@@ -43,10 +43,10 @@ export function transferError(
   from: string | null,
   to: string | null,
 ) {
-  if (!from) return "Escolha seu personagem primeiro.";
-  if (!to) return "Escolha para quem enviar.";
-  if (from === to) return "Não dá para enviar para si mesmo.";
-  if (!Number.isInteger(amount) || amount <= 0) return "Digite um valor maior que zero.";
+  if (!from) return "Nenhum personagem definido.";
+  if (!to) return "Falta o destinatário.";
+  if (from === to) return "Remetente e destinatário são o mesmo.";
+  if (!Number.isInteger(amount) || amount <= 0) return "O valor deve ser maior que zero.";
   if (amount > balance) return "Saldo insuficiente em rupias.";
   return null;
 }

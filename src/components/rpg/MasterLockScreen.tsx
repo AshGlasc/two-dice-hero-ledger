@@ -23,7 +23,7 @@ export function MasterLockScreen() {
     setErrorMsg("");
 
     if (!pin.trim()) {
-      setErrorMsg("Digite o PIN de acesso.");
+      setErrorMsg("PIN obrigatório.");
       return;
     }
 
@@ -52,7 +52,7 @@ export function MasterLockScreen() {
         if (res.success) {
           toast.success("Acesso de Mestre autenticado!");
         } else {
-          setErrorMsg(res.error || "PIN incorreto. Tente novamente.");
+          setErrorMsg(res.error || "PIN incorreto. ");
         }
       }
     } finally {
@@ -88,8 +88,8 @@ export function MasterLockScreen() {
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {isSetup
-              ? "Crie um PIN ou senha exclusivo para proteger as notas secretas, testes e ferramentas do mestre da mesa."
-              : "Esta área contém bastidores confidenciais da campanha. Digite o PIN do mestre para desbloquear."}
+              ? "Um PIN ou senha protege as notas secretas, os testes e as ferramentas do mestre."
+              : "Esta área contém bastidores confidenciais da campanha. Acesso só com o PIN do mestre."}
           </p>
         </div>
 
@@ -114,7 +114,7 @@ export function MasterLockScreen() {
                   setErrorMsg("");
                   setPin(e.target.value);
                 }}
-                placeholder={isSetup ? "Ex: 4 dígitos ou palavra-chave" : "Digite o PIN do mestre"}
+                placeholder={isSetup ? "Ex: 4 dígitos ou palavra-chave" : "PIN do mestre"}
                 className="h-12 border-border/80 bg-background/50 pr-10 font-mono text-center text-xl tracking-widest"
               />
               <button
@@ -140,7 +140,7 @@ export function MasterLockScreen() {
                   setErrorMsg("");
                   setConfirmPin(e.target.value);
                 }}
-                placeholder="Repita o mesmo PIN"
+                placeholder="Confirmação do PIN"
                 className="h-12 border-border/80 bg-background/50 text-center font-mono text-xl tracking-widest"
               />
             </div>

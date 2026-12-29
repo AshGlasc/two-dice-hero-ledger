@@ -1,15 +1,13 @@
 import {
   Check,
-  CheckCircle2,
+  ChevronRight,
   Clock,
   Dices,
   Plus,
   ShieldAlert,
-  Sparkles,
   Swords,
   Trash2,
   X,
-  XCircle,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -17,6 +15,13 @@ import { toast } from "sonner";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -30,14 +35,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
-import { skillValueFor } from "@/lib/combat";
+import { attackOptionsForCharacter, skillValueFor } from "@/lib/combat";
+import { damageText } from "@/lib/damage";
 import {
   HIT_DICE,
   attackToWeaponPayload,
   COMBAT_SKILLS,
   EFFECT_CONDITIONS,
   EFFECT_TO_CONDITION_NAME,
-  equippedWeaponToAttack,
   getSkillLabel,
   isCustomAttack,
   parseWeaponToAttack,
@@ -46,7 +51,7 @@ import {
 } from "@/lib/custom-attacks";
 import type { CharacterSheet } from "@/lib/rpg-queries";
 import { ATTRIBUTES } from "@/lib/skills";
-import { modEffects } from "@/lib/weapon-mods";
+import { cn } from "@/lib/utils";
 import { attackBudget, attackCost, attackCostBreakdown } from "@/lib/progression";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -87,6 +92,20 @@ const EMPTY_FORM: {
   linkedWeaponId: "",
 };
 
+const STATUS: Record<CustomAttack["status"], { label: string; text: string; className: string }> = {
+  approved: {
+    label: "Aprovado",
+    text: "Aprovado: já aparece em Atacar.",
+    className: "text-success",
+  },
+  pending: {
+    label: "Pendente",
+    text: "Pendente: o mestre precisa aprovar antes do uso.",
+    className: "text-warning",
+  },
+  rejected: { label: "Recusado", text: "Recusado pelo mestre.", className: "text-destructive" },
+};
+
 export function AttacksSection({
   sheet,
   mutations,
@@ -97,20 +116,18 @@ export function AttacksSection({
   const { isMaster } = useMasterAuth();
   const [form, setForm] = useState(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  // Combina ataques de armas equipadas automaticamente com os ataques customizados
-  const customAttacks: CustomAttack[] = sheet.weapons.filter(isCustomAttack).map(parseWeaponToAttack);
-  const equippedAttacks: CustomAttack[] = sheet.weapons
-    .filter((w) => !isCustomAttack(w) && Boolean(w.hand_slot && w.hand_slot !== "ground" && w.hand_slot !== "none"))
-    .map(equippedWeaponToAttack);
-  const attacks: CustomAttack[] = [...equippedAttacks, ...customAttacks];
+  // As armas já atacam sozinhas; aqui só entram os ataques especiais.
+  const attacks: CustomAttack[] = sheet.weapons.filter(isCustomAttack).map(parseWeaponToAttack);
+  const opened = attacks.find((a) => a.id === openId) ?? null;
 
   const realWeapons = sheet.weapons.filter((w) => !isCustomAttack(w));
   /** Texto da arma ligada ao ataque; null quando ele não depende de arma. */
   const linkText = (attack: CustomAttack) => {
     if (!attack.linkedWeaponId) return null;
     const w = realWeapons.find((x) => x.id === attack.linkedWeaponId);
-    if (!w) return "Ligado a uma arma que não está com você";
+    if (!w) return "Ligado a uma arma fora do inventário";
     return `Ligado a ${w.name}${w.hand_slot === "ground" ? ", que está no chão" : ""}`;
   };
 
@@ -126,11 +143,33 @@ export function AttacksSection({
       key,
     );
 
-  const budget = attackBudget(
-    sheet.character.level ?? 1,
-    form.turnsCost,
-    !!form.linkedWeaponId,
+  // Os mesmos números que o menu Atacar usa, mesmo antes de o mestre aprovar.
+  const options = attackOptionsForCharacter(
+    {
+      characters: [sheet.character],
+      skills: sheet.skills,
+      backpack: sheet.backpack,
+      body: sheet.body,
+      weapons: sheet.weapons.map((w) =>
+        isCustomAttack(w)
+          ? { ...w, ...attackToWeaponPayload({ ...parseWeaponToAttack(w), status: "approved" }) }
+          : w,
+      ),
+    },
+    sheet.character.id,
   );
+  const summary = (atk: CustomAttack) => {
+    const o = options.find((x) => x.id === atk.id);
+    if (!o) return linkText(atk) ?? "";
+    return [
+      `Acerto ${o.hitBonus < 0 ? "−" : "+"}${Math.abs(o.hitBonus)}`,
+      `dano ${damageText(o.damage)}`,
+      `${o.range} casa${o.range === 1 ? "" : "s"}`,
+      ...(atk.energyCost > 0 ? [`${atk.energyCost} de energia`] : []),
+    ].join(" · ");
+  };
+
+  const budget = attackBudget(sheet.character.level ?? 1, form.turnsCost, !!form.linkedWeaponId);
   const cost = attackCost(form);
   const breakdown = attackCostBreakdown(form);
   const overBudget = cost > budget;
@@ -139,7 +178,9 @@ export function AttacksSection({
     e.preventDefault();
     if (!form.name.trim()) return;
     if (overBudget && !isMaster) {
-      toast.error(`Ataque passa do orçamento (${cost}/${budget}). Ajuste dano, alcance ou efeitos.`);
+      toast.error(
+        `Ataque passa do orçamento (${cost}/${budget}). Reduzir dano, alcance ou efeitos.`,
+      );
       return;
     }
 
@@ -195,6 +236,7 @@ export function AttacksSection({
   const removeAttack = (attack: CustomAttack) => {
     if (confirm(`Remover o ataque "${attack.name}"?`)) {
       mutations.deleteWeapon.mutate(attack.id);
+      setOpenId(null);
     }
   };
 
@@ -204,22 +246,20 @@ export function AttacksSection({
         {/* Cabeçalho e botão de novo ataque */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-bold uppercase tracking-wider">
-              Ataques do Personagem
-            </h2>
+            <h2 className="font-display text-2xl font-bold uppercase">Ataques especiais</h2>
             <p className="text-sm text-muted-foreground">
-              Ataques customizados usando qualquer skill, turnos de ação e dados. Devem ser
-              aprovados pelo Mestre.
+              {isMaster
+                ? "Golpes criados pelos jogadores. Uso liberado após aprovação do mestre."
+                : "Golpes únicos do personagem. Uso liberado após aprovação do mestre."}
             </p>
           </div>
           <Button
             variant={showForm ? "outline" : "paint"}
-            size="sm"
             onClick={() => setShowForm(!showForm)}
-            className="gap-2"
+            className="h-11 gap-2 print:hidden"
           >
             {showForm ? <X className="size-4" /> : <Plus className="size-4" />}
-            {showForm ? "Cancelar" : "Criar Novo Ataque"}
+            {showForm ? "Cancelar" : "Criar ataque"}
           </Button>
         </div>
 
@@ -257,12 +297,12 @@ export function AttacksSection({
               </label>
 
               <label className="space-y-1.5">
-                <span className="label-caps text-muted-foreground">Skill Usada</span>
+                <span className="label-caps text-muted-foreground">Perícia usada</span>
                 <Select
                   value={form.skillKey}
                   onValueChange={(val) => setForm({ ...form, skillKey: val })}
                 >
-                  <SelectTrigger aria-label="Skill do ataque">
+                  <SelectTrigger aria-label="Perícia do ataque">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -277,7 +317,7 @@ export function AttacksSection({
                       ))}
                     </SelectGroup>
                     <SelectGroup>
-                      <SelectLabel className="text-muted-foreground">Todas as Skills</SelectLabel>
+                      <SelectLabel className="text-muted-foreground">Todas as perícias</SelectLabel>
                       {ATTRIBUTES.map((attr) =>
                         attr.skills
                           .filter((s) => !COMBAT_SKILLS.some((cs) => cs.key === s.key))
@@ -510,7 +550,7 @@ export function AttacksSection({
             <label className="block space-y-1.5">
               <span className="label-caps text-muted-foreground">Descrição / Efeito Especial</span>
               <Textarea
-                placeholder="Descreva como o ataque funciona, efeito em caso de acerto, dano extra, etc."
+                placeholder="Como o golpe funciona, efeito no acerto, dano extra…"
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className="min-h-20"
@@ -539,7 +579,9 @@ export function AttacksSection({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="label-caps text-muted-foreground">Orçamento do ataque</span>
-                  <span className={overBudget ? "font-bold text-destructive" : "font-bold text-success"}>
+                  <span
+                    className={overBudget ? "font-bold text-destructive" : "font-bold text-success"}
+                  >
                     {cost} / {budget}
                   </span>
                 </div>
@@ -566,7 +608,9 @@ export function AttacksSection({
               <Button
                 type="submit"
                 variant="paint"
-                disabled={!form.name.trim() || mutations.addWeapon.isPending || (overBudget && !isMaster)}
+                disabled={
+                  !form.name.trim() || mutations.addWeapon.isPending || (overBudget && !isMaster)
+                }
               >
                 {isMaster ? "Criar e Aprovar Ataque" : "Enviar para Aprovação do Mestre"}
               </Button>
@@ -574,179 +618,99 @@ export function AttacksSection({
           </form>
         )}
 
-        {/* Lista de Ataques */}
+        {/* Lista de ataques */}
         {attacks.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border py-12 text-center text-muted-foreground">
-            <Swords className="size-10 opacity-60" />
-            <p className="italic">Nenhum ataque configurado ainda.</p>
-            <Button variant="paint" size="sm" onClick={() => setShowForm(true)}>
-              <Plus className="mr-1.5 size-4" /> Propor primeiro ataque
-            </Button>
-          </div>
+          !showForm && (
+            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+              Nenhum ataque especial ainda. As armas acima, o soco e o chute já funcionam em
+              combate.
+            </p>
+          )
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {attacks.map((atk) => {
-              const link = realWeapons.find((w) => w.id === atk.linkedWeaponId);
-              const fx = link ? modEffects(link) : null;
-              const skillBonus =
-                getCharacterSkillBonus(atk.skillKey) + (atk.accuracy ?? 0) + (fx?.hit ?? 0);
-              const range = atk.range + (atk.range > 1 ? (fx?.range ?? 0) : 0);
-
-              return (
-                <div
-                  key={atk.id}
-                  className="flex flex-col justify-between rounded-lg border border-border bg-card p-4 shadow-paint transition-colors hover:border-primary/50"
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-paint">
+            {attacks.map((atk) => (
+              <li key={atk.id}>
+                <button
+                  type="button"
+                  className="print-row flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40"
+                  onClick={() => setOpenId(atk.id)}
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-display text-2xl font-bold uppercase leading-tight">
-                          {atk.name}
-                        </h3>
-                        <p className="text-xs font-semibold text-primary">
-                          Skill: {getSkillLabel(atk.skillKey)} · {atk.energyCost}{" "}
-                          energia
-                        </p>
-                      </div>
-
-                      {/* Badge de status */}
-                      <div>
-                        {atk.status === "approved" && (
-                          <Badge
-                            variant="outline"
-                            className="border-success/60 bg-success/10 text-success gap-1 text-[11px]"
-                          >
-                            <CheckCircle2 className="size-3" /> Aprovado
-                          </Badge>
-                        )}
-                        {atk.status === "pending" && (
-                          <Badge
-                            variant="outline"
-                            className="border-warning/60 bg-warning/10 text-warning gap-1 text-[11px] animate-pulse"
-                          >
-                            <Clock className="size-3" /> Pendente
-                          </Badge>
-                        )}
-                        {atk.status === "rejected" && (
-                          <Badge
-                            variant="outline"
-                            className="border-destructive/60 bg-destructive/10 text-destructive gap-1 text-[11px]"
-                          >
-                            <XCircle className="size-3" /> Recusado
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    {atk.description && (
-                      <p className="mt-2 text-xs text-foreground/80 italic">{atk.description}</p>
-                    )}
-
-                    {linkText(atk) && (
-                      <p className="mt-2 text-xs font-semibold text-primary">{linkText(atk)}</p>
-                    )}
-
-                    {/* Badges de efeitos e debuff */}
-                    {((atk.effectCondition && atk.effectCondition !== "none") ||
-                      (atk.defenseDebuff ?? 0) > 0) && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        {atk.effectCondition && atk.effectCondition !== "none" && (
-                          <Badge
-                            variant="outline"
-                            className="border-warning/50 bg-warning/10 text-[11px] text-warning"
-                          >
-                            Efeito: {EFFECT_TO_CONDITION_NAME[atk.effectCondition]}
-                          </Badge>
-                        )}
-                        {(atk.defenseDebuff ?? 0) > 0 && (
-                          <Badge
-                            variant="outline"
-                            className="border-destructive/50 bg-destructive/10 text-[11px] text-destructive"
-                          >
-                            Defesa do Alvo −{atk.defenseDebuff}
-                          </Badge>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Informações mecânicas */}
-                    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border/50 pt-3 text-xs">
-                      <span className="flex items-center gap-1 font-semibold text-muted-foreground">
-                        <Clock className="size-3.5 text-primary" />
-                        {atk.turnsCost} {atk.turnsCost === 1 ? "turno" : "turnos"}
-                      </span>
-                      <span className="flex items-center gap-1 font-semibold text-muted-foreground">
-                        <Dices className="size-3.5 text-primary" />
-                        Acerto {skillBonus >= 0 ? `+${skillBonus}` : skillBonus} · dano{" "}
-                        {atk.damageFormula}
-                        {fx && fx.damage > 0 ? ` +${fx.damage}` : ""}
-                      </span>
-                      <span className="font-semibold text-sky-300">
-                        {atk.energyCost} energia · {range} casa(s)
-                      </span>
-                      <span className="text-muted-foreground">
-                        {atk.reach} · {atk.damageType} · resist. {atk.resistanceType}
-                        {atk.durationRounds > 0 && ` · ${atk.durationRounds} rodada(s)`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Ações do Mestre / Exclusão */}
-                  <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-2">
-                    {atk.id.startsWith("equipped-") ? (
-                      <span className="text-[11px] font-semibold text-primary">
-                        Arma equipada vinculada automaticamente
-                      </span>
-                    ) : isMaster ? (
-                      <div className="flex items-center gap-1.5">
-                        {atk.status !== "approved" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs border-success/50 text-success hover:bg-success/10"
-                            onClick={() => updateStatus(atk, "approved")}
-                          >
-                            <Check className="mr-1 size-3" /> Aprovar
-                          </Button>
-                        )}
-                        {atk.status !== "rejected" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs border-destructive/50 text-destructive hover:bg-destructive/10"
-                            onClick={() => updateStatus(atk, "rejected")}
-                          >
-                            <X className="mr-1 size-3" /> Recusar
-                          </Button>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground">
-                        {atk.status === "approved"
-                          ? "Disponível para uso em combate."
-                          : atk.status === "pending"
-                            ? "O mestre precisa aprovar antes do uso."
-                            : "Ataque não aceito pelo mestre."}
-                      </span>
-                    )}
-
-                    {!atk.id.startsWith("equipped-") && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-destructive"
-                        onClick={() => removeAttack(atk)}
-                        title="Remover ataque"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold leading-tight [overflow-wrap:anywhere]">
+                      {atk.name}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">{summary(atk)}</span>
+                  </span>
+                  {atk.status !== "approved" && (
+                    <span className={cn("text-sm font-semibold", STATUS[atk.status].className)}>
+                      {STATUS[atk.status].label}
+                    </span>
+                  )}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
+
+        <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
+          {opened && (
+            <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="text-left">{opened.name}</DialogTitle>
+                <DialogDescription className="text-left text-base">
+                  {summary(opened)}
+                </DialogDescription>
+              </DialogHeader>
+              <p className={cn("text-sm font-semibold", STATUS[opened.status].className)}>
+                {opened.status === "approved" && !options.some((o) => o.id === opened.id)
+                  ? "Aprovado, mas só aparece em Atacar com a arma dele na mão."
+                  : STATUS[opened.status].text}
+              </p>
+              {opened.description && <p>{opened.description}</p>}
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                <li>Acerta com {getSkillLabel(opened.skillKey)}</li>
+                <li>
+                  Dano {opened.damageType.toLowerCase()}, contra {opened.resistanceType}
+                </li>
+                {opened.turnsCost > 1 && <li>Leva {opened.turnsCost} turnos</li>}
+                {linkText(opened) && <li>{linkText(opened)}</li>}
+                {opened.effectCondition && opened.effectCondition !== "none" && (
+                  <li>
+                    Deixa o alvo {EFFECT_TO_CONDITION_NAME[opened.effectCondition]} por{" "}
+                    {opened.durationRounds} rodada{opened.durationRounds === 1 ? "" : "s"}
+                  </li>
+                )}
+                {(opened.defenseDebuff ?? 0) > 0 && <li>Defesa do alvo −{opened.defenseDebuff}</li>}
+              </ul>
+              {isMaster && (
+                <div className="grid grid-cols-2 gap-2">
+                  {opened.status !== "approved" && (
+                    <Button className="h-11" onClick={() => updateStatus(opened, "approved")}>
+                      <Check /> Aprovar
+                    </Button>
+                  )}
+                  {opened.status !== "rejected" && (
+                    <Button
+                      variant="outline"
+                      className="h-11"
+                      onClick={() => updateStatus(opened, "rejected")}
+                    >
+                      <X /> Recusar
+                    </Button>
+                  )}
+                </div>
+              )}
+              <Button
+                variant="ghost"
+                className="h-11 text-destructive"
+                onClick={() => removeAttack(opened)}
+              >
+                <Trash2 /> Remover ataque
+              </Button>
+            </DialogContent>
+          )}
+        </Dialog>
       </div>
     </div>
   );

@@ -86,7 +86,7 @@ function ScarPicker({ character }: { character: Character }) {
         return;
       }
       toast.success(
-        scar ? `Cicatriz: ${scar.name}. ${scarEffect(scar)}.` : "Você se recompôs, por enquanto.",
+        scar ? `Cicatriz: ${scar.name}. ${scarEffect(scar)}.` : "A mente se recompôs, por enquanto.",
       );
     } catch (error) {
       busy.current = false;
@@ -114,11 +114,11 @@ function ScarPicker({ character }: { character: Character }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Algo em você cedeu</DialogTitle>
+            <DialogTitle>A mente cedeu</DialogTitle>
             <DialogDescription>
               {choices.length > 0
-                ? `Você continua de pé, mas isto fica para sempre. Escolha uma cicatriz e volte a ${SANITY_AFTER_SCAR} de sanidade.`
-                : `Não sobrou nada novo para quebrar. Você volta a ${SANITY_AFTER_SCAR} de sanidade.`}
+                ? `O corpo segue de pé, mas a marca é para sempre. Uma cicatriz permanente; a sanidade volta a ${SANITY_AFTER_SCAR}.`
+                : `Não sobrou nada novo para quebrar. A sanidade volta a ${SANITY_AFTER_SCAR}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -146,7 +146,7 @@ function ScarPicker({ character }: { character: Character }) {
                 disabled={saving || !picked}
                 onClick={() => void choose(picked)}
               >
-                {picked ? `Ficar com ${picked.name}` : "Toque numa cicatriz"}
+                {picked ? `Aceitar ${picked.name}` : "Nenhuma cicatriz escolhida"}
               </Button>
             )}
             {choices.length === 0 && (

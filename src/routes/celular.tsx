@@ -131,7 +131,7 @@ function PhonePage() {
   const addContact = useMutation({
     mutationFn: async () => {
       const name = contactName.trim();
-      if (!name) throw new Error("Digite um nome para o contato.");
+      if (!name) throw new Error("O contato precisa de um nome.");
       const { data, error } = await supabase
         .from("phone_contacts")
         .insert({ name, target_character_id: contactTarget || null })
@@ -201,7 +201,7 @@ function PhonePage() {
               }
             }}
           >
-            <option value="">Escolha…</option>
+            <option value="">Personagem</option>
             <option value={NPC}>🎭 Um NPC (mensagens anônimas)</option>
             {contacts.map((contact) => (
               <option key={contact.id} value={`contact:${contact.id}`}>
@@ -280,8 +280,8 @@ function PhonePage() {
               <p className="font-display text-2xl font-bold uppercase">Sem personagem</p>
               <p className="text-sm text-muted-foreground">
                 {isMaster
-                  ? "Escolha acima de quem é esta Linha."
-                  : "Crie ou abra a sua ficha neste aparelho para usar a Linha."}
+                  ? "Nenhum dono definido para esta Linha."
+                  : "A Linha exige uma ficha aberta neste aparelho."}
               </p>
               {!isMaster && (
                 <Button asChild variant="paint">
@@ -631,7 +631,7 @@ function News({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!headline.trim()) throw new Error("Escreva uma manchete para o Kabar.");
+      if (!headline.trim()) throw new Error("O Kabar exige uma manchete.");
       const { error } = await supabase.from("phone_clues").insert({
         headline: headline.trim(),
         body: body.trim(),
@@ -798,13 +798,13 @@ function News({
                     event.target.value = "";
                     if (!file) return;
                     if (file.size > 8 * 1024 * 1024) {
-                      toast.error("Escolha uma imagem de até 8 MB.");
+                      toast.error("Imagem inválida. Limite: 8 MB.");
                       return;
                     }
                     try {
                       setImageUrl(await fileToSmallImage(file, 960, 0.72));
                     } catch {
-                      toast.error("Não consegui abrir essa imagem.");
+                      toast.error("Não foi possível abrir a imagem.");
                     }
                   }}
                 />
@@ -1010,7 +1010,7 @@ function Gallery({
   const [imageUrl, setImageUrl] = useState("");
   const upload = useMutation({
     mutationFn: async () => {
-      if (!imageUrl) throw new Error("Selecione uma foto primeiro.");
+      if (!imageUrl) throw new Error("Nenhuma foto selecionada.");
       const { error } = await supabase.from("phone_gallery").insert({
         character_id: character?.id ?? null,
         caption: caption.trim(),
@@ -1055,13 +1055,13 @@ function Gallery({
               event.target.value = "";
               if (!file) return;
               if (file.size > 8 * 1024 * 1024) {
-                toast.error("Escolha uma imagem de até 8 MB.");
+                toast.error("Imagem inválida. Limite: 8 MB.");
                 return;
               }
               try {
                 setImageUrl(await fileToSmallImage(file, 960, 0.72));
               } catch {
-                toast.error("Não consegui abrir essa imagem.");
+                toast.error("Não foi possível abrir a imagem.");
               }
             }}
           />
@@ -1268,7 +1268,7 @@ function Chat({
       const isContactThread = other.startsWith("contact:");
       const contactId = selectedContact?.id ?? (isContactThread ? other.slice(8) : null);
       const charTarget = characters.some((c) => c.id === other) ? other : null;
-      if (!npcMode && !me) throw new Error("Escolha seu personagem antes de enviar.");
+      if (!npcMode && !me) throw new Error("Nenhum personagem definido.");
       const contactField =
         contactsAvailable && isUuid(contactId) ? { contact_id: contactId } : {};
       const row: MessageInsert = npcMode
@@ -1332,7 +1332,7 @@ function Chat({
                   Só para{" "}
                   {npcMode
                     ? (characters.find((c) => c.id === m.to_character_id)?.name ?? "quem saiu")
-                    : "você"}
+                    : "este personagem"}
                 </p>
               )}
               <p className="whitespace-pre-wrap break-words">{m.body}</p>
@@ -1377,7 +1377,7 @@ function Chat({
         <Input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={!npcMode && openContact ? "Só o contato lê sua resposta" : "Mensagem"}
+          placeholder={!npcMode && openContact ? "Resposta particular" : "Mensagem"}
           aria-label="Mensagem"
         />
         <Button type="submit" size="icon" aria-label="Enviar">

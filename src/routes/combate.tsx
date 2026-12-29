@@ -42,6 +42,7 @@ import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
 import { entryName, NpcLootDialog } from "@/components/rpg/Loot";
 import { giveCatalogItem } from "@/lib/give-item";
+import { feedCharacter, spendUnit } from "@/lib/spend-item";
 import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
@@ -686,7 +687,7 @@ function CombatPage() {
       .eq("monster_id", m.id)
       .eq("controller_id", character.id);
     if (readError) {
-      toast.error(`Não foi possível chamar ${m.name}. Tente de novo.`);
+      toast.error(`Não foi possível chamar ${m.name}. Repetir a ação.`);
       return;
     }
     if (already.length > 0) {
@@ -700,7 +701,7 @@ function CombatPage() {
       reach.has(cellKey(x, y)) && !taken.has(cellKey(x, y)),
     );
     if (!cell) {
-      toast.error(`Não há espaço livre perto de você para ${m.name}.`);
+      toast.error(`Sem espaço livre ao redor para ${m.name}.`);
       return;
     }
     const stats = companionStats(m, character.level);
@@ -1016,9 +1017,9 @@ function CombatPage() {
     if (x.conditions.includes("Hostilidade Quebrada"))
       return isMaster
         ? "O alvo perdeu a intenção hostil até ser atingido por um ataque."
-        : `${x.character_id === myId ? "Você" : x.name} perdeu a vontade de lutar até ser atingido por um ataque.`;
+        : `${x.name} perdeu a vontade de lutar até ser atingido por um ataque.`;
     if (state.active && !isMaster && state.current_combatant_id !== x.id) {
-      return "Aguarde a sua vez para agir.";
+      return "Fora do turno.";
     }
     return null;
   };
@@ -1756,50 +1757,32 @@ function CombatPage() {
       toast(`${character.name} não tem PV nem ferimento para tratar. ${item.name} continua na mochila.`);
       return;
     }
-    const nextQuantity = item.quantity - 1;
-    const inventoryUpdate =
-      nextQuantity > 0
-        ? await supabase
-          .from("backpack_items")
-          .update({ quantity: nextQuantity })
-          .eq("id", item.id)
-          .eq("quantity", item.quantity)
-          .select("id")
-          .maybeSingle()
-        : await supabase
-          .from("backpack_items")
-          .delete()
-          .eq("id", item.id)
-          .eq("quantity", item.quantity)
-          .select("id")
-          .maybeSingle();
-    if (inventoryUpdate.error) {
-      toast.error(`Não foi possível consumir o item: ${inventoryUpdate.error.message}`);
+    try {
+      if (!(await spendUnit(item))) {
+        toast.error("O item já foi usado ou alterado.");
+        void qc.invalidateQueries({ queryKey: ["group"] });
+        return;
+      }
+    } catch (error) {
+      toast.error(`Não foi possível consumir o item: ${(error as Error).message}`);
       return;
     }
-    if (!inventoryUpdate.data) {
-      toast.error("O item já foi usado ou alterado; atualize o inventário.");
-      void qc.invalidateQueries({ queryKey: ["group"] });
-      return;
-    }
-    const hunger_state =
-      effect === "Ração" ? "satisfeito" : character.hunger_state;
-    const thirst_state =
-      effect === "Hidratação" ? "satisfeito" : character.thirst_state;
-    const energyMax = maxEnergy(character.id, { hunger_state, thirst_state });
-    const nextEnergy = Math.min(energyMax, character.energia_atual + item.restore_energy);
-    const { error: characterError } = await supabase
-      .from("characters")
-      .update({
-        energia_atual: nextEnergy,
-        energia_maxima: energyMax,
-        hunger_state,
-        thirst_state,
-      })
-      .eq("id", character.id);
-    if (characterError) {
+    const bonusOf = (key: string) =>
+      group.skills.find((skill) => skill.character_id === character.id && skill.skill_key === key)
+        ?.bonus ?? 0;
+    try {
+      await feedCharacter(
+        character.id,
+        {
+          ...(effect === "Ração" ? { hunger_state: "satisfeito" } : {}),
+          ...(effect === "Hidratação" ? { thirst_state: "satisfeito" } : {}),
+        },
+        item.restore_energy ?? 0,
+        { vigor: bonusOf("vigor"), will: bonusOf("vontade") },
+      );
+    } catch (characterError) {
       const restoreInventory =
-        nextQuantity > 0
+        item.quantity > 1
           ? await supabase
             .from("backpack_items")
             .update({ quantity: item.quantity })
@@ -1811,7 +1794,7 @@ function CombatPage() {
           restoreInventory.error,
         );
       }
-      toast.error(`O efeito do consumível falhou: ${characterError.message}`);
+      toast.error(`O efeito do consumível falhou: ${(characterError as Error).message}`);
       return;
     }
     const shield = Math.max(0, item.temp_shield ?? 0);
@@ -1934,7 +1917,7 @@ function CombatPage() {
       return rest.length === list.length - entries.length ? rest : null;
     });
     try {
-      if (!taken) throw new Error("Os pertences mudaram em outra tela. Tente de novo.");
+      if (!taken) throw new Error("Os pertences mudaram em outra tela. Repetir a ação.");
       await deliver().catch(async (error: unknown) => {
         await changeLoot(npc.id, sheet, (list) => [...list, ...entries]);
         throw error;
@@ -2000,7 +1983,7 @@ function CombatPage() {
       return;
     }
     if (!mine(combatant)) {
-      toast.error("Você não pode pegar itens com esse personagem.");
+      toast.error("Este personagem não pode pegar itens.");
       return;
     }
     if (combatant.kind !== "character" || !combatant.character_id) {
@@ -2012,7 +1995,7 @@ function CombatPage() {
       return;
     }
     if (state.active && !isMaster && state.current_combatant_id !== combatant.id) {
-      toast.error("Aguarde seu turno para pegar itens.");
+      toast.error("Pegar itens só no próprio turno.");
       return;
     }
     let catalogItem = catalogItems.find((entry) => entry.id === item.catalog_item_id);
@@ -2169,7 +2152,7 @@ function CombatPage() {
     }
     const combatant = combat.combatants.find((entry) => entry.id === tokenId);
     if (!combatant || combatant.kind !== "character" || !mine(combatant)) {
-      toast.error("Selecione o seu personagem no mapa para abrir o baú.");
+      toast.error("Abrir o baú exige um personagem selecionado no mapa.");
       return;
     }
     if (
@@ -2177,7 +2160,7 @@ function CombatPage() {
       combatant.pos_y == null ||
       gridDistance(combatant.pos_x, combatant.pos_y, item.x, item.y) > 1
     ) {
-      toast.error("Chegue ao lado do baú para abri-lo.");
+      toast.error("Abrir o baú exige estar ao lado.");
       return;
     }
     setChestView({ itemId, tokenId });
@@ -2215,7 +2198,7 @@ function CombatPage() {
       state.active &&
       (!combatant || state.current_combatant_id !== combatant.id)
     ) {
-      toast.error("Aguarde seu turno para pegar itens do baú.");
+      toast.error("Pegar itens do baú só no próprio turno.");
       return;
     }
     const bag = mapItems.find((x) => x.id === chestId);
@@ -2226,7 +2209,7 @@ function CombatPage() {
         combatant.pos_y == null ||
         gridDistance(combatant.pos_x, combatant.pos_y, bag.x, bag.y) > 1)
     ) {
-      toast.error("Você se afastou. Chegue ao lado para pegar.");
+      toast.error("Longe demais. Pegar exige estar ao lado.");
       return;
     }
     const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
@@ -2292,7 +2275,7 @@ function CombatPage() {
     if (!before) return;
     for (const x of bags)
       if (!before.has(x.id) && (isMaster || !(map.fog as Record<string, unknown>)[cellKey(x.x, x.y)]))
-        toast(`${x.name} no chão. Chegue ao lado para revistar.`);
+        toast(`${x.name} no chão. Os pertences ficaram no local.`);
   }, [mapItems, isMaster, map.fog]);
 
   const pushMapItem = async (itemId: string, tokenId: string) => {
@@ -2301,7 +2284,7 @@ function CombatPage() {
     if (!item || !item.movable || !combatant?.character_id) return;
     if (!mine(combatant) || combatant.pos_x == null || combatant.pos_y == null) return;
     if (state.active && !isMaster && state.current_combatant_id !== combatant.id) {
-      toast.error("Aguarde seu turno para empurrar objetos.");
+      toast.error("Empurrar objetos só no próprio turno.");
       return;
     }
     if (gridDistance(combatant.pos_x, combatant.pos_y, item.x, item.y) > 1) {
@@ -2520,8 +2503,8 @@ function CombatPage() {
     !!onTurn && !!myCombatant && queue.find((x) => x.id !== onTurn.id)?.id === myCombatant.id;
   const turnText = !onTurn
     ? "O combate vai começar"
-    : `${visibleToMe(onTurn) ? `Vez de ${onTurn.name}` : "Algo se move na névoa"}${
-        imNext ? ". Você é o próximo" : visibleToMe(onTurn) ? "" : "…"
+    : `${visibleToMe(onTurn) ? `Turno de ${onTurn.name}` : "Algo se move na névoa"}${
+        imNext ? `. A seguir: ${myCombatant?.name}` : visibleToMe(onTurn) ? "" : "…"
       }`;
   const askMap = (kind: "move" | "around") => {
     if (!acting) return;
@@ -2708,7 +2691,7 @@ function CombatPage() {
                   onCompanion={() => {
                     if (myCompanionToken) {
                       if (parseChestItems(myCompanionToken.loot).length > 0)
-                        toast(`${myCompanionToken.name} ainda carrega algo desta cena. Fale com o mestre.`);
+                        toast(`${myCompanionToken.name} ainda carrega algo desta cena. Liberação com o mestre.`);
                       else if (!inFight)
                         void companionTap(() => c.remove.mutateAsync(myCompanionToken.id));
                     } else if (myCombatant) void companionTap(() => callCompanion(myCombatant));
@@ -2716,7 +2699,7 @@ function CombatPage() {
                 />
               ) : (
                 <p className="rounded-md border border-border bg-card p-3 text-sm">
-                  Para agir, você precisa de um personagem neste aparelho.{" "}
+                  Nenhum personagem neste aparelho.{" "}
                   <Link to="/" className="font-semibold text-primary underline">
                     Criar ou entrar com PIN
                   </Link>
@@ -2824,7 +2807,7 @@ function CombatPage() {
                         <DialogHeader>
                           <DialogTitle>Trocar Fundo da Cena</DialogTitle>
                           <DialogDescription>
-                            Cole uma URL de imagem ou carregue um arquivo. Esse fundo não altera o mapa tático.
+                            Imagem por URL ou arquivo. Esse fundo não altera o mapa tático.
                           </DialogDescription>
                         </DialogHeader>
                         <div className="space-y-3">
@@ -2852,7 +2835,7 @@ function CombatPage() {
                               try {
                                 setTheaterBackgroundDraft(await fileToSmallImage(file, 1600, 0.8));
                               } catch {
-                                toast.error("Não consegui abrir essa imagem.");
+                                toast.error("Não foi possível abrir a imagem.");
                               }
                             }}
                           />
@@ -2994,7 +2977,7 @@ function CombatPage() {
                   onChange={(event) => setSelectedCatalogItemId(event.target.value)}
                   aria-label="Item para colocar no mapa"
                 >
-                  <option value="">Escolha um item do catálogo</option>
+                  <option value="">Item do catálogo</option>
                   {deliverable.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -3025,7 +3008,7 @@ function CombatPage() {
               <CollapsibleTrigger asChild>
                 <Button variant="outline" size="sm" className="w-full justify-between">
                   <span className="flex items-center gap-2">
-                    <Dices /> Testes rápidos de skill
+                    <Dices /> Testes rápidos de perícia
                   </span>
                   <ChevronDown
                     className={cn("transition-transform", quickRollOpen && "rotate-180")}
@@ -3078,7 +3061,7 @@ function CombatPage() {
             )}
             {order.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                {isMaster ? "Adicione jogadores e monstros para começar." : "Ninguém em cena ainda."}
+                {isMaster ? "Nenhum combatente em cena." : "Ninguém em cena ainda."}
               </p>
             )}
             {state.active &&
@@ -3208,7 +3191,7 @@ function CombatPage() {
                         x.controller_id && (
                           <p className="text-xs font-semibold text-success">
                             {x.controller_id === myId
-                              ? "Aliado sob seu comando"
+                              ? "Aliado sob comando"
                               : `Aliado de ${nameOf(x.controller_id) ?? "outro jogador"}`}
                           </p>
                         )
@@ -3464,8 +3447,8 @@ function CombatPage() {
             <DialogHeader>
               <DialogTitle>Presença Perturbadora</DialogTitle>
               <DialogDescription>
-                Toque na dificuldade para pedir o teste a todos os jogadores com o Combate aberto.
-                Quem falhar e estiver em cena fica Abalado e perde 1 de sanidade.
+                Teste para todos os jogadores com o Combate aberto. Falha em cena: Abalado e −1 de
+                sanidade.
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-2 gap-2">
@@ -3492,7 +3475,7 @@ function CombatPage() {
             <DialogHeader>
               <DialogTitle>Presença Perturbadora</DialogTitle>
               <DialogDescription>
-                Escolha Vigor ou Compostura e faça o teste contra CD{" "}
+                Teste de Vigor ou Compostura contra CD{" "}
                 {applyMasterDifficulty(
                   presencePrompt?.dc ?? null,
                   appSettings?.difficulty_modifiers,
@@ -3542,7 +3525,7 @@ function CombatPage() {
                   Adicionar Condição
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Escreva uma condição para {customConditionModal.name}.
+                  Nova condição de {customConditionModal.name}.
                 </p>
               </div>
               <form
@@ -3614,7 +3597,7 @@ function CombatPage() {
                     {defender.name} desviou!
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    Escolha uma reação contra {foe.name}: contra-atacar ou recuar 1 casa.
+                    Reação contra {foe.name}: contra-atacar ou recuar 1 casa.
                   </p>
                   <div className="space-y-2">
                     {options.map((o) => (
@@ -3795,7 +3778,7 @@ function CombatPage() {
         else if (dice1 === 1 && dice2 === 1) outcome = "Falha Crítica!";
         else if (total < 10) outcome = "Incerteza / Dificuldade";
 
-        const promptText = question.trim() || "O que a voz da minha mente me diz sobre a situação?";
+        const promptText = question.trim() || "O que esta voz revela sobre a situação?";
 
         try {
       const channel = supabase.channel("game-voices-gm");
@@ -3836,7 +3819,7 @@ function CombatPage() {
       });
 
           toast.success(
-          `🧠 Você consultou ${selectedSkillDef.name} (${dice1}+${dice2}+${totalSkillBonus} = ${total} • ${outcome}). A mente do mestre responderá em breve...`,
+          `🧠 ${selectedSkillDef.name} foi consultada (${dice1}+${dice2}+${totalSkillBonus} = ${total} • ${outcome}). A resposta vem das profundezas…`,
           {duration: 6000 },
           );
           setQuestion("");
@@ -3853,7 +3836,7 @@ function CombatPage() {
           <div className="space-y-2 rounded border border-border bg-muted/20 p-2.5">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 label-caps text-primary">
-                <MessageSquareQuote className="size-3.5" /> Monólogo da Mente • Consultar Subskill
+                <MessageSquareQuote className="size-3.5" /> Monólogo da mente
               </h3>
               <span
                 className={cn(
@@ -3867,12 +3850,12 @@ function CombatPage() {
             </div>
 
             <p className="text-[11px] text-muted-foreground leading-tight">
-              Selecione uma subskill para ouvir a voz interior da sua mente no estilo Disco Elysium.
+              Cada perícia tem uma voz. Algumas mentem.
             </p>
 
             <div className="space-y-1.5">
               <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                Voz Interior da Subskill
+                Voz interior
               </label>
               <select
                 value={selectedSkillKey}

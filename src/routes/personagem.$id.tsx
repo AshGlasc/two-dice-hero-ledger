@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { Backpack, Brain, ChevronDown, Crosshair, Printer, Swords, Trash2, Users } from "lucide-react";
+import { Backpack, Brain, ChevronDown, Printer, Swords, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -40,13 +40,15 @@ import { maxEnergyFor } from "@/lib/survival";
 import { cn } from "@/lib/utils";
 import { characterWounds } from "@/lib/wounds";
 
-const TABS = ["ficha", "armas", "ataques", "mochila"] as const;
+const TABS = ["ficha", "armas", "mochila"] as const;
 type SheetTab = (typeof TABS)[number];
 
 export const Route = createFileRoute("/personagem/$id")({
   // A Mochila do menu do jogador abre a ficha direto nesta aba.
   validateSearch: (search: Record<string, unknown>): { aba?: SheetTab } => {
-    const aba = TABS.find((tab) => tab === search["aba"]);
+    // "ataques" era uma aba separada: links antigos caem em Armas e ataques.
+    const wanted = search["aba"] === "ataques" ? "armas" : search["aba"];
+    const aba = TABS.find((tab) => tab === wanted);
     return aba && aba !== "ficha" ? { aba } : {};
   },
   loader: async ({ context, params }) => {
@@ -108,7 +110,7 @@ function CharacterPage() {
     const ownerId = getPlayerCharacterId();
     setPlayerCharacterId(ownerId);
     if (!masterAuthLoading && !isMaster && ownerId !== id) {
-      toast.error('Essa ficha não é sua. Use "Entrar com PIN" na página inicial.');
+      toast.error('Ficha de outro jogador. Acesso por "Entrar com PIN" na página inicial.');
       navigate({ to: "/" });
     }
   }, [id, isMaster, masterAuthLoading, navigate, playerCharacterId]);
@@ -154,7 +156,7 @@ function CharacterPage() {
           @page { size: A4; margin: 12mm; }
           html, body { background: #fff !important; color: #111 !important; }
           main { max-width: none !important; padding: 0 !important; }
-          nav, header.sticky, .print\\:hidden, button:not(.print\\:inline) { display: none !important; }
+          nav, header.sticky, .print\\:hidden, button:not(.print\\:inline):not(.print-row) { display: none !important; }
           [role="tablist"] { display: none !important; }
           [role="tabpanel"], [role="tabpanel"][hidden] {
             display: block !important;
@@ -163,6 +165,7 @@ function CharacterPage() {
           [role="dialog"], [data-radix-popper-content-wrapper] { display: none !important; }
           .shadow-paint, .shadow-sm { box-shadow: none !important; }
           .border-border { border-color: #cbd5e1 !important; }
+          section[id^="attr-"] { background: #fff !important; }
           .bg-card { background: #fff !important; border: 1px solid #cbd5e1 !important; }
           * { color-adjust: exact; print-color-adjust: exact; }
         }
@@ -218,7 +221,7 @@ function CharacterPage() {
                   className="border-primary/60 bg-primary/20 text-sm font-semibold text-primary print:hidden"
                 >
                   {character.skill_points}{" "}
-                  {character.skill_points === 1 ? "ponto" : "pontos"} de habilidade para gastar
+                  {character.skill_points === 1 ? "ponto" : "pontos"} de perícia
                 </Badge>
               )}
             </div>
@@ -242,7 +245,7 @@ function CharacterPage() {
             <>
               <SetPinDialog characterId={character.id} hasPin={false} />
               <span className="text-xs text-muted-foreground">
-                Crie um PIN para abrir esta ficha em outro aparelho.
+                O PIN libera esta ficha em outros aparelhos.
               </span>
             </>
           )}
@@ -264,7 +267,7 @@ function CharacterPage() {
             <InlineField
               label="Jogador"
               value={character.player_name}
-              placeholder="Quem joga com essa ficha?"
+              placeholder="Nome do jogador"
               onSave={(v) => mutations.updateCharacter.mutate({ player_name: v })}
               className="px-1"
             />
@@ -282,9 +285,9 @@ function CharacterPage() {
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="block rounded-md border border-border/60 bg-card/60 p-2.5">
-            <span className="label-caps px-1 text-amber-500 font-semibold">🚬 Meu Vício</span>
+            <span className="label-caps px-1 text-amber-500 font-semibold">🚬 Vício</span>
             <InlineField
-              label="Meu Vício"
+              label="Vício"
               value={character.vicio ?? ""}
               placeholder="Ex.: Cigarros Astra, café amargo..."
               onSave={(v) => mutations.updateCharacter.mutate({ vicio: v })}
@@ -292,9 +295,9 @@ function CharacterPage() {
             />
           </label>
           <label className="block rounded-md border border-border/60 bg-card/60 p-2.5">
-            <span className="label-caps px-1 text-emerald-500 font-semibold">🛋️ Meu Conforto</span>
+            <span className="label-caps px-1 text-emerald-500 font-semibold">🛋️ Conforto</span>
             <InlineField
-              label="Meu Conforto"
+              label="Conforto"
               value={character.conforto ?? ""}
               placeholder="Ex.: Música lo-fi, foto amassada..."
               onSave={(v) => mutations.updateCharacter.mutate({ conforto: v })}
@@ -367,6 +370,7 @@ function CharacterPage() {
       <EnergyBar
         current={energyCurrent}
         max={energyMax}
+        editable={isMaster}
         onChange={(energia_atual) =>
           mutations.updateCharacter.mutate({ energia_atual, energia_maxima: energyMax })
         }
@@ -389,26 +393,20 @@ function CharacterPage() {
         <TabsList className={cn("mb-6 grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex rounded-md border border-border bg-card p-1 sm:w-auto", backpackView && "hidden sm:hidden")}>
           <TabsTrigger
             value="ficha"
-            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="min-h-11 text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
-            <Brain className="mr-1.5 size-4" /> Atributos & Skills
+            <Brain className="mr-1.5 size-4" /> Perícias
           </TabsTrigger>
           <TabsTrigger
             value="armas"
-            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="min-h-11 text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
-            <Crosshair className="mr-1.5 size-4" /> Armas ({sheet.weapons.length})
-          </TabsTrigger>
-          <TabsTrigger
-            value="ataques"
-            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-          >
-            <Swords className="mr-1.5 size-4" /> Ataques e Ações
+            <Swords className="mr-1.5 size-4" /> Armas e ataques
           </TabsTrigger>
           {isMaster && (
           <TabsTrigger
             value="mochila"
-            className="text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            className="min-h-11 text-base font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
           >
             <Backpack className="mr-1.5 size-4" /> Mochila ({sheet.backpack.length})
           </TabsTrigger>
@@ -429,10 +427,8 @@ function CharacterPage() {
             />
           </section>
         </TabsContent>
-        <TabsContent value="armas">
+        <TabsContent value="armas" className="space-y-8">
           <WeaponsSection sheet={sheet} mutations={mutations} />
-        </TabsContent>
-        <TabsContent value="ataques">
           <AttacksSection sheet={sheet} mutations={mutations} />
         </TabsContent>
         <TabsContent value="mochila">
@@ -519,10 +515,13 @@ function SurvivalStatusBars({
 function EnergyBar({
   current,
   max,
+  editable,
   onChange,
 }: {
   current: number;
   max: number;
+  /** O jogador só vê: a energia dele muda pelo que ele faz no jogo. */
+  editable: boolean;
   onChange: (value: number) => void;
 }) {
   const percent = Math.max(0, Math.min(100, (current / Math.max(1, max)) * 100));
@@ -535,7 +534,9 @@ function EnergyBar({
             {current}/{max}
           </p>
         </div>
-        <Stepper label="energia" value={current} min={0} max={max} onChange={onChange} />
+        {editable && (
+          <Stepper label="energia" value={current} min={0} max={max} onChange={onChange} />
+        )}
       </div>
       <div
         className="mt-2 h-2 overflow-hidden rounded-sm bg-background"

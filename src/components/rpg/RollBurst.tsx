@@ -127,7 +127,7 @@ export function RollBurst() {
           </ol>
         </div>
       )}
-      <p className="absolute bottom-6 text-xs text-muted-foreground">Toque para fechar</p>
+      <p className="absolute bottom-6 text-xs text-muted-foreground">Fechar</p>
     </div>
   );
 }

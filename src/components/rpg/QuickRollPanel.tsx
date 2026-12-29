@@ -61,7 +61,7 @@ export function QuickRollPanel({
 
   const roll = (key: string, name: string, pushedDc?: number) => {
     if (rollers.length === 0) {
-      toast(isMaster ? "Escolha quem vai rolar." : "Você ainda não tem personagem neste aparelho.");
+      toast(isMaster ? "Nenhum personagem selecionado para a rolagem." : "Nenhum personagem neste aparelho.");
       return;
     }
     const dc = pushedDc ?? difficulty;
@@ -153,7 +153,7 @@ export function QuickRollPanel({
           </select>
         </label>
         <p className="text-muted-foreground">
-          {showAll ? "Todas as perícias" : "Suas melhores perícias"}
+          {showAll ? "Todas as perícias" : "Melhores perícias"}
         </p>
         <div className="grid grid-cols-2 gap-2">
           {shown.map((s) => (

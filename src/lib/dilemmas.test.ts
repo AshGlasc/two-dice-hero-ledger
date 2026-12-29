@@ -9,8 +9,8 @@ describe("dilemas", () => {
   it("só deixa enviar quando está completo", () => {
     expect(dilemmaProblem(" ", [free, free])).toMatch(/situação/);
     expect(dilemmaProblem("x", [free])).toMatch(/2 opções/);
-    expect(dilemmaProblem("x", [free, { ...free, text: " " }])).toMatch(/todas/);
-    expect(dilemmaProblem("x", [gated, gated])).toMatch(/sem exigir/);
+    expect(dilemmaProblem("x", [free, { ...free, text: " " }])).toMatch(/sem texto/);
+    expect(dilemmaProblem("x", [gated, gated])).toMatch(/livre de perícia/);
     expect(dilemmaProblem("x", [free, gated])).toBeNull();
   });
 

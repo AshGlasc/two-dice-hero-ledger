@@ -40,7 +40,7 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
     setPlayerCharacterId(ch.id);
     setOpen(false);
     setPin("");
-    toast.success(`Você está jogando com ${ch.name} neste aparelho.`);
+    toast.success(`${ch.name} entrou em jogo neste aparelho.`);
     navigate({ to: "/personagem/$id", params: { id: ch.id } });
   };
 
@@ -53,15 +53,14 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
       </DialogTrigger>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Entrar no meu personagem</DialogTitle>
+          <DialogTitle>Retomar personagem</DialogTitle>
           <DialogDescription>
-            Use o PIN do seu personagem para jogar com ele neste aparelho.
+            O PIN do personagem libera a ficha neste aparelho.
           </DialogDescription>
         </DialogHeader>
         {withPin.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nenhum personagem tem PIN ainda. Crie o PIN dentro da ficha, no aparelho onde ela foi
-            criada.
+            Nenhum personagem com PIN. O PIN nasce na ficha, no aparelho onde ela foi criada.
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-3">
@@ -72,7 +71,7 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
               required
               aria-label="Personagem"
             >
-              <option value="">Escolha o personagem</option>
+              <option value="">Personagem</option>
               {withPin.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -112,7 +111,7 @@ export function SetPinDialog({ characterId, hasPin }: { characterId: string; has
       toast.error(r.error);
       return;
     }
-    toast.success("PIN salvo. Use-o para abrir a ficha em outro aparelho.");
+    toast.success("PIN salvo. A ficha abre em qualquer aparelho.");
     setPin("");
     setOpen(false);
   };
@@ -128,7 +127,7 @@ export function SetPinDialog({ characterId, hasPin }: { characterId: string; has
         <DialogHeader>
           <DialogTitle>{hasPin ? "Trocar PIN" : "Criar PIN"} do personagem</DialogTitle>
           <DialogDescription>
-            Com o PIN você abre este personagem no celular, no computador ou em qualquer aparelho.
+            O PIN abre este personagem no celular, no computador ou em qualquer aparelho.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">

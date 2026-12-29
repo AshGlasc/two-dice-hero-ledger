@@ -51,7 +51,7 @@ export function MonsterBodyPicker({ bodyType, bodyParts, onChange }: Props) {
           const label = type === "custom" ? "Personalizado" : MONSTER_BODY_PRESETS[type].label;
           const description =
             type === "custom"
-              ? "Monte as partes como quiser."
+              ? "Partes livres."
               : MONSTER_BODY_PRESETS[type].description;
           return (
             <button

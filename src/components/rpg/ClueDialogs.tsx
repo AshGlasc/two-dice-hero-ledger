@@ -70,7 +70,7 @@ export function ClueEditor({
   const save = () => {
     const readings = draft.readings.filter((r) => r.text.trim());
     if (!readings.length) {
-      toast.error("Escreva pelo menos uma informação para descobrir.");
+      toast.error("O ponto exige pelo menos uma informação.");
       return;
     }
     onSave({
@@ -93,7 +93,7 @@ export function ClueEditor({
 
         <div className="space-y-3">
           <label className="block space-y-1 text-sm">
-            <span className="font-semibold">O que tem aqui</span>
+            <span className="font-semibold">Informações do local</span>
             <Input
               value={draft.title}
               maxLength={60}
@@ -359,7 +359,7 @@ export function InvestigateDialog({
           })}
         </ul>
         {!near && (
-          <p className="text-sm text-muted-foreground">Chegue mais perto (na sua vez) para tentar.</p>
+          <p className="text-sm text-muted-foreground">Longe demais. Investigar exige proximidade, no próprio turno.</p>
         )}
       </DialogContent>
     </Dialog>

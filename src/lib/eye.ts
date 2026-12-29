@@ -4,16 +4,16 @@ export const EYE_MAX = 6;
 
 /** O que os jogadores leem e uma ideia para o mestre em cada passo. */
 const STEPS = [
-  { text: "Ninguém reparou em vocês.", idea: "" },
-  { text: "Alguém fez perguntas sobre vocês.", idea: "Um vizinho conta que ligaram perguntando." },
+  { text: "Ninguém reparou no grupo.", idea: "" },
+  { text: "Alguém fez perguntas sobre o grupo.", idea: "Um vizinho conta que ligaram perguntando." },
   {
-    text: "Seus nomes estão numa lista.",
+    text: "Os nomes do grupo estão numa lista.",
     idea: "Um crachá para de funcionar; um contato fica frio.",
   },
-  { text: "Estão seguindo vocês.", idea: "A mesma van aparece em dois lugares diferentes." },
-  { text: "Eles sabem o que vocês procuram.", idea: "Uma pista some antes de vocês chegarem." },
+  { text: "O grupo está sendo seguido.", idea: "A mesma van aparece em dois lugares diferentes." },
+  { text: "Eles sabem o que o grupo procura.", idea: "Uma pista some antes de o grupo chegar." },
   { text: "Eles estão perto.", idea: "Alguém querido recebe uma visita educada." },
-  { text: "Eles chegaram.", idea: "Mande a equipe da Matriz para a cena agora." },
+  { text: "Eles chegaram.", idea: "A equipe da Matriz entra em cena agora." },
 ] as const;
 
 /** Passo atual, ou null enquanto o banco ainda não tem o relógio. */

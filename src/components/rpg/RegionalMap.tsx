@@ -261,7 +261,7 @@ export function RegionalMapViewer({ isMaster = false }: { isMaster?: boolean }) 
           </span>
           {isMaster && (
             <span className="text-[10px] text-muted-foreground hidden sm:inline">
-              (Duplo clique no mapa para colocar um marcador)
+              (Duplo clique no mapa: novo marcador)
             </span>
           )}
         </div>
@@ -332,7 +332,7 @@ export function RegionalMapViewer({ isMaster = false }: { isMaster?: boolean }) 
             <p className="font-display text-lg uppercase">Nenhum mapa regional ativo</p>
             <p className="text-xs">
               {isMaster
-                ? "Clique em 'Trocar Mapa' para configurar a imagem da cidade ou região."
+                ? "Sem imagem da região. Definição em 'Trocar Mapa'."
                 : "O mestre ainda não revelou o mapa da região."}
             </p>
           </div>
@@ -627,7 +627,7 @@ export function RegionalMapViewer({ isMaster = false }: { isMaster?: boolean }) 
               <ImageIcon className="size-5 text-primary" /> Definir Mapa da Região
             </DialogTitle>
             <DialogDescription>
-              Cole a URL da imagem ou selecione um arquivo do computador.
+              Imagem por URL ou arquivo do computador.
             </DialogDescription>
           </DialogHeader>
 
@@ -668,7 +668,7 @@ export function RegionalMapViewer({ isMaster = false }: { isMaster?: boolean }) 
                   try {
                     setNewMapImageUrl(await fileToSmallImage(file, 1600, 0.8));
                   } catch {
-                    toast.error("Não consegui abrir essa imagem.");
+                    toast.error("Não foi possível abrir a imagem.");
                   }
                 }}
               />

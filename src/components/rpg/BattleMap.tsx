@@ -159,7 +159,7 @@ export function BattleMap({
   /** Personagens da mesa e o valor de cada perícia, para os pontos de investigação. */
   people?: { id: string; name: string }[];
   skillValue?: (characterId: string, skillKey: string) => number;
-  /** Pedido da tela Agir: preparar um personagem para andar ou abrir "Perto de você". */
+  /** Pedido da tela Agir: preparar um personagem para andar ou abrir "Ao alcance". */
   request?: { kind: "move" | "around"; tokenId: string } | null;
   onRequestDone?: () => void;
   currentCombatantId?: string | null;
@@ -425,11 +425,11 @@ export function BattleMap({
           gridDistance(t.x, t.y, x, y) <= 1,
       );
       if (near.length === 0) {
-        toast("Chegue ao lado para mexer nisso.");
+        toast("Interação exige estar ao lado.");
         return;
       }
       if (combatActive && !near.some((t) => t.id === currentCombatantId)) {
-        toast("Aguarde sua vez para mexer nisso.");
+        toast("Interação só no próprio turno.");
         return;
       }
     }
@@ -490,7 +490,7 @@ export function BattleMap({
     if (placement) {
       const { x, y } = cellAt(e);
       if (!canMoveTo(x, y, map.cols, map.rows, terrain, occupied)) {
-        toast.error("Essa casa está bloqueada ou ocupada. Escolha outra.");
+        toast.error("Casa bloqueada ou ocupada.");
         return;
       }
       placement.onPlace(x, y);
@@ -504,7 +504,7 @@ export function BattleMap({
     }
     if (editing) {
       if (brush === "image" && !stamp) {
-        toast("Escolha uma imagem primeiro.");
+        toast("Nenhuma imagem selecionada.");
         return;
       }
       painting.current = true;
@@ -556,9 +556,9 @@ export function BattleMap({
         return { key, x, y, steps };
       })
       .find((c) => c.steps > 0 && !busy.has(c.key) && goodCell(c.x, c.y));
-    if (!best) toast("Não dá para chegar perto disso agora.");
+    if (!best) toast("Sem caminho até o alvo.");
     else if (left !== null && best.steps > left)
-      toast(`Fica a ${best.steps} ${best.steps === 1 ? "casa" : "casas"}. Nesta rodada você ainda anda ${left}.`);
+      toast(`Fica a ${best.steps} ${best.steps === 1 ? "casa" : "casas"}. Movimento restante: ${left}.`);
     else onMove(sel.id, best.x, best.y, best.steps);
   };
 
@@ -572,7 +572,7 @@ export function BattleMap({
         : walkSteps({ x: sel.x, y: sel.y }, { x, y }, map.cols, map.rows, terrain);
     // Na névoa a resposta é sempre a mesma, para não contar o que tem ali.
     if (!isMaster && fog[cellKey(x, y)] && steps === null) {
-      toast("Não dá para ir aí.");
+      toast("Sem caminho até a casa.");
       return;
     }
     if (steps === null && !isMaster) {
@@ -580,7 +580,7 @@ export function BattleMap({
       return;
     }
     if (!canMoveTo(x, y, map.cols, map.rows, terrain, others())) {
-      toast("Não dá para ir aí.");
+      toast("Sem caminho até a casa.");
       return;
     }
     // Em combate, os passos somam até `moveRange` (Motor). O mestre pode abrir exceção.
@@ -589,8 +589,8 @@ export function BattleMap({
       if (!isMaster) {
         toast.error(
           left > 0
-            ? `São ${cost} casas e você ainda anda ${left} nesta rodada.`
-            : "Você já andou tudo nesta rodada. Espere a próxima.",
+            ? `Distância ${cost}, movimento restante ${left}.`
+            : "Movimento esgotado nesta rodada.",
         );
         return;
       }
@@ -722,7 +722,7 @@ export function BattleMap({
       else if (!found)
         toast(
           canPush(eye)
-            ? "Nada de útil. Tente outra perícia ou volte ao ponto para forçar a barra."
+            ? "Nada de útil. Resta outra perícia ou forçar a barra."
             : "Nada de útil. Outra perícia pode notar outra coisa.",
         );
     } catch (error) {
@@ -735,7 +735,7 @@ export function BattleMap({
   /** Achou a pista importante sem passar no teste: a Matriz percebe. */
   const drawAttention = async (named: boolean) => {
     if (!explorer) return;
-    if (canPush(eye)) toast("Você achou, mas chamou atenção.");
+    if (canPush(eye)) toast("Pista encontrada, mas alguém percebeu.");
     // Achado escondido ou rolagem silenciosa: a mesa não fica sabendo de quem.
     const who = named && !isSilentRoll() ? explorer.name : "alguém";
     await moveEye(1, `${who} chamou atenção ao investigar`);
@@ -748,7 +748,7 @@ export function BattleMap({
     const earlier = findOf(finds ?? [], explorer.id, point, reading);
     try {
       if (!(await claimPush(point, reading, explorer.id))) {
-        toast("Você já forçou a barra aqui.");
+        toast("Limite forçado neste ponto.");
         return;
       }
       const result = roll2d6(skillValue(explorer.id, reading.skill), reading.difficulty);
@@ -772,7 +772,7 @@ export function BattleMap({
           skillKey: reading.skill,
         },
       ]);
-      if (lost) toast.error("Não deu para guardar a pista. Toque no ponto e tente de novo.");
+      if (lost) toast.error("A pista não foi registrada. Investigar o ponto outra vez.");
       if (!found)
         await moveEye(1, `${isSilentRoll() || !point.visible ? "alguém" : explorer.name} forçou a barra e falhou`);
     } catch (error) {
@@ -820,7 +820,7 @@ export function BattleMap({
       ]);
       if (noticedNow) await drawAttention(false);
       if (problem) throw problem;
-      if (!discovered) toast("Nada chama a sua atenção.");
+      if (!discovered) toast("Nada fora do comum.");
     } catch (error) {
       toast.error(`Não deu para procurar: ${(error as Error).message}`);
     } finally {
@@ -1120,48 +1120,48 @@ export function BattleMap({
         <div>
           <p className={cn("text-sm", placement ? "font-semibold text-primary" : "text-muted-foreground")}>
             {placement
-              ? `Clique numa casa livre do mapa para colocar ${placement.label}.`
+              ? `Posicionar ${placement.label}: casa livre do mapa.`
               : editing
               ? brush === "fog"
-                ? "Pinte as casas que os jogadores não podem ver."
+                ? "Névoa: casas pintadas somem para os jogadores."
                 : brush === "reveal"
-                  ? "Pinte para revelar as casas escondidas."
+                  ? "Revelar: casas pintadas voltam à vista."
                   : brush === "room"
-                    ? `Arraste para desenhar uma sala com ${pieceOf(roomWall)?.name.toLowerCase()} e piso de ${pieceOf(roomFloor)?.name.toLowerCase()}.`
+                    ? `Sala, de canto a canto: ${pieceOf(roomWall)?.name.toLowerCase()}, piso de ${pieceOf(roomFloor)?.name.toLowerCase()}.`
                     : brush === "clue"
-                      ? "Toque numa casa para marcar um ponto de investigação."
+                      ? "Ponto de investigação: a próxima casa marcada recebe a pista."
                     : brush === "piece"
-                      ? `Pinte as casas com: ${pieceOf(pieceId)?.name}.`
+                      ? `Pincel: ${pieceOf(pieceId)?.name}.`
                   : brush === "image"
-                    ? "Toque nas casas para colocar a imagem."
-                    : "Escolha um pincel e pinte as casas."
+                    ? "Pincel: imagem."
+                    : "Nenhum pincel ativo."
               : measuring && sel
                 ? `Medição: ${hoverCell ? gridDistance(sel.x ?? 0, sel.y ?? 0, hoverCell.x, hoverCell.y) : "—"} quadrados (alcance ${selRange}).`
                 : sel
                   ? left === 0
-                    ? `${sel.name} já andou tudo nesta rodada.`
+                    ? `${sel.name} sem movimento nesta rodada.`
                     : left !== null
-                      ? `Toque numa casa para mover ${sel.name}. Ainda anda ${left} de ${selRange} casas, de uma vez ou aos poucos.`
-                      : `Toque numa casa, porta ou objeto: ${sel.name} vai até lá.`
+                      ? `${sel.name}: movimento ${left} de ${selRange} casas.`
+                      : `${sel.name}: movimento livre até casas, portas e objetos.`
                   : combatActive && !isMaster && currentCombatantId
                     ? (() => {
                         const currentToken = tokens.find((t) => t.id === currentCombatantId);
                         if (currentToken && myCharacterId) {
                           if (currentToken.characterId === myCharacterId)
-                            return "É sua vez! Toque no seu token e depois numa casa.";
+                            return "Turno ativo: selecionar o personagem e a casa de destino.";
                           if (currentToken.controllerId === myCharacterId)
-                            return `Vez de ${currentToken.name}, e quem comanda é você.`;
+                            return `Turno de ${currentToken.name}, aliado sob comando.`;
                         }
                         const inFog =
                           currentToken?.tone === "monster" &&
                           currentToken.x !== null &&
                           currentToken.y !== null &&
                           !!fog[cellKey(currentToken.x, currentToken.y)];
-                        return `Vez de ${(!inFog && currentToken?.name) || "outro combatente"}. Aguarde seu turno.`;
+                        return `Turno de ${(!inFog && currentToken?.name) || "outro combatente"}.`;
                       })()
                     : isMaster
-                      ? "Toque num rosto e depois numa casa para andar."
-                      : "Seu personagem ainda não está neste mapa."}
+                      ? "Movimento: primeiro o personagem, depois a casa."
+                      : "Personagem fora deste mapa."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1405,7 +1405,7 @@ export function BattleMap({
               ) : (
                 <ImageIcon />
               )}
-              Minha imagem na casa
+              Imagem própria na casa
             </Button>
             {stamp && (
               <Button size="sm" variant="ghost" onClick={() => stampFile.current?.click()}>
@@ -1425,7 +1425,7 @@ export function BattleMap({
                   setStamp(await fileToSmallImage(f, 128, 0.7));
                   setBrush("image");
                 } catch {
-                  toast.error("Não consegui abrir essa imagem.");
+                  toast.error("Não foi possível abrir a imagem.");
                 }
               }}
             />
@@ -1487,7 +1487,7 @@ export function BattleMap({
                 try {
                   saveMap.mutate({ background_url: await fileToSmallImage(f, 1280, 0.7) });
                 } catch {
-                  toast.error("Não consegui abrir essa imagem.");
+                  toast.error("Não foi possível abrir a imagem.");
                 }
               }}
             />
@@ -1600,7 +1600,7 @@ export function BattleMap({
                       item.is_chest
                         ? adjacent || viewerIsMaster
                           ? `Abrir ${item.name}`
-                          : `${item.name} · chegue ao lado para abrir`
+                          : `${item.name} · abre só de perto`
                         : adjacent && item.collectible
                           ? `Pegar ${item.name}`
                           : `${item.name}${item.movable ? " · objeto movível" : ""}`
@@ -1617,7 +1617,7 @@ export function BattleMap({
                         if (viewerIsMaster) onOpenChest?.(item.id, sel?.id ?? null);
                         else if (adjacent && sel) onOpenChest?.(item.id, sel.id);
                         else if (sel) approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1);
-                        else toast("Chegue ao lado, na sua vez, para abrir.");
+                        else toast("Abrir exige estar ao lado, no próprio turno.");
                         return;
                       }
                       if (adjacent && item.collectible && sel) onPickItem?.(item.id, sel.id);
@@ -1731,7 +1731,7 @@ export function BattleMap({
                     currentCombatantId !== t.id &&
                     t.characterId === myCharacterId
                   ) {
-                    toast("Aguarde sua vez para mover.");
+                    toast("Movimento só no próprio turno.");
                   }
                   return;
                 }
@@ -1860,7 +1860,7 @@ export function BattleMap({
                     currentCombatantId !== t.id &&
                     t.characterId === myCharacterId
                   ) {
-                    toast("Aguarde sua vez para mover.");
+                    toast("Movimento só no próprio turno.");
                   }
                   return;
                 }
@@ -1912,7 +1912,7 @@ export function BattleMap({
           }}
           onReset={() => {
             clearFinds(editingClue.point)
-              .then(() => toast.success("Todos podem tentar de novo aqui."))
+              .then(() => toast.success("Ponto reaberto para todos."))
               .catch((error: Error) => toast.error(`Não deu para liberar: ${error.message}`))
               .finally(() => void refreshFinds());
           }}
@@ -1934,11 +1934,11 @@ export function BattleMap({
       <Dialog open={aroundOpen && !!explorer} onOpenChange={setAroundOpen}>
         <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Perto de você</DialogTitle>
+            <DialogTitle>Ao alcance</DialogTitle>
             <DialogDescription>
               {nearby.length > 0
                 ? "O que está ao alcance, ou o que mais pode estar escondido."
-                : "Nada à vista daqui. Procure em volta ou ande até outro lugar."}
+                : "Nada à vista daqui. Resta procurar em volta ou mudar de posição."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">

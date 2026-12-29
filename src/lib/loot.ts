@@ -54,7 +54,7 @@ export async function changeLoot(
     if (saveError) throw saveError;
     if (saved.length > 0) return true;
   }
-  throw new Error("Os pertences mudaram em outra tela. Tente de novo.");
+  throw new Error("Os pertences mudaram em outra tela. Repetir a ação.");
 }
 
 /** Soma dinheiro à carteira sem apagar o que outra tela somou ao mesmo tempo. */
@@ -75,7 +75,7 @@ export async function addMoney(characterId: string, amount: number) {
     if (error) throw error;
     if (saved.length > 0) return;
   }
-  throw new Error("A carteira mudou em outra tela. Tente de novo.");
+  throw new Error("A carteira mudou em outra tela. Repetir a ação.");
 }
 
 /** Entrega o que saiu de um baú, de uma bolsa ou da mão de um NPC. */

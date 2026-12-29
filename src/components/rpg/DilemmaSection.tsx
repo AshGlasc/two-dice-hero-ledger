@@ -339,7 +339,7 @@ function OpenDilemma({
           Cancelar dilema
         </Button>
         {table && votes.length > 0 && !chosen && (
-          <span className="text-sm text-muted-foreground">Empatou: toque na opção que vale.</span>
+          <span className="text-sm text-muted-foreground">Empate: a decisão é do mestre.</span>
         )}
       </div>
     </div>
@@ -395,7 +395,7 @@ function DilemmaEditor({
       return;
     }
     if (options.some((o) => outcomeOf(o.id).clue_body.trim() && !outcomeOf(o.id).clue_title.trim())) {
-      toast.error("Dê um título para a pista de Jejak.");
+      toast.error("Falta o título da pista de Jejak.");
       return;
     }
     if (sending.current) return;
@@ -437,7 +437,7 @@ function DilemmaEditor({
       open
       onOpenChange={(value) => {
         if (value || saving) return;
-        if (written !== atStart && !window.confirm("Fechar sem guardar o que você escreveu?")) return;
+        if (written !== atStart && !window.confirm("Descartar o texto não salvo?")) return;
         onClose();
       }}
     >
@@ -446,7 +446,7 @@ function DilemmaEditor({
           <DialogTitle>{draft ? "Editar dilema" : "Novo dilema"}</DialogTitle>
           <DialogDescription>
             Os jogadores veem a situação e as opções. A recompensa só aparece depois da escolha; o
-            preço, só para você.
+            preço, só para o mestre.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -536,7 +536,7 @@ function DilemmaEditor({
                   <div className="space-y-2 pt-2 text-sm">
                     <label className="flex items-center gap-2">
                       <Switch checked={out.mark} onCheckedChange={(mark) => setOutcome(o.id, { mark })} />
-                      1 Marca (3 viram 1 ponto de habilidade)
+                      1 Marca (3 viram 1 ponto de perícia)
                     </label>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <label className="space-y-1">
@@ -589,7 +589,7 @@ function DilemmaEditor({
                       onChange={(e) => setOutcome(o.id, { clue_body: e.target.value })}
                     />
                     <label className="block space-y-1">
-                      <span>Preço para cobrar depois, só você vê</span>
+                      <span>Preço futuro (só o mestre vê)</span>
                       <Textarea
                         rows={2}
                         value={out.price}

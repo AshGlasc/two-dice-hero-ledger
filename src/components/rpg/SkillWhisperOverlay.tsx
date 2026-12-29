@@ -321,7 +321,7 @@ export function SkillWhisperOverlay() {
               Dispensar todos ({whispers.length})
             </button>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Clique para dispensar</span>
+            <span className="text-[11px] text-muted-foreground">Voz interior</span>
           )}
 
           <Button

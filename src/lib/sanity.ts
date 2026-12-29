@@ -39,7 +39,7 @@ export const SCARS = [
   {
     key: "frieza",
     name: "Frieza",
-    text: "Você viu demais para se comover.",
+    text: "Já viu demais para se comover.",
     up: "autoridade",
     down: "empatia",
   },
