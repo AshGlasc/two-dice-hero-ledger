@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { coverCounts } from "@/lib/cover";
 import { defaultAttack } from "@/lib/act";
 import type { AttackOption } from "@/lib/combat";
 import { BODY_TARGETS, type BodyTarget } from "@/lib/combat";
@@ -26,6 +27,8 @@ export type AttackTarget = {
   avatar: string;
   tone: "player" | "monster";
   distance: number | null;
+  /** Defesa a mais contra tiro, pela cobertura. */
+  cover?: number;
   bodyTargets?: { target: BodyTarget; label: string }[];
   wounds?: Wounds;
   /** Desenho para mirar; null = só a lista de partes. */
@@ -44,7 +47,7 @@ export function AttackDialog({
   disabledReason,
   attackDisabledReason,
   getSkillValue,
-  penalty = 0,
+  penaltyOf,
   onAttack,
   onDefend,
   trigger,
@@ -57,8 +60,8 @@ export function AttackDialog({
   disabledReason?: string | null;
   attackDisabledReason?: string | null;
   getSkillValue: (skillKey: string) => number;
-  /** Quanto ferimentos e condições tiram do ataque; os bônus da lista não descontam isso. */
-  penalty?: number;
+  /** Quanto ferimentos e condições tiram do ataque (negativo = bônus); a lista não desconta isso. */
+  penaltyOf?: (option: AttackOption, distance: number | null) => number;
   onAttack: (option: AttackOption, targetId: string, bodyTarget: BodyTarget) => void;
   onDefend: () => void;
   trigger?: ReactNode;
@@ -127,6 +130,14 @@ export function AttackDialog({
         ? "general"
         : (bodyTargets[0]?.target ?? "general");
   const aimLabel = bodyTargets.find((option) => option.target === selectedBodyTarget)?.label;
+  const penalty =
+    selectedOption && selectedTarget
+      ? (penaltyOf?.(selectedOption, selectedTarget.distance) ?? 0)
+      : 0;
+  const penaltyText =
+    penalty > 0
+      ? `−${penalty} no ataque por ferimento ou condição`
+      : `+${-penalty} no ataque por condição`;
   const canAttackSelected =
     !!selectedTarget &&
     !!selectedOption &&
@@ -323,6 +334,9 @@ export function AttackDialog({
                 : targetIsInRange
                   ? `${t.distance} casa${t.distance > 1 ? "s" : ""}`
                   : `${t.distance} casa${t.distance > 1 ? "s" : ""} — Fora de alcance${canIgnoreRange ? " (mestre)" : ""}`}
+              {!!t.cover && selectedOption && coverCounts(selectedOption, t.distance) && (
+                <span className="block font-semibold text-warning">Cobertura +{t.cover}</span>
+              )}
             </span>
           </button>
         );
@@ -446,10 +460,10 @@ export function AttackDialog({
                     <p className="text-sm text-muted-foreground" aria-live="polite">
                       {selectedOption.name}
                       {noAim ? "" : ` · ${aimLabel}`}
-                      {penalty > 0 && (
-                        <span className="text-warning">
+                      {penalty !== 0 && (
+                        <span className={penalty > 0 ? "text-warning" : "text-success"}>
                           {" "}
-                          · −{penalty} no ataque por ferimento ou condição
+                          · {penaltyText}
                         </span>
                       )}
                     </p>
@@ -464,9 +478,9 @@ export function AttackDialog({
                 {improviseBlock}
                 {targetBlock}
                 {aimBlock}
-                {penalty > 0 && (
-                  <p className="text-sm text-warning">
-                    −{penalty} no ataque por ferimento ou condição
+                {penalty !== 0 && (
+                  <p className={cn("text-sm", penalty > 0 ? "text-warning" : "text-success")}>
+                    {penaltyText}
                   </p>
                 )}
                 {attackButton}

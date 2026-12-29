@@ -46,6 +46,8 @@ export type Actor = {
   isSelf: boolean;
   onMap: boolean;
   stepsLeft: number | null;
+  /** Agarrado: não anda, mesmo sem ter andado. */
+  held?: boolean;
   /** Motivo para não poder agir (ex.: Hostilidade Quebrada). */
   blocked: string | null;
 };
@@ -180,6 +182,7 @@ export function ActPanel({
   // Quem está no chão tem as próprias ações, já limitadas.
   const blocked = down ? null : (actor?.blocked ?? null);
   const steps = actor?.stepsLeft ?? null;
+  const held = !!actor?.held;
   const visibleTargets = attack?.targets.length ?? 0;
   const act = (run: () => void) => () => {
     setView("");
@@ -475,7 +478,9 @@ export function ActPanel({
           : !actor.onMap
             ? "Entrar no mapa"
             : steps === 0
-              ? "Já andou tudo"
+              ? held
+                ? "Agarrado, sem movimento"
+                : "Já andou tudo"
               : steps !== null
                 ? `Ainda anda ${steps} casa${steps === 1 ? "" : "s"}`
                 : "Ir para o mapa"

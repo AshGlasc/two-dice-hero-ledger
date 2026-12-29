@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
+import { cn } from "@/lib/utils";
 import { monsterBodyLabel } from "@/lib/monster-body";
 import { isNpc } from "@/lib/npc-generator";
 import { monstersQuery } from "@/lib/rpg-queries";
@@ -200,7 +201,12 @@ function BestiaryPage() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
-                  <div className="tabular flex gap-4 font-display text-lg font-semibold">
+                  <div
+                    className={cn(
+                      "tabular flex gap-4 font-display text-lg font-semibold",
+                      !isMaster && "hidden",
+                    )}
+                  >
                     <span className="flex items-center gap-1 text-destructive" title="PV">
                       <Heart className="size-4" /> {m.hp_max}
                     </span>

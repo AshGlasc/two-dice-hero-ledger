@@ -13,6 +13,7 @@ export type EffectCondition =
   | "fear"
   | "hesitant"
   | "knocked_down"
+  | "infected"
   | "none";
 
 export const EFFECT_CONDITIONS: { value: EffectCondition; label: string }[] = [
@@ -36,6 +37,8 @@ export const EFFECT_TO_CONDITION_NAME: Record<Exclude<EffectCondition, "none">, 
   fear: "Amedrontado",
   hesitant: "Hesitante",
   knocked_down: "Caído",
+  // Fora da lista de escolha: só inimigos infectados têm este efeito.
+  infected: "Infectado",
 };
 
 export function slowActionAccuracyBonus(turnsCost: number) {

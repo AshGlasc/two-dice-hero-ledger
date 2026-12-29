@@ -20,6 +20,7 @@ import {
   type CharacterSheet,
   type Weapon,
 } from "@/lib/rpg-queries";
+import { isFungusFree } from "@/lib/infection";
 import { installMod, removeMod } from "@/lib/weapon-mod-actions";
 import {
   fungusUnlocked,
@@ -173,7 +174,10 @@ export function InstallModDialog({
           {item &&
             mod &&
             weapons.map((weapon) => {
-              const block = installBlock(weapon, mod);
+              const block =
+                mod.fungal && isFungusFree(sheet.character)
+                  ? "corpo sem fungo"
+                  : installBlock(weapon, mod);
               return (
                 <Button
                   key={weapon.id}

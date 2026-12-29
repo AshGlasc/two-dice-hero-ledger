@@ -18,7 +18,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { SANITY_MAX_FREE } from "@/lib/sanity";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
+import { hasInfection } from "@/lib/infection";
 import { checkCanCreateCharacter, setPlayerCharacterId } from "@/lib/player-character";
 import { charactersQuery } from "@/lib/rpg-queries";
 import { ATTRIBUTES, ATTRIBUTE_MIN, type AttributeKey } from "@/lib/skills";
@@ -39,17 +41,40 @@ const INDONESIAN_NAME_SUGGESTIONS = [
   "Rudi Hartono",
 ];
 
+const FUNGUS_CHOICES = [
+  {
+    free: false,
+    name: "Nicles Base",
+    text: "O fungo comum vive no corpo e fala com aparelhos e pessoas.",
+  },
+  {
+    free: true,
+    name: "Sem Fungo",
+    text: "+20% de PV e sanidade, +2 para achar contaminação.",
+  },
+];
+
 export function NewCharacterDialog() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [player, setPlayer] = useState("");
   const [concept, setConcept] = useState("");
   const [attrs, setAttrs] = useState(START);
+  const [fungusFree, setFungusFree] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
 
   const { isMaster } = useMasterAuth();
   const { data: characters = [] } = useQuery(charactersQuery);
+  // Antes da migração 0038 a escolha não tem onde ser gravada.
+  const { data: columnReady = false } = useQuery({
+    queryKey: ["fungus-column"],
+    enabled: open && characters.length === 0,
+    queryFn: async () =>
+      !(await supabase.from("characters").select("fungus").limit(1)).error,
+  });
+  const canChooseFungus =
+    characters.length > 0 ? characters.every(hasInfection) : columnReady;
   const check = checkCanCreateCharacter(characters, isMaster);
 
   const create = useMutation({
@@ -63,6 +88,9 @@ export function NewCharacterDialog() {
           energia_atual: 10 + 2 * attrs.fisico + 2 * attrs.psique,
           energia_maxima: 10 + 2 * attrs.fisico + 2 * attrs.psique,
           ...attrs,
+          ...(fungusFree
+            ? { fungus: "none", sanity_current: SANITY_MAX_FREE, sanity_max: SANITY_MAX_FREE }
+            : {}),
         })
         .select("id")
         .single();
@@ -80,6 +108,7 @@ export function NewCharacterDialog() {
       setPlayer("");
       setConcept("");
       setAttrs(START);
+      setFungusFree(false);
       navigate({ to: "/personagem/$id", params: { id } });
     },
     onError: (e) => {
@@ -237,6 +266,30 @@ export function NewCharacterDialog() {
               );
             })}
           </div>
+          {canChooseFungus && (
+            <fieldset className="space-y-2">
+              <legend className="label-caps text-muted-foreground">Fungo</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {FUNGUS_CHOICES.map((choice) => (
+                  <button
+                    key={choice.name}
+                    type="button"
+                    aria-pressed={fungusFree === choice.free}
+                    onClick={() => setFungusFree(choice.free)}
+                    className={cn(
+                      "rounded-md border p-3 text-left",
+                      fungusFree === choice.free
+                        ? "border-primary bg-primary/10"
+                        : "border-border bg-card",
+                    )}
+                  >
+                    <span className="block font-display text-xl font-bold">{choice.name}</span>
+                    <span className="block text-sm text-muted-foreground">{choice.text}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <DialogFooter>
             <Button type="submit" variant="paint" disabled={create.isPending || !name.trim()}>
               Criar ficha

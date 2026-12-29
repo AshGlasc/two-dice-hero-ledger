@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
   sanityAfter,
+  sanityMaxOf,
   sanityOf,
   SANITY_AFTER_SCAR,
   SANITY_LOW,
@@ -41,7 +42,7 @@ export async function changeSanity(
       if (after === before) return true;
       const { data: saved, error: saveError } = await supabase
         .from("characters")
-        .update({ sanity_current: after, sanity_max: SANITY_MAX })
+        .update({ sanity_current: after, sanity_max: sanityMaxOf(c) })
         .eq("id", characterId)
         .eq("sanity_current", c.sanity_current)
         .select("id");

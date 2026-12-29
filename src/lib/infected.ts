@@ -35,7 +35,7 @@ export function infectedMonster(name: string, avatarUrl: string) {
         durationRounds: 2,
         damageFormula: "1d6+1",
         handSlot: "none",
-        effectCondition: "none",
+        effectCondition: "infected",
       },
     ]),
   };

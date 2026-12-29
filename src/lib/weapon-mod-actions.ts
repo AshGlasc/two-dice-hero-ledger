@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isFungusFree } from "@/lib/infection";
 import type { BackpackItem, Weapon } from "@/lib/rpg-queries";
 import { changeSanity } from "@/lib/sanity-actions";
 import { needsScar } from "@/lib/sanity";
@@ -120,6 +121,8 @@ export async function installMod(itemId: string, weaponId: string) {
     throw new Error("Essa peça não está mais na mochila.");
   const block = installBlock(weapon, mod);
   if (block) throw new Error(`${weapon.name}: ${block}.`);
+  if (mod.fungal && isFungusFree(owner))
+    throw new Error("Corpo sem fungo: a peça viva não encontra onde se prender.");
   if (mod.fungal && needsScar(owner))
     throw new Error("A mente cedeu. A cicatriz vem antes da instalação.");
 

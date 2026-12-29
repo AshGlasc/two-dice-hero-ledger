@@ -1,10 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
+import { rollTaint } from "@/lib/infection";
 import type { Tables } from "@/integrations/supabase/types";
 
 export type CatalogItemRow = Tables<"catalog_items">;
 
 const sameItem = (x: Tables<"backpack_items">, item: CatalogItemRow) =>
   !x.document_id &&
+  !x.tainted &&
   x.name === item.name &&
   x.notes === item.description &&
   x.image_url === item.image_url &&
@@ -36,7 +38,9 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     return "weapon" as const;
   }
   // Consumível repetido junta na mesma linha da mochila em vez de encher a lista.
-  if (item.category === "consumable" && !item.document_id) {
+  // Item que pode vir contaminado nunca junta: cada unidade tem a própria sorte.
+  const risky = (item.taint_chance ?? 0) > 0;
+  if (item.category === "consumable" && !item.document_id && !risky) {
     const { data: same } = await supabase
       .from("backpack_items")
       .select("*")
@@ -74,6 +78,7 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     equipped: false,
     ...(item.mod_key ? { mod_key: item.mod_key } : {}),
     ...(item.document_id ? { document_id: item.document_id } : {}),
+    ...(risky && rollTaint(item.taint_chance) ? { tainted: true } : {}),
   });
   if (error) throw error;
   return "backpack" as const;

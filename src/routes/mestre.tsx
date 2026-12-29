@@ -31,6 +31,7 @@ import { BodyMap } from "@/components/rpg/BodyMap";
 import { ChangePinDialog } from "@/components/rpg/ChangePinDialog";
 import { MasterCompanion } from "@/components/rpg/Companion";
 import { MasterFungus } from "@/components/rpg/WeaponMods";
+import { MasterInfection } from "@/components/rpg/Infection";
 import { MasterSanity } from "@/components/rpg/Sanity";
 import { SendWhisperDialog } from "@/components/rpg/SendWhisperDialog";
 import { InlineField } from "@/components/rpg/InlineField";
@@ -1194,6 +1195,7 @@ function PartyOverview({ group }: { group: GroupData }) {
               </div>
 
               <MasterSanity character={c} />
+              <MasterInfection character={c} />
               <BodyMap characterId={c.id} body={group.body} compact />
               <CharacterProgression
                 characterId={c.id}

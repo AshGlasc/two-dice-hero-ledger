@@ -13,6 +13,7 @@ import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MoneyField } from "@/components/rpg/MoneyField";
+import { InfectionLine } from "@/components/rpg/Infection";
 import { SanityLine, ScarList } from "@/components/rpg/Sanity";
 import { SkillsSection } from "@/components/rpg/SkillsSection";
 import { Stepper } from "@/components/rpg/Stepper";
@@ -37,6 +38,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { clearPlayerCharacterId, getPlayerCharacterId } from "@/lib/player-character";
 import { combatQuery, sheetQuery } from "@/lib/rpg-queries";
 import { maxEnergyFor } from "@/lib/survival";
+import { isFungusFree } from "@/lib/infection";
 import { cn } from "@/lib/utils";
 import { characterWounds } from "@/lib/wounds";
 
@@ -222,6 +224,7 @@ function CharacterPage() {
       {!backpackView && !isMaster && (
         <div className="mb-3 print:hidden">
           <SanityLine character={character} />
+          <InfectionLine character={character} />
         </div>
       )}
 
@@ -248,6 +251,7 @@ function CharacterPage() {
                   {character.skill_points === 1 ? "ponto" : "pontos"} de perícia
                 </Badge>
               )}
+              {isFungusFree(character) && <Badge variant="outline">Sem Fungo</Badge>}
             </div>
             <InlineField
               label="Nome do personagem"

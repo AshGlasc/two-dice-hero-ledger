@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Dices,
   FileText,
+  FlaskConical,
   HeartPulse,
   Package,
   Plus,
@@ -15,7 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { DocumentDialog } from "@/components/rpg/ItemDocument";
@@ -45,6 +46,7 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
   charactersQuery,
+  combatQuery,
   sheetQueryKey,
   type BackpackItem,
   type CharacterSheet,
@@ -58,7 +60,18 @@ import { characterWounds, worstWound, woundName } from "@/lib/wounds";
 import { appSettingsQuery, applyMasterDifficulty } from "@/lib/difficulty";
 import { logRolls } from "@/lib/roll-log";
 import { modByKey } from "@/lib/weapon-mods";
-import { feedCharacter, spendUnit } from "@/lib/spend-item";
+import {
+  analysisText,
+  ANALYZE_DIFFICULTY,
+  ANALYZE_SKILLS,
+  canAnalyze,
+  fungalEffectOf,
+  fungalWasteText,
+  FUNGUS_FREE_ANALYZE,
+  isFungusFree,
+} from "@/lib/infection";
+import { applyFungalItem } from "@/lib/infection-actions";
+import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
 import { survivalEffectOf } from "@/lib/survival";
 
 type Mutations = ReturnType<typeof useSheetMutations>;
@@ -94,12 +107,16 @@ export function BackpackSection({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (!isMaster && survivalEffectOf({ name })) {
+      toast.error("Comida e água entram na mochila pelas mãos do mestre.");
+      return;
+    }
     mutations.addItem.mutate(
       {
         name: name.trim(),
-        quantity,
+        quantity: isMaster ? quantity : 1,
         notes: notes.trim(),
-        survival_tag: survivalTag,
+        survival_tag: isMaster ? survivalTag : "",
       },
       {
         onSuccess: () => {
@@ -150,6 +167,78 @@ export function BackpackSection({
   const bodyPart = useBodyPart();
   const wounds = characterWounds(sheet.body, sheet.character.id);
 
+  /** Remédio, cápsula ou contaminação: o que o item faz com o fungo no corpo. */
+  const touchFungus = async (it: BackpackItem) => {
+    const text = await applyFungalItem(it, sheet.character.id);
+    if (text === null && fungalEffectOf(it)) await refundUnit(it);
+    void qc.invalidateQueries({ queryKey: ["sheet", sheet.character.id] });
+    void qc.invalidateQueries({ queryKey: ["characters"] });
+    void qc.invalidateQueries({ queryKey: ["group"] });
+    void qc.invalidateQueries({ queryKey: combatQuery.queryKey });
+    return text !== null || !fungalEffectOf(it);
+  };
+
+  const analyzing = useRef(false);
+  /** Uma tentativa por item: a melhor entre as três perícias contra a dificuldade fixa. */
+  const handleAnalyze = async (it: BackpackItem) => {
+    if (analyzing.current) return;
+    analyzing.current = true;
+    try {
+      const valueOf = (key: string) =>
+        skillValueFor(
+          {
+            characters: [sheet.character],
+            skills: sheet.skills,
+            backpack: sheet.backpack,
+            body: sheet.body,
+          },
+          sheet.character.id,
+          key,
+        );
+      const key = [...ANALYZE_SKILLS].sort((a, b) => valueOf(b) - valueOf(a))[0]!;
+      const test = applyMasterDifficulty(
+        ANALYZE_DIFFICULTY,
+        appSettings?.difficulty_modifiers,
+        sheet.character.id,
+        key,
+      );
+      const roll = roll2d6(
+        valueOf(key) + (isFungusFree(sheet.character) ? FUNGUS_FREE_ANALYZE : 0),
+        test.difficulty,
+      );
+      const found = roll.outcome === "success" || roll.outcome === "critical-success";
+      const { data, error } = await supabase
+        .from("backpack_items")
+        .update({ analysis: found ? 2 : 1 })
+        .eq("id", it.id)
+        .eq("analysis", 0)
+        .select("id");
+      if (error) throw error;
+      if (data.length === 0) {
+        toast("Análise já feita em outra tela.");
+        return;
+      }
+      void logRolls([
+        {
+          characterId: sheet.character.id,
+          characterName: sheet.character.name,
+          label: `Análise de ${it.name}: ${ALL_SKILLS.find((s) => s.key === key)!.name}`,
+          result: roll,
+          skillKey: key,
+          ...(test.masterBonus !== 0 ? { masterBonus: test.masterBonus } : {}),
+        },
+      ]);
+      const text = analysisText({ analysis: found ? 2 : 1, tainted: it.tainted });
+      toast[found && it.tainted ? "warning" : "message"](`${it.name}: ${text.toLowerCase()}.`);
+    } catch (error) {
+      toast.error(`Não foi possível analisar: ${(error as Error).message}`);
+    } finally {
+      analyzing.current = false;
+      void qc.invalidateQueries({ queryKey: ["sheet", sheet.character.id] });
+      void qc.invalidateQueries({ queryKey: ["group"] });
+    }
+  };
+
   const handleConsume = async (it: BackpackItem) => {
     const effect = survivalEffectOf(it);
     const isFood = effect === "Ração";
@@ -174,7 +263,25 @@ export function BackpackSection({
       !confirm(`${it.name} não muda nada na ficha. Gastar 1 mesmo assim?`)
     )
       return;
+    // Mordida recente só aparece na cena, ainda não na ficha.
+    const scene = fungalEffectOf(it)
+      ? await supabase.from("combatants").select("conditions").eq("character_id", it.character_id)
+      : null;
+    if (scene?.error) {
+      toast.error(`Não foi possível usar o item: ${scene.error.message}`);
+      return;
+    }
+    const waste = fungalWasteText(
+      it,
+      sheet.character,
+      scene?.data.flatMap((x) => x.conditions),
+    );
+    if (waste) {
+      toast(waste);
+      return;
+    }
     if (!(await removeUnit(it))) return;
+    if (!(await touchFungus(it))) return;
 
     if (isFood) {
       if (!(await updateSurvival({ hunger_state: "satisfeito" }, energy))) return;
@@ -224,6 +331,7 @@ export function BackpackSection({
     // Fecha antes de gastar: dois toques não gastam duas unidades.
     setImproviseItem(null);
     if (!(await removeUnit(improviseItem))) return;
+    void touchFungus(improviseItem);
     const roll = roll2d6(mod, test.difficulty);
 
     void logRolls([
@@ -305,33 +413,37 @@ export function BackpackSection({
           required
         />
       </label>
-      <div className="space-y-1.5">
-        <span className="label-caps text-muted-foreground">Qtd.</span>
-        <Stepper
-          label="quantidade"
-          value={quantity}
-          min={1}
-          max={999}
-          onChange={setQuantity}
-          className="h-9"
-        />
-      </div>
+      {isMaster && (
+        <div className="space-y-1.5">
+          <span className="label-caps text-muted-foreground">Qtd.</span>
+          <Stepper
+            label="quantidade"
+            value={quantity}
+            min={1}
+            max={999}
+            onChange={setQuantity}
+            className="h-9"
+          />
+        </div>
+      )}
       <label className="space-y-1.5">
         <span className="label-caps text-muted-foreground">Descrição</span>
         <Input placeholder="Descrição" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
-      <label className="space-y-1.5">
-        <span className="label-caps text-muted-foreground">Sobrevivência</span>
-        <select
-          className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm"
-          value={survivalTag}
-          onChange={(e) => setSurvivalTag(e.target.value)}
-        >
-          <option value="">Sem efeito</option>
-          <option value="Ração">Ração</option>
-          <option value="Hidratação">Hidratação</option>
-        </select>
-      </label>
+      {isMaster && (
+        <label className="space-y-1.5">
+          <span className="label-caps text-muted-foreground">Sobrevivência</span>
+          <select
+            className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm"
+            value={survivalTag}
+            onChange={(e) => setSurvivalTag(e.target.value)}
+          >
+            <option value="">Sem efeito</option>
+            <option value="Ração">Ração</option>
+            <option value="Hidratação">Hidratação</option>
+          </select>
+        </label>
+      )}
       <Button type="submit" variant="paint" disabled={mutations.addItem.isPending}>
         <Plus /> Colocar
       </Button>
@@ -432,6 +544,18 @@ export function BackpackSection({
                 {effectText(opened)}
               </p>
             )}
+            {analysisText(opened) && (
+              <p
+                className={cn(
+                  "text-sm font-semibold",
+                  opened.analysis === 2 && opened.tainted
+                    ? "text-destructive"
+                    : "text-muted-foreground",
+                )}
+              >
+                {analysisText(opened)}
+              </p>
+            )}
             <div className="grid gap-2">
               {opened.document_id && (
                 <Button className="h-11" onClick={() => setReading(opened)}>
@@ -478,6 +602,15 @@ export function BackpackSection({
                   <Shield /> {opened.equipped ? "Tirar do corpo" : "Equipar"}
                 </Button>
               )}
+              {canAnalyze(opened) && (
+                <Button
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => void handleAnalyze(opened)}
+                >
+                  <FlaskConical /> Analisar contaminação
+                </Button>
+              )}
               {opened.equipped && (
                 <p className="text-sm text-muted-foreground">Item equipado: a entrega exige tirar do corpo.</p>
               )}
@@ -515,14 +648,20 @@ export function BackpackSection({
                 Editar ou jogar fora
               </summary>
               <div className="space-y-3 pt-1">
-                {!modByKey(opened.mod_key) && (
+                {!modByKey(opened.mod_key) && (isMaster || !effectText(opened)) && (
                   <label className="block space-y-1">
                     <span className="label-caps text-muted-foreground">Nome</span>
                     <InlineField
                       label="Nome do item"
                       value={opened.name}
                       required
-                      onSave={(v) => mutations.updateItem.mutate({ id: opened.id, name: v })}
+                      onSave={(v) => {
+                        if (!isMaster && survivalEffectOf({ name: v })) {
+                          toast.error("Comida e água entram na mochila pelas mãos do mestre.");
+                          return;
+                        }
+                        mutations.updateItem.mutate({ id: opened.id, name: v });
+                      }}
                       className="border-border"
                     />
                   </label>
@@ -543,11 +682,29 @@ export function BackpackSection({
                     label={`quantidade de ${opened.name}`}
                     value={opened.quantity}
                     min={1}
-                    max={999}
+                    // Só o mestre aumenta; o jogador pode largar parte.
+                    max={isMaster ? 999 : opened.quantity}
                     onChange={(v) => mutations.updateItem.mutate({ id: opened.id, quantity: v })}
                   />
                 </div>
-                {!modByKey(opened.mod_key) && (
+                {isMaster && "tainted" in opened && (
+                  <label className="flex min-h-9 items-center justify-between gap-2">
+                    <span className="label-caps text-muted-foreground">Contaminado</span>
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={opened.tainted}
+                      onChange={(e) =>
+                        mutations.updateItem.mutate({
+                          id: opened.id,
+                          tainted: e.target.checked,
+                          analysis: 0,
+                        })
+                      }
+                    />
+                  </label>
+                )}
+                {isMaster && !modByKey(opened.mod_key) && (
                   <label className="flex items-center justify-between gap-2">
                     <span className="label-caps text-muted-foreground">Sobrevivência</span>
                     <select

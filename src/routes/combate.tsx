@@ -20,6 +20,9 @@ import {
   Tag,
   Trash2,
   X,
+  Ellipsis,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -58,7 +61,10 @@ import {
   sequelasOf,
   type Downed,
 } from "@/lib/downed";
+import { COVER_BONUS, coverBonus, coverCounts } from "@/lib/cover";
 import { infectedMonster } from "@/lib/infected";
+import { fungalEffectOf, fungalWasteText, infectionOf, isFungusFree } from "@/lib/infection";
+import { applyFungalItem } from "@/lib/infection-actions";
 import { addSequela, changeSanity } from "@/lib/sanity-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
 import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
@@ -93,7 +99,13 @@ import {
   bodyTargetDefenseModifier,
   commandedBy,
   CONDITIONS,
+  attackConditionPenalty,
+  isShot,
+  CONDITION_TEXT,
+  conditionMove,
   conditionPenalty,
+  defenseConditionPenalty,
+  hpState,
   conditionEmoji,
   INITIATIVE_SKILL,
   attackOptionsForCharacter,
@@ -224,6 +236,9 @@ export const Route = createFileRoute("/combate")({
   component: CombatPage,
 });
 
+/** Perda com sinal; negativo é bônus. */
+const signedLoss = (n: number) => `${n > 0 ? "−" : "+"}${Math.abs(n)}`;
+
 const withHp = (x: Combatant) => ({ ...x, hp_current: x.hp_current ?? 0, hp_max: x.hp_max ?? 0 });
 
 function CombatPage() {
@@ -272,6 +287,8 @@ function CombatPage() {
   const saveMap = useBattleMap();
   const qc = useQueryClient();
   const [hpDelta, setHpDelta] = useState(1);
+  /** Cartões que o mestre abriu à mão; o de quem age está sempre aberto. */
+  const [openCards, setOpenCards] = useState<string[]>([]);
   const [quickRollOpen, setQuickRollOpen] = useState(false);
   const mapArea = useRef<HTMLDivElement>(null);
   const [mapRequest, setMapRequest] = useState<{ kind: "move" | "around"; tokenId: string } | null>(
@@ -501,6 +518,12 @@ function CombatPage() {
       ? skillValueFor(group, x.character_id, bestSkill(x.character_id, "vontade", "compostura")) -
         infectedPenalty(x.conditions)
       : monsterMental(monsterOf(x)) - penaltiesOf(x).mental - infectedPenalty(x.conditions);
+  /** Números abertos à mesa: personagem, aliado ou inimigo revelado. Antes da 0038, tudo aberto. */
+  const openNumbers = (x: Combatant) =>
+    x.kind === "character" || !!x.controller_id || x.revealed !== false;
+  /** A rolagem vai para a mesa e o Discord: a dificuldade entregaria a defesa escondida. */
+  const tableRoll = <T extends { difficulty: number | null }>(roll: T, target: Combatant): T =>
+    openNumbers(target) ? roll : { ...roll, difficulty: null };
   /** Intimidar e Convencer: 2d6 + perícia contra 7 + mental do alvo. */
   const mentalTest = (attacker: Combatant, characterId: string, target: Combatant, skillKey: string) => {
     const masterBonus = calculateDifficultyBonus(
@@ -524,7 +547,7 @@ function CombatPage() {
     return {
       roll,
       success: roll.outcome === "success" || roll.outcome === "critical-success",
-      log: { result: roll, skillKey, ...(masterBonus !== 0 ? { masterBonus } : {}) },
+      log: { result: tableRoll(roll, target), skillKey, ...(masterBonus !== 0 ? { masterBonus } : {}) },
     };
   };
   const energyValue = (characterId: string, key: "vigor" | "vontade") => {
@@ -642,7 +665,7 @@ function CombatPage() {
   const addCharacter = (id: string, cell: { x: number; y: number }) => {
     const ch = group.characters.find((x) => x.id === id);
     if (!ch) return;
-    const s = playerCombatStats(ch.fisico, ch.motor);
+    const s = playerCombatStats(ch.fisico, ch.motor, ch.fungus);
     c.add.mutate([
       {
         kind: "character",
@@ -869,6 +892,25 @@ function CombatPage() {
       ? null
       : gridDistance(a.pos_x, a.pos_y, b.pos_x, b.pos_y);
 
+  /** Defesa a mais do alvo contra tiro, pelo que há entre os dois no mapa. */
+  const coverOf = (attacker: Combatant, target: Combatant) =>
+    attacker.pos_x == null || attacker.pos_y == null || target.pos_x == null || target.pos_y == null
+      ? 0
+      : coverBonus(
+          terrain,
+          { x: attacker.pos_x, y: attacker.pos_y },
+          { x: target.pos_x, y: target.pos_y },
+        );
+
+  /** Quanto condições e ferimentos tiram deste ataque: a mesma conta na janela e na rolagem. */
+  const attackPenaltyOf = (x: Combatant, option: AttackOption, distance: number | null) =>
+    option.resistanceType === "Vontade"
+      ? conditionPenalty(x.conditions) +
+        infectedPenalty(x.conditions) +
+        // A perícia do personagem já vem com o −1 da cabeça ferida.
+        (x.character_id ? 0 : penaltiesOf(x).mental)
+      : attackConditionPenalty(x.conditions, isShot(option, distance)) + penaltiesOf(x).attack;
+
   const attackOptionsOf = (x: Combatant): AttackOption[] => {
     const owner = companionOwner(x, group.characters);
     const options = fullAttackOptionsOf(x);
@@ -906,6 +948,7 @@ function CombatPage() {
           avatar: avatarOf(t),
           tone: t.kind === "monster" ? "monster" : "player",
           distance: distanceBetween(x, t),
+          cover: coverOf(x, t),
           wounds: woundsOf(t),
           shape: t.kind !== "monster" ? "human" : bodyType === "custom" ? null : bodyType,
           ...(bodyTargets ? { bodyTargets } : {}),
@@ -1070,6 +1113,17 @@ function CombatPage() {
     return null;
   };
 
+  /** Atacar entrega a posição: quem estava Invisível deixa de estar. */
+  const revealAttacker = async (attacker: Combatant, sameAttack = false) => {
+    if (sameAttack || !attacker.conditions.includes("Invisível")) return;
+    await saveCombatants([
+      {
+        id: attacker.id,
+        patch: { conditions: attacker.conditions.filter((name) => name !== "Invisível") },
+      },
+    ]);
+  };
+
   /**
    * Resolve um ataque: gasta o uso da arma, rola para acertar e, se acertou sem crítico, o alvo
    * (com Velocidade de Reação) rola a esquiva: passar do ataque corta o dano pela metade.
@@ -1127,6 +1181,7 @@ function CombatPage() {
     if (option.reach === "area" && !areaSubattack) {
       const payment = await spendEnergy(attacker, option.energyCost ?? 0);
       if (!payment.accepted) return;
+      await revealAttacker(attacker);
       if (payment.hpCost > 0) {
         c.update.mutate([
           {
@@ -1167,6 +1222,7 @@ function CombatPage() {
 
     const energyPayment = await spendEnergy(attacker, option.energyCost ?? 0);
     if (!energyPayment.accepted) return;
+    await revealAttacker(attacker, areaSubattack);
     if (energyPayment.hpCost > 0) {
       c.update.mutate([
         {
@@ -1194,14 +1250,11 @@ function CombatPage() {
         ? calculateDifficultyBonus(mods, attacker.character_id, option.skillKey)
         : 0;
 
-    const attackerPenalty =
-      conditionPenalty(attacker.conditions) +
-      (versusWill
-        ? infectedPenalty(attacker.conditions) +
-          // A perícia do personagem já vem com o −1 da cabeça ferida.
-          (attacker.character_id ? 0 : penaltiesOf(attacker).mental)
-        : penaltiesOf(attacker).attack);
-    const targetPenalty = conditionPenalty(target.conditions);
+    const attackerPenalty = attackPenaltyOf(attacker, option, dist);
+    const targetPenalty = versusWill
+      ? conditionPenalty(target.conditions)
+      : defenseConditionPenalty(target.conditions);
+    const cover = coverCounts(option, dist) ? coverOf(attacker, target) : 0;
     const defendBonus = target.defending ? DEFEND_BONUS : 0;
     const resistanceValue = versusWill
       ? RESIST_BASE +
@@ -1220,7 +1273,7 @@ function CombatPage() {
         : Math.max(
           2,
           resistanceValue +
-          (versusWill ? 0 : target.temporary_shield + defendBonus) -
+          (versusWill ? 0 : target.temporary_shield + defendBonus + cover) -
           targetPenalty -
           woundDefense +
           masterBonus +
@@ -1228,13 +1281,14 @@ function CombatPage() {
         );
     // Explosão que pega alguém escondido na névoa não avisa nem registra nada para os jogadores.
     const tell = visibleToMe(target);
-    if (tell && (attackerPenalty || targetPenalty || woundDefense)) {
+    if (tell && (attackerPenalty || targetPenalty || woundDefense || cover)) {
       toast(
-        `Penalidades: ${[
-          attackerPenalty ? `ataque −${attackerPenalty}` : "",
+        `Ajustes: ${[
+          attackerPenalty ? `ataque ${signedLoss(attackerPenalty)}` : "",
           targetPenalty + woundDefense
-            ? `defesa do alvo −${targetPenalty + woundDefense}`
+            ? `defesa do alvo ${signedLoss(targetPenalty + woundDefense)}`
             : "",
+          cover ? `cobertura +${COVER_BONUS}` : "",
         ]
           .filter(Boolean)
           .join(", ")}.`,
@@ -1432,7 +1486,7 @@ function CombatPage() {
             ? " — esquivado"
             : ` — ${option.noDamage ? "sem dano" : `${damage} de dano`}${passiveText}${effectsText}`
           }`,
-        result: r,
+        result: tableRoll(r, target),
         ...(risksSanity && option.skillKey ? { skillKey: option.skillKey } : {}),
         ...(masterBonus !== 0 ? { masterBonus } : {}),
       },
@@ -1540,7 +1594,9 @@ function CombatPage() {
           (weapon) =>
             weapon.character_id === target.character_id &&
             !isCustomAttack(weapon) &&
-            !keepsGrip(weapon) &&
+            // Raiz Viva não segura a mão de quem não tem fungo.
+            (!keepsGrip(weapon) ||
+              group.characters.some((ch) => ch.id === target.character_id && isFungusFree(ch))) &&
             (weapon.hand_slot === struckHand || weapon.hand_slot === "two_hands"),
         )
         : undefined;
@@ -1599,7 +1655,7 @@ function CombatPage() {
     // Quem caiu com o golpe de raspão não reage.
     if (target.hp_current - (damage - shieldAbsorbed) > 0) react();
     if (tell) toast.success(
-      grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction && (isMaster || openNumbers(target)) ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
@@ -1791,7 +1847,9 @@ function CombatPage() {
     void qc.invalidateQueries({ queryKey: ["sheet", x.character_id] });
     toast.error(`${x.name} morreu.`);
     void logCombatEvent(x, `${x.name} morreu.`);
-    if (downed.cause !== "fungo") return;
+    // Dentro do corpo, o fungo só desperta na morte.
+    const host = group.characters.find((entry) => entry.id === x.character_id);
+    if (downed.cause !== "fungo" && (!host || infectionOf(host) === 0)) return;
     const risen = infectedMonster(x.name, avatarOf(x));
     const { data: monster, error: monsterError } = await supabase
       .from("monsters")
@@ -1910,6 +1968,17 @@ function CombatPage() {
           if (!raised) await refundUnit(item);
         }
         if (!raised) return;
+        if (fallen.character_id) {
+          const text = await applyFungalItem(
+            item,
+            fallen.character_id,
+            helper.id === fallen.id ? undefined : fallen.name,
+          );
+          if (text) void logCombatEvent(fallen, text.trim());
+          if (fungalEffectOf(item))
+            await qc.invalidateQueries({ queryKey: combatQuery.queryKey });
+          void qc.invalidateQueries({ queryKey: ["group"] });
+        }
       } else {
         const alone = helper.id === fallen.id;
         const skillKey = alone ? RESIST_SKILL : HELP_SKILL;
@@ -1971,12 +2040,23 @@ function CombatPage() {
   /** Casas por turno: Motor do personagem; monstro sem Motor definido anda 3. */
   const moveRangeOf = (x: Combatant) => {
     if (x.kind !== "character")
-      return Math.max(
-        1,
-        monsterMoveRange(monsters.find((m) => m.id === x.monster_id)?.motor) - penaltiesOf(x).move,
+      return conditionMove(
+        Math.max(
+          1,
+          monsterMoveRange(monsters.find((m) => m.id === x.monster_id)?.motor) - penaltiesOf(x).move,
+        ),
+        x.conditions,
       );
     const character = group.characters.find((ch) => ch.id === x.character_id);
-    return Math.max(1, moveRangeFor(character?.motor) - (character?.energia_atual === 0 ? 1 : 0) - penaltiesOf(x).move);
+    return conditionMove(
+      Math.max(
+        1,
+        moveRangeFor(character?.motor) -
+          (character?.energia_atual === 0 ? 1 : 0) -
+          penaltiesOf(x).move,
+      ),
+      x.conditions,
+    );
   };
 
   /** Toques repetidos enquanto grava não contam de novo. */
@@ -2011,11 +2091,17 @@ function CombatPage() {
     if ((combatant && combatant.character_id !== item.character_id) || item.quantity <= 0) return;
     if (combatant && downedOf(combatant)) {
       if ((item.heal_hp ?? 0) > 0) await rescue(combatant, combatant, item);
+      else toast(`${combatant.name} está no chão: só item que cura PV serve agora.`);
       return;
     }
     const character = group.characters.find((entry) => entry.id === item.character_id);
     if (!character) return;
     const effect = survivalEffectOf(item);
+    const waste = fungalWasteText(item, character, combatant?.conditions);
+    if (waste) {
+      toast(waste);
+      return;
+    }
     if (
       (item.heal_hp ?? 0) > 0 &&
       !effect &&
@@ -2067,6 +2153,14 @@ function CombatPage() {
       toast.error(`O efeito do consumível falhou: ${(characterError as Error).message}`);
       return;
     }
+    const fungalText = await applyFungalItem(item, character.id);
+    // O turno seguinte copia as condições do cache: sem reler, "Infectado" voltaria.
+    if (fungalEffectOf(item)) await qc.invalidateQueries({ queryKey: combatQuery.queryKey });
+    if (fungalText === null && fungalEffectOf(item) && !item.restore_energy) {
+      await refundUnit(item);
+      void qc.invalidateQueries({ queryKey: ["group"] });
+      return;
+    }
     const shield = Math.max(0, item.temp_shield ?? 0);
     const saved =
       !combatant ||
@@ -2103,7 +2197,7 @@ function CombatPage() {
         : effect === "Hidratação"
           ? " Sede saciada."
           : "";
-    void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}${treatedText}`);
+    void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}${fungalText ?? ""}${treatedText}`);
     if (state.active && state.current_combatant_id === combatant.id) advanceTurn();
   };
 
@@ -2629,6 +2723,9 @@ function CombatPage() {
     ]);
   };
 
+  /** Números do inimigo: só o mestre, até liberar a ficha. Aliado é livro aberto. */
+  const knowsNumbers = (x: Combatant) => isMaster || openNumbers(x);
+
   const tokens: MapToken[] = order.map((x) => ({
     id: x.id,
     characterId: x.kind === "character" ? x.character_id : null,
@@ -2638,7 +2735,7 @@ function CombatPage() {
     tone: x.kind === "monster" ? "monster" : "player",
     x: x.pos_x,
     y: x.pos_y,
-    hpPct: x.hp_max ? x.hp_current / x.hp_max : null,
+    hpPct: x.hp_max && knowsNumbers(x) ? x.hp_current / x.hp_max : null,
     out: x.hp_current <= 0,
     current: x.id === state.current_combatant_id,
     conditions: x.conditions,
@@ -2786,6 +2883,7 @@ function CombatPage() {
       acting.pos_x < map.cols &&
       acting.pos_y < map.rows,
     stepsLeft: tokens.find((t) => t.id === acting.id)?.stepsLeft ?? null,
+    held: acting.conditions.includes("Agarrado"),
     blocked: calling ? "Chamando o companheiro…" : attackBlockedReason(acting),
   };
   const imNext =
@@ -2831,6 +2929,7 @@ function CombatPage() {
           hunger={me.hunger_state}
           thirst={me.thirst_state}
           wounds={characterWounds(group.body, me.id)}
+          conditions={myCombatant?.conditions ?? []}
           character={me}
         />
       )}
@@ -2958,7 +3057,7 @@ function CombatPage() {
                       targets: attackTargetsOf(acting),
                       canIgnoreRange: false,
                       disabledReason: attackBlockedReason(acting),
-                      penalty: conditionPenalty(acting.conditions) + penaltiesOf(acting).attack,
+                      penaltyOf: (option, distance) => attackPenaltyOf(acting, option, distance),
                       getSkillValue: (skillKey) =>
                         acting.character_id
                           ? skillValueFor(group, acting.character_id, skillKey)
@@ -3217,7 +3316,9 @@ function CombatPage() {
                             {x.name}
                           </span>
                           <span className="text-[11px] font-semibold text-emerald-400">
-                            HP {x.hp_current}/{x.hp_max}
+                            {knowsNumbers(x)
+                              ? `PV ${x.hp_current}/${x.hp_max}`
+                              : hpState(x.hp_current, x.hp_max)}
                           </span>
                           {x.kind === "character" &&
                             x.character_id &&
@@ -3387,7 +3488,53 @@ function CombatPage() {
                 x,
                 i: seen[0]?.id === state.current_combatant_id ? i : i + 1,
               }))
-              .map(({ x, i }) => (
+              .map(({ x, i }) => {
+                const acting = state.active && x.id === state.current_combatant_id;
+                const order = state.active
+                  ? i === 0
+                    ? "Agindo agora"
+                    : i === 1
+                      ? "Próximo"
+                      : `${i + 1}º na fila`
+                  : "";
+                if (isMaster && !acting && !openCards.includes(x.id))
+                  return (
+                    <button
+                      key={x.id}
+                      type="button"
+                      aria-expanded={false}
+                      onClick={() => setOpenCards((ids) => [...ids, x.id])}
+                      className={cn(
+                        "flex min-h-14 w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left hover:border-primary",
+                        x.hp_current <= 0 && "opacity-60",
+                      )}
+                    >
+                      <Avatar
+                        src={avatarOf(x)}
+                        name={x.name}
+                        tone={x.kind === "monster" ? "monster" : "player"}
+                        className="size-9"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-bold">
+                          {x.name} {x.conditions.map(conditionEmoji).join("")}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[order, downedOf(x) && downedText(downedOf(x)!, clock)]
+                            .filter(Boolean)
+                            .join(" · ") || `Def ${x.defense}`}
+                        </span>
+                      </span>
+                      <span className="text-sm font-bold tabular-nums">
+                        {x.hp_current}/{x.hp_max}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  );
+                const attackPenalty = attackConditionPenalty(x.conditions) + penaltiesOf(x).attack;
+                const defensePenalty =
+                  defenseConditionPenalty(x.conditions) + penaltiesOf(x).defense;
+                return (
               <div
                 key={x.id}
                 className={cn(
@@ -3404,27 +3551,15 @@ function CombatPage() {
                     className="size-10"
                   />
                   <div className="min-w-0 flex-1">
-                    {state.active && (
-                      <p className="label-caps text-[10px] text-muted-foreground">
-                        {i === 0 ? "Agindo agora" : i === 1 ? "Próximo" : `${i + 1}º na fila`}
-                      </p>
+                    {order && (
+                      <p className="label-caps text-[10px] text-muted-foreground">{order}</p>
                     )}
                     <p className="truncate font-bold">
                       {x.name}{" "}
                       {x.conditions.map((cd) => (
                         <span
                           key={cd}
-                          title={
-                            cd === "Amedrontado"
-                              ? `${cd}: −2 em rolagens de combate`
-                              : cd === "Hesitante"
-                                ? `${cd}: −2 no próximo ataque e sem reações`
-                                : cd === "Hostilidade Quebrada"
-                                  ? `${cd}: não age hostilmente até ser atingido por um ataque`
-                                  : cd === "Atordoado" || cd === "Caído"
-                                    ? `${cd}: −2 em ataque e defesa`
-                                    : cd
-                          }
+                          title={CONDITION_TEXT[cd] ? `${cd}: ${CONDITION_TEXT[cd]}` : cd}
                         >
                           {conditionEmoji(cd)}
                         </span>
@@ -3463,17 +3598,160 @@ function CombatPage() {
                         </p>
                       );
                     })()}
-                    <p className="text-xs text-muted-foreground">
-                      Inic. {x.initiative ?? "—"} · Def {x.defense}
-                      {x.defending && ` (+${DEFEND_BONUS})`}
-                      {conditionPenalty(x.conditions) + penaltiesOf(x).defense > 0 &&
-                        ` (−${conditionPenalty(x.conditions) + penaltiesOf(x).defense})`}
-                      {" · "}Atq +{x.attack_bonus}
-                      {conditionPenalty(x.conditions) + penaltiesOf(x).attack > 0 &&
-                        ` (−${conditionPenalty(x.conditions) + penaltiesOf(x).attack})`}
-                    </p>
-                    {x.kind === "monster" &&
-                      (isMaster ? (
+                    {knowsNumbers(x) && (
+                      <p className="text-xs text-muted-foreground">
+                        Inic. {x.initiative ?? "—"} · Def {x.defense}
+                        {x.defending && ` (+${DEFEND_BONUS})`}
+                        {defensePenalty !== 0 && ` (${signedLoss(defensePenalty)})`}
+                        {" · "}Atq +{x.attack_bonus}
+                        {attackPenalty !== 0 && ` (${signedLoss(attackPenalty)})`}
+                      </p>
+                    )}
+                    {!isMaster && x.controller_id && (
+                      <p className="text-xs font-semibold text-success">
+                        {x.controller_id === myId
+                          ? "Aliado sob comando"
+                          : `Aliado de ${nameOf(x.controller_id) ?? "outro jogador"}`}
+                      </p>
+                    )}
+                    {renderWounds(x)}
+                    {renderCustomConditions(x)}
+                  </div>
+                  {isMaster && (
+                    <>
+                      <AttackDialog
+                        attackerName={x.name}
+                        options={attackOptionsOf(x)}
+                        targets={attackTargetsOf(x)}
+                        canIgnoreRange={isMaster}
+                        disabledReason={attackBlockedReason(x)}
+                        penaltyOf={(option, distance) => attackPenaltyOf(x, option, distance)}
+                        getSkillValue={(skillKey) =>
+                          x.character_id
+                            ? skillValueFor(group, x.character_id, skillKey)
+                            : x.attack_bonus
+                        }
+                        onAttack={(option, targetId, bodyTarget) =>
+                          resolveAttack(x, option, targetId, bodyTarget)
+                        }
+                        onDefend={() => defend(x)}
+                      />
+                    </>
+                  )}
+                  {isMaster && !acting && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-9"
+                      aria-label={`Recolher ${x.name}`}
+                      onClick={() => setOpenCards((ids) => ids.filter((id) => id !== x.id))}
+                    >
+                      <ChevronDown className="rotate-180" />
+                    </Button>
+                  )}
+                </div>
+                {/* PV e condições à mão: só o mestre. Jogador só vê; o PV muda pelos ataques e esquivas. */}
+                {!isMaster ? (
+                  <div className="mt-2 flex items-center gap-2">
+                    {knowsNumbers(x) ? (
+                      <>
+                        <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
+                          <div
+                            className="h-full bg-destructive"
+                            style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
+                          />
+                        </div>
+                        <span className="w-14 text-right text-sm font-bold">
+                          {x.hp_current}/{x.hp_max}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-sm font-semibold text-muted-foreground">
+                        {hpState(x.hp_current, x.hp_max)}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() =>
+                          c.update.mutate([
+                            {
+                              id: x.id,
+                              patch: { hp_current: changeHp(x.hp_current, -hpDelta, x.hp_max) },
+                            },
+                          ])
+                        }
+                      >
+                        −{hpDelta}
+                      </Button>
+                      <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
+                        <div
+                          className="h-full bg-destructive"
+                          style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
+                        />
+                      </div>
+                      <span className="w-14 text-right text-sm font-bold">
+                        {x.hp_current}/{x.hp_max}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() =>
+                          c.update.mutate([
+                            {
+                              id: x.id,
+                              patch: { hp_current: changeHp(x.hp_current, hpDelta, x.hp_max) },
+                            },
+                          ])
+                        }
+                      >
+                        +{hpDelta}
+                      </Button>
+                    </div>
+                    <details className="mt-2 rounded-md border border-border/60">
+                      <summary className="flex min-h-10 cursor-pointer items-center gap-2 px-3 text-sm font-semibold">
+                        <Ellipsis className="size-4 text-primary" /> Mais
+                      </summary>
+                      <div className="space-y-3 border-t border-border/60 p-3">
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {CONDITIONS.map((cond) => {
+                        const on = x.conditions.includes(cond);
+                        return (
+                          <button
+                            key={cond}
+                            title={CONDITION_TEXT[cond]}
+                            type="button"
+                            onClick={() =>
+                              c.update.mutate([
+                                {
+                                  id: x.id,
+                                  patch: {
+                                    conditions: on
+                                      ? x.conditions.filter((k) => k !== cond)
+                                      : [...x.conditions, cond],
+                                  },
+                                },
+                              ])
+                            }
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-[11px]",
+                              on
+                                ? "border-destructive bg-destructive/20 text-destructive"
+                                : "border-border text-muted-foreground",
+                            )}
+                          >
+                            {conditionEmoji(cond)} {cond}
+                          </button>
+                        );
+                      })}
+                    </div>
+                        {x.kind === "monster" && (
                         <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                           Quem controla
                           <select
@@ -3523,17 +3801,48 @@ function CombatPage() {
                             ))}
                           </select>
                         </label>
-                      ) : (
-                        x.controller_id && (
-                          <p className="text-xs font-semibold text-success">
-                            {x.controller_id === myId
-                              ? "Aliado sob comando"
-                              : `Aliado de ${nameOf(x.controller_id) ?? "outro jogador"}`}
-                          </p>
-                        )
-                      ))}
-                    {renderWounds(x)}
-                    {renderCustomConditions(x)}
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          {x.kind === "monster" && "revealed" in x && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-pressed={x.revealed}
+                              onClick={() =>
+                                c.update.mutate([{ id: x.id, patch: { revealed: !x.revealed } }])
+                              }
+                            >
+                              {x.revealed ? <EyeOff /> : <Eye />}
+                              {x.revealed ? "Esconder números" : "Revelar números"}
+                            </Button>
+                          )}
+                      {x.kind === "character" && x.character_id && (
+                        <>
+                          <IntimidateDialog
+                            attackerName={x.name}
+                            targets={intimidationTargetsOf(x)}
+                            disabled={!!attackBlockedReason(x)}
+                            onIntimidate={(targetId) => resolveIntimidation(x, targetId)}
+                            trigger={
+                              <Button size="sm" variant="outline" disabled={!!attackBlockedReason(x)}>
+                                Intimidar
+                              </Button>
+                            }
+                          />
+                          <ConvinceDialog
+                            attackerName={x.name}
+                            targets={intimidationTargetsOf(x)}
+                            disabled={!!attackBlockedReason(x)}
+                            onConvince={(targetId) => resolveConvince(x, targetId)}
+                            trigger={
+                              <Button size="sm" variant="outline" disabled={!!attackBlockedReason(x)}>
+                                Convencer
+                              </Button>
+                            }
+                          />
+                        </>
+                      )}
                     {isMaster && x.kind === "monster" && hasLoot(x) && (
                       <NpcLootDialog
                         name={x.name}
@@ -3551,59 +3860,20 @@ function CombatPage() {
                         onDrop={(entries) => dropLoot(x, entries)}
                       />
                     )}
-                  </div>
-                  {isMaster && (
-                    <>
-                      <AttackDialog
-                        attackerName={x.name}
-                        options={attackOptionsOf(x)}
-                        targets={attackTargetsOf(x)}
-                        canIgnoreRange={isMaster}
-                        disabledReason={attackBlockedReason(x)}
-                        penalty={conditionPenalty(x.conditions) + penaltiesOf(x).attack}
-                        getSkillValue={(skillKey) =>
-                          x.character_id
-                            ? skillValueFor(group, x.character_id, skillKey)
-                            : x.attack_bonus
-                        }
-                        onAttack={(option, targetId, bodyTarget) =>
-                          resolveAttack(x, option, targetId, bodyTarget)
-                        }
-                        onDefend={() => defend(x)}
-                      />
-                      {x.kind === "character" && x.character_id && (
-                        <>
-                          <IntimidateDialog
-                            attackerName={x.name}
-                            targets={intimidationTargetsOf(x)}
-                            disabled={!!attackBlockedReason(x)}
-                            onIntimidate={(targetId) => resolveIntimidation(x, targetId)}
-                          />
-                          <ConvinceDialog
-                            attackerName={x.name}
-                            targets={intimidationTargetsOf(x)}
-                            disabled={!!attackBlockedReason(x)}
-                            onConvince={(targetId) => resolveConvince(x, targetId)}
-                          />
-                        </>
-                      )}
-                    </>
-                  )}
-                  {isMaster && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-8"
-                      onClick={() => {
-                        const warning = lootWarning([x]) + fallenWarning([x]);
-                        if (!warning || confirm(`Tirar ${x.name} da cena?${warning}`)) c.remove.mutate(x.id);
-                      }}
-                      aria-label="Remover"
-                    >
-                      <Trash2 />
-                    </Button>
-                  )}
-                </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive"
+                            onClick={() => {
+                              const warning = lootWarning([x]) + fallenWarning([x]);
+                              if (!warning || confirm(`Tirar ${x.name} da cena?${warning}`))
+                                c.remove.mutate(x.id);
+                            }}
+                          >
+                            <Trash2 /> Tirar da cena
+                          </Button>
+                        </div>
                 {/* Para o jogador, energia e ações ficam na faixa e nos botões da tela Agir. */}
                 {isMaster &&
                   x.kind === "character" &&
@@ -3673,99 +3943,13 @@ function CombatPage() {
                     onSave={(posX, posY) => moveCombatant(x.id, posX, posY)}
                   />
                 )}
-                {/* PV e condições à mão: só o mestre. Jogador só vê; o PV muda pelos ataques e esquivas. */}
-                {!isMaster ? (
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
-                      <div
-                        className="h-full bg-destructive"
-                        style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
-                      />
-                    </div>
-                    {x.kind === "character" && (
-                      <span className="w-14 text-right text-sm font-bold">
-                        {x.hp_current}/{x.hp_max}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <div className="mt-2 flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7"
-                        onClick={() =>
-                          c.update.mutate([
-                            {
-                              id: x.id,
-                              patch: { hp_current: changeHp(x.hp_current, -hpDelta, x.hp_max) },
-                            },
-                          ])
-                        }
-                      >
-                        −{hpDelta}
-                      </Button>
-                      <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
-                        <div
-                          className="h-full bg-destructive"
-                          style={{ width: `${(x.hp_current / Math.max(1, x.hp_max)) * 100}%` }}
-                        />
                       </div>
-                      <span className="w-14 text-right text-sm font-bold">
-                        {x.hp_current}/{x.hp_max}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7"
-                        onClick={() =>
-                          c.update.mutate([
-                            {
-                              id: x.id,
-                              patch: { hp_current: changeHp(x.hp_current, hpDelta, x.hp_max) },
-                            },
-                          ])
-                        }
-                      >
-                        +{hpDelta}
-                      </Button>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {CONDITIONS.map((cond) => {
-                        const on = x.conditions.includes(cond);
-                        return (
-                          <button
-                            key={cond}
-                            type="button"
-                            onClick={() =>
-                              c.update.mutate([
-                                {
-                                  id: x.id,
-                                  patch: {
-                                    conditions: on
-                                      ? x.conditions.filter((k) => k !== cond)
-                                      : [...x.conditions, cond],
-                                  },
-                                },
-                              ])
-                            }
-                            className={cn(
-                              "rounded-full border px-2 py-0.5 text-[11px]",
-                              on
-                                ? "border-destructive bg-destructive/20 text-destructive"
-                                : "border-border text-muted-foreground",
-                            )}
-                          >
-                            {conditionEmoji(cond)} {cond}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    </details>
                   </>
                 )}
               </div>
-            ))}
+                );
+              })}
             {me && (
               <details className="rounded-lg border border-border bg-card px-3">
                 <summary className="flex min-h-11 cursor-pointer items-center font-semibold">

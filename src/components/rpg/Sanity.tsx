@@ -17,7 +17,7 @@ import {
   sanityOf,
   SANITY_AFTER_SCAR,
   SANITY_LOW,
-  SANITY_MAX,
+  sanityMaxOf,
   scarChoices,
   scarsOf,
   type Scar,
@@ -29,10 +29,10 @@ import { cn } from "@/lib/utils";
 const skillName = (key: string) => ALL_SKILLS.find((s) => s.key === key)?.name ?? key;
 const scarEffect = (s: Scar) => `+1 ${skillName(s.up)}, −1 ${skillName(s.down)}`;
 
-export function SanityPips({ value }: { value: number }) {
+export function SanityPips({ value, max }: { value: number; max: number }) {
   return (
-    <span className="flex gap-1" role="img" aria-label={`Sanidade: ${value} de ${SANITY_MAX}`}>
-      {Array.from({ length: SANITY_MAX }, (_, i) => (
+    <span className="flex gap-1" role="img" aria-label={`Sanidade: ${value} de ${max}`}>
+      {Array.from({ length: max }, (_, i) => (
         <span
           key={i}
           className={cn(
@@ -49,7 +49,8 @@ export function SanityPips({ value }: { value: number }) {
 /** Linha da faixa do jogador: só existe quando a mente foi abalada. */
 export function SanityLine({ character }: { character: Character }) {
   const value = sanityOf(character);
-  if (value === SANITY_MAX) return null;
+  const max = sanityMaxOf(character);
+  if (value === max) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <span
@@ -60,7 +61,7 @@ export function SanityLine({ character }: { character: Character }) {
       >
         <Brain className="size-4 shrink-0" /> Sanidade
       </span>
-      <SanityPips value={value} />
+      <SanityPips value={value} max={max} />
       {value <= SANITY_LOW && <span className="text-destructive">No limite: −1 em Psique</span>}
       {needsScar(character) && <ScarPicker character={character} />}
     </div>
@@ -216,7 +217,7 @@ export function MasterSanity({ character }: { character: Character }) {
     <div className="mb-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">Sanidade</span>
-        <SanityPips value={value} />
+        <SanityPips value={value} max={sanityMaxOf(character)} />
         <span className="ml-auto flex gap-1">
           <Button
             type="button"
@@ -232,7 +233,7 @@ export function MasterSanity({ character }: { character: Character }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy || waiting || value === SANITY_MAX}
+            disabled={busy || waiting || value === sanityMaxOf(character)}
             onClick={() => void change(1)}
             aria-label={`Acalmar ${character.name}: devolve 1 de sanidade`}
           >

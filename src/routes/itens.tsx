@@ -73,6 +73,7 @@ type ItemForm = {
   restore_energy: string;
   temp_shield: string;
   survival_tag: string;
+  taint_chance: string;
   skill_bonuses: Record<string, number>;
   armor_part: string;
   armor_reduction: string;
@@ -100,6 +101,7 @@ const emptyForm: ItemForm = {
   restore_energy: "0",
   temp_shield: "0",
   survival_tag: "",
+  taint_chance: "0",
   skill_bonuses: {},
   armor_part: "",
   armor_reduction: "0",
@@ -205,6 +207,10 @@ function ItemsPageContent() {
         restore_energy: Number(values.restore_energy) || 0,
         temp_shield: Number(values.temp_shield) || 0,
         survival_tag: values.survival_tag,
+        // Sem a migração 0038 a coluna não existe.
+        ...(Number(values.taint_chance) > 0 || items.some((item) => "taint_chance" in item)
+          ? { taint_chance: Number(values.taint_chance) || 0 }
+          : {}),
         skill_bonuses: values.skill_bonuses,
         armor_part: values.armor_part,
         armor_reduction: Number(values.armor_reduction) || 0,
@@ -328,6 +334,7 @@ function ItemsPageContent() {
       restore_energy: String(item.restore_energy ?? 0),
       temp_shield: String(item.temp_shield ?? 0),
       survival_tag: item.survival_tag ?? "",
+      taint_chance: String(item.taint_chance ?? 0),
       skill_bonuses:
         item.skill_bonuses &&
         typeof item.skill_bonuses === "object" &&
@@ -375,6 +382,25 @@ function ItemsPageContent() {
   };
 
   /** Cada tipo de item mostra primeiro o que importa para ele; o resto fica em "Mais opções". */
+  const taintField = items.some((item) => "taint_chance" in item) && (
+    <label className="space-y-1">
+      <span className="label-caps text-muted-foreground">Contaminação</span>
+      <select
+        className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+        value={form.taint_chance}
+        onChange={(event) => setForm({ ...form, taint_chance: event.target.value })}
+      >
+        {["0", "30", "70", "100"].includes(form.taint_chance) || (
+          <option value={form.taint_chance}>{form.taint_chance}%</option>
+        )}
+        <option value="0">Nunca</option>
+        <option value="30">Às vezes (30%)</option>
+        <option value="70">Quase sempre (70%)</option>
+        <option value="100">Sempre</option>
+      </select>
+    </label>
+  );
+
   const groups: Record<ItemCategory, ReactNode> = {
     weapon: (
       <>
@@ -480,13 +506,21 @@ function ItemsPageContent() {
             <option value="">Sem efeito</option>
             <option value="Ração">Ração</option>
             <option value="Hidratação">Hidratação</option>
+            {taintField && (
+              <>
+                <option value="Antifúngico">Antifúngico (cura a infecção)</option>
+                <option value="Nicles Base">Nicles Base (instala o fungo comum)</option>
+              </>
+            )}
           </select>
         </label>
+        {taintField}
       </div>
     ),
     equipment: (
       <>
         <div className="grid gap-3 sm:grid-cols-3">
+          {taintField}
           <label className="space-y-1">
             <span className="label-caps text-muted-foreground">Região protegida</span>
             <select

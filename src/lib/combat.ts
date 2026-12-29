@@ -11,11 +11,12 @@ import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { isDead, parseDowned, runsOut, type Downed } from "@/lib/downed";
+import { fungusFreeHp, infectionBonus, isFungusFree } from "@/lib/infection";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
 import { characterWounds, woundPenalties } from "@/lib/wounds";
-import { INFECTED_MENTAL, modEffects, moddedWeapon } from "@/lib/weapon-mods";
-import { weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
+import { INFECTED_MENTAL, modByKey, modEffects, moddedWeapon } from "@/lib/weapon-mods";
+import { weaponTraits, type WeaponTrait, weaponKind } from "@/lib/weapon-traits";
 
 export { parseDamage };
 
@@ -106,6 +107,64 @@ export function conditionPenalty(conditions: string[]) {
         condition === "Hesitante",
     ).length * 2
   );
+}
+
+/** O que cada condição faz, em poucas palavras. */
+export const CONDITION_TEXT: Record<string, string> = {
+  Atordoado: "−2 em ataque e defesa",
+  Sangrando: "1d6 de dano no começo do turno",
+  "Em chamas": "1d6 de dano no começo do turno",
+  Amedrontado: "−2 em ataque e defesa",
+  Hesitante: "−2 em ataque e defesa até o fim do turno",
+  "Hostilidade Quebrada": "não ataca até ser atingido",
+  Envenenado: "−2 em ataque",
+  Caído: "−2 em ataque e defesa, anda metade",
+  Cego: "−2 em ataque e defesa, −4 em ataque à distância",
+  Agarrado: "não sai do lugar",
+  Infectado: "−2 na mente; morrer assim desperta o fungo",
+  Invisível: "+2 em defesa e no próximo ataque, que revela a posição",
+};
+
+/** Tudo que as condições tiram do ataque (negativo = bônus). Ataque contra a mente não usa. */
+export const attackConditionPenalty = (conditions: string[], ranged = false) =>
+  conditionPenalty(conditions) +
+  (conditions.includes("Envenenado") ? 2 : 0) +
+  (conditions.includes("Cego") ? (ranged ? 4 : 2) : 0) -
+  (conditions.includes("Invisível") ? 2 : 0);
+
+/** Tudo que as condições tiram da defesa do corpo (negativo = bônus). */
+export const defenseConditionPenalty = (conditions: string[]) =>
+  conditionPenalty(conditions) +
+  (conditions.includes("Cego") ? 2 : 0) -
+  (conditions.includes("Invisível") ? 2 : 0);
+
+/** Golpe que voa até o alvo. Lança e rabada de 2 casas ainda são corpo a corpo. */
+export const isShot = (option: AttackOption, distance: number | null) =>
+  (distance ?? 0) > 1 &&
+  option.range > 1 &&
+  (option.range > 2 ||
+    !(
+      option.reach === "corpo-a-corpo" ||
+      option.reach === "adjacente" ||
+      (option.traits && weaponKind(option.traits) === "corpo")
+    ));
+
+/** Agarrado não anda; Caído anda metade. */
+export const conditionMove = (range: number, conditions: string[]) =>
+  conditions.includes("Agarrado")
+    ? 0
+    : conditions.includes("Caído")
+      ? Math.max(1, Math.floor(range / 2))
+      : range;
+
+/** O que os jogadores veem da vida de um inimigo: o estado, nunca o número. */
+export function hpState(current: number, max: number) {
+  const share = current / Math.max(1, max);
+  if (current <= 0) return "Derrubado";
+  if (share >= 1) return "Ileso";
+  if (share > 0.6) return "Arranhado";
+  if (share > 0.3) return "Ferido";
+  return "Por um fio";
 }
 
 /** Infectado enfraquece a mente: resistir, e atacar contra a Vontade de alguém. */
@@ -311,7 +370,7 @@ export function itemBonusFor(
 
 /**
  * Valor que entra na rolagem: atributo + pontos extras + itens + cicatrizes, menos fome, sede,
- * exaustão, cabeça ferida e sanidade no limite.
+ * infecção, exaustão, cabeça ferida e sanidade no limite.
  * Única fonte desse cálculo para todas as telas.
  */
 export function skillValueFor(
@@ -333,7 +392,8 @@ export function skillValueFor(
       ? woundPenalties(characterWounds(group.body, characterId)).mental
       : 0) -
     (skill.attribute === "psique" ? lowSanityPenalty(character) : 0) +
-    scarBonus(character, skillKey) -
+    scarBonus(character, skillKey) +
+    infectionBonus(character, skillKey) -
     (character.energia_atual <= 0 ? 2 : 0)
   );
 }
@@ -520,14 +580,21 @@ export function attackOptionsForCharacter(
     skillValueFor(group, characterId, "ferramenta_fisica"),
     skillValueFor(group, characterId, "vigor"),
   );
-  for (const w of group.weapons ?? []) {
-    if (w.character_id !== characterId) continue;
+  // Peça viva não desperta na mão de quem não tem fungo.
+  const weapons = (group.weapons ?? [])
+    .filter((w) => w.character_id === characterId)
+    .map((w) =>
+      isFungusFree(character) && w.mods
+        ? { ...w, mods: w.mods.filter((key) => !modByKey(key)?.fungal) }
+        : w,
+    );
+  for (const w of weapons) {
     if (isCustomAttack(w)) {
       const attack = parseWeaponToAttack(w);
       if (attack.status !== "approved") continue;
       // Ataque ligado a uma arma: só com ela na mão, com as melhorias e a munição dela.
       const linked = attack.linkedWeaponId
-        ? group.weapons.find((x) => x.id === attack.linkedWeaponId)
+        ? weapons.find((x) => x.id === attack.linkedWeaponId)
         : undefined;
       if (attack.linkedWeaponId && !isHeldBy(linked, characterId)) continue;
       const fx = linked ? modEffects(linked) : null;
@@ -703,8 +770,12 @@ export function attackOptionsForMonster(
 }
 
 /** PV e defesa iniciais de um jogador ao entrar no combate (editáveis depois). */
-export function playerCombatStats(fisico: number, motor: number) {
-  return { hp: 8 + 2 * fisico, defense: 7 + motor };
+export function playerCombatStats(
+  fisico: number,
+  motor: number,
+  fungus: string | null | undefined = "base",
+) {
+  return { hp: fungusFreeHp(8 + 2 * fisico, { fungus }), defense: 7 + motor };
 }
 
 /** Skills que os jogadores usam para atacar. */

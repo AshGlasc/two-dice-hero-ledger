@@ -1,4 +1,5 @@
 import type { AttackOption } from "@/lib/combat";
+import { fungalEffectOf } from "@/lib/infection";
 import { survivalEffectOf } from "@/lib/survival";
 
 const isEmpty = (o: AttackOption) => (o.usesMax ?? 0) > 0 && (o.usesCurrent ?? 0) <= 0;
@@ -32,6 +33,7 @@ type Usable = {
 export const onlyHelpsInScene = (item: Usable) =>
   ((item.heal_hp ?? 0) > 0 || (item.temp_shield ?? 0) > 0) &&
   !survivalEffectOf(item) &&
+  !fungalEffectOf(item) &&
   (item.restore_energy ?? 0) <= 0;
 
 /** Itens que se gastam ao usar, mesmo que o efeito seja só história (um cigarro). */
@@ -41,16 +43,19 @@ export const isUsable = (item: Usable) =>
     (item.heal_hp ?? 0) > 0 ||
     (item.restore_energy ?? 0) > 0 ||
     (item.temp_shield ?? 0) > 0 ||
+    fungalEffectOf(item) !== null ||
     survivalEffectOf(item) !== null);
 
 /** O que o item faz, em poucas palavras. */
 export function usableText(item: Usable): string {
   const effect = survivalEffectOf(item);
+  const fungal = fungalEffectOf(item);
   const text = [
     (item.heal_hp ?? 0) > 0 ? `+${item.heal_hp} PV e trata um ferimento` : "",
     (item.restore_energy ?? 0) > 0 ? `+${item.restore_energy} energia` : "",
     (item.temp_shield ?? 0) > 0 ? `+${item.temp_shield} de escudo` : "",
     effect === "Ração" ? "Mata a fome" : effect === "Hidratação" ? "Mata a sede" : "",
+    fungal === "Antifúngico" ? "Cura a infecção" : fungal ? "Instala o fungo comum" : "",
   ]
     .filter(Boolean)
     .join(" · ");

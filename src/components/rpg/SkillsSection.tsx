@@ -314,7 +314,7 @@ export function SkillsSection({
                           </p>
                           {state !== 0 && (
                             <p className="text-sm text-muted-foreground">
-                              Estado: fome, sede, cansaço, ferimentos, sanidade e cicatrizes.
+                              Estado: fome, sede, cansaço, ferimentos, sanidade, infecção e cicatrizes.
                             </p>
                           )}
                           <div className="flex flex-wrap gap-2 print:hidden">

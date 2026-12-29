@@ -54,6 +54,8 @@ type BackpackInput = Pick<BackpackItem, "name" | "quantity" | "notes"> &
       | "hand_slot"
       | "image_url"
       | "survival_tag"
+      | "tainted"
+      | "analysis"
     >
   >;
 

@@ -267,6 +267,13 @@
       "when": 1793930000016,
       "tag": "0037_downed",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793930000017,
+      "tag": "0038_infection",
+      "breakpoints": true
     }
   ]
 }

@@ -46,9 +46,13 @@ export function survivalEffectOf(item: {
   if (item.survival_tag === "Ração") return "Ração";
   if (item.survival_tag === "Hidratação") return "Hidratação";
   // Palavra inteira: "Soro de regeneração" não é ração.
-  const words = item.name.toLowerCase().split(/[^\p{L}]+/u);
-  if (words.some((w) => ["ração", "rações", "comida", "comidas"].includes(w))) return "Ração";
-  if (words.some((w) => ["água", "águas", "cantil", "cantis"].includes(w))) return "Hidratação";
+  const words = item.name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .split(/[^\p{L}]+/u);
+  if (words.some((w) => ["racao", "racoes", "comida", "comidas"].includes(w))) return "Ração";
+  if (words.some((w) => ["agua", "aguas", "cantil", "cantis"].includes(w))) return "Hidratação";
   return null;
 }
 

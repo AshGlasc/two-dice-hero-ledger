@@ -49,6 +49,8 @@ export type Database = {
       }
       backpack_items: {
         Row: {
+          tainted: boolean
+          analysis: number
           armor_part: string
           armor_reduction: number
           catalog_item_id: string | null
@@ -73,6 +75,8 @@ export type Database = {
           temp_shield: number
         }
         Insert: {
+          tainted?: boolean
+          analysis?: number
           armor_part?: string
           armor_reduction?: number
           catalog_item_id?: string | null
@@ -97,6 +101,8 @@ export type Database = {
           temp_shield?: number
         }
         Update: {
+          tainted?: boolean
+          analysis?: number
           armor_part?: string
           armor_reduction?: number
           catalog_item_id?: string | null
@@ -285,6 +291,7 @@ export type Database = {
       }
       catalog_items: {
         Row: {
+          taint_chance: number
           ammo: string | null
           armor_part: string
           armor_reduction: number
@@ -314,6 +321,7 @@ export type Database = {
           uses_max: number | null
         }
         Insert: {
+          taint_chance?: number
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -343,6 +351,7 @@ export type Database = {
           uses_max?: number | null
         }
         Update: {
+          taint_chance?: number
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -407,6 +416,8 @@ export type Database = {
       }
       characters: {
         Row: {
+          fungus: string
+          infection: number
           avatar_url: string
           companion_id: string | null
           concept: string
@@ -438,6 +449,8 @@ export type Database = {
           vicio: string | null
         }
         Insert: {
+          fungus?: string
+          infection?: number
           avatar_url?: string
           companion_id?: string | null
           concept?: string
@@ -469,6 +482,8 @@ export type Database = {
           vicio?: string | null
         }
         Update: {
+          fungus?: string
+          infection?: number
           avatar_url?: string
           companion_id?: string | null
           concept?: string
@@ -570,6 +585,7 @@ export type Database = {
       }
       combatants: {
         Row: {
+          revealed: boolean
           attack_bonus: number
           character_id: string | null
           condition_durations: Json
@@ -597,6 +613,7 @@ export type Database = {
           wounds: Json
         }
         Insert: {
+          revealed?: boolean
           attack_bonus?: number
           character_id?: string | null
           condition_durations?: Json
@@ -624,6 +641,7 @@ export type Database = {
           wounds?: Json
         }
         Update: {
+          revealed?: boolean
           attack_bonus?: number
           character_id?: string | null
           condition_durations?: Json

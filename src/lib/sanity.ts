@@ -1,7 +1,10 @@
 import { sequelasOf } from "@/lib/downed";
+import { isFungusFree } from "@/lib/infection";
 import { ALL_SKILLS } from "@/lib/skills";
 
 export const SANITY_MAX = 6;
+/** Sem Fungo: +20%, arredondado. */
+export const SANITY_MAX_FREE = 7;
 /** Daqui para baixo a mente está no limite: −1 em Psique. */
 export const SANITY_LOW = 2;
 /** Quem ganha uma cicatriz volta a este valor. */
@@ -11,12 +14,16 @@ type Mind = {
   sanity_current?: number | null;
   sanity_max?: number | null;
   scars?: string[] | null;
+  fungus?: string | null;
 };
 
-/** Sanidade de 0 a 6. Ficha de antes desta regra (máximo diferente de 6) conta como cheia. */
+export const sanityMaxOf = (c: Mind) => (isFungusFree(c) ? SANITY_MAX_FREE : SANITY_MAX);
+
+/** Sanidade atual. Ficha de antes desta regra (máximo gravado diferente de 6 e 7) conta como cheia. */
 export function sanityOf(c: Mind): number {
-  if (c.sanity_max !== SANITY_MAX) return SANITY_MAX;
-  return Math.min(SANITY_MAX, Math.max(0, c.sanity_current ?? SANITY_MAX));
+  const max = sanityMaxOf(c);
+  if (c.sanity_max !== SANITY_MAX && c.sanity_max !== SANITY_MAX_FREE) return max;
+  return Math.min(max, Math.max(0, c.sanity_current ?? max));
 }
 
 export const lowSanityPenalty = (c: Mind) => (sanityOf(c) <= SANITY_LOW ? 1 : 0);
@@ -87,7 +94,7 @@ export function scarChoices(c: Mind & { id: string }): Scar[] {
 
 /** Valor depois da mudança. Quem está em zero só sai de lá escolhendo a cicatriz. */
 export const sanityAfter = (c: Mind, delta: number) =>
-  needsScar(c) ? 0 : Math.min(SANITY_MAX, Math.max(0, sanityOf(c) + delta));
+  needsScar(c) ? 0 : Math.min(sanityMaxOf(c), Math.max(0, sanityOf(c) + delta));
 
 /** Duplo 1 num teste de Psique tira 1 de sanidade. */
 export const isMindBreak = (result: { dice: readonly number[] }, skillKey: string | undefined) =>

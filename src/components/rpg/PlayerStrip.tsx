@@ -1,7 +1,9 @@
 import { Bandage, Droplet, Utensils } from "lucide-react";
 
 import { EyeLine } from "@/components/rpg/Eye";
+import { InfectionLine } from "@/components/rpg/Infection";
 import { SanityLine } from "@/components/rpg/Sanity";
+import { CONDITION_TEXT, conditionEmoji } from "@/lib/combat";
 import type { Character } from "@/lib/rpg-queries";
 import { cn } from "@/lib/utils";
 import { woundSummary, type Wounds } from "@/lib/wounds";
@@ -56,6 +58,7 @@ export function PlayerStrip({
   thirst,
   wounds,
   character,
+  conditions = [],
 }: {
   energy: number;
   energyMax: number;
@@ -64,6 +67,8 @@ export function PlayerStrip({
   thirst: string | null | undefined;
   wounds: Wounds;
   character: Character;
+  /** Condições na cena, com o efeito escrito. */
+  conditions?: string[];
 }) {
   const hurt = woundSummary(wounds);
   const current = Math.min(energy, energyMax);
@@ -88,6 +93,21 @@ export function PlayerStrip({
         <Meter label="Energia" value={current} max={energyMax} bar="bg-intellect" />
       </div>
       <SanityLine character={character} />
+      <InfectionLine character={character} />
+      {conditions.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {conditions.map((name) => (
+            <li key={name}>
+              <span className="font-semibold text-warning">
+                {conditionEmoji(name)} {name}
+              </span>
+              {CONDITION_TEXT[name] && (
+                <span className="text-muted-foreground">: {CONDITION_TEXT[name]}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <EyeLine />
       {(needs.length > 0 || current <= 0 || hurt) && (
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

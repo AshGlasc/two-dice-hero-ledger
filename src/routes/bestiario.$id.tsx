@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Crown, Dices, Lock, Swords, Trash2 } from "lucide-react";
 
@@ -22,7 +22,7 @@ import { damageText } from "@/lib/damage";
 import { parseMonsterAttacks, getSkillLabel } from "@/lib/custom-attacks";
 import { hasLoot } from "@/lib/loot";
 import { logRolls } from "@/lib/roll-log";
-import { monstersQuery } from "@/lib/rpg-queries";
+import { charactersQuery, monstersQuery } from "@/lib/rpg-queries";
 import { defaultMonsterBodyParts, monsterBodyLabel, monsterBodyType } from "@/lib/monster-body";
 import { ATTRIBUTES, ATTRIBUTE_MAX, ATTRIBUTE_MIN, roll2d6 } from "@/lib/skills";
 import { cn } from "@/lib/utils";
@@ -77,6 +77,9 @@ function MonsterPage() {
   const { data: monsters } = useSuspenseQuery(monstersQuery);
   const { update, remove } = useMonsters();
   const { isMaster } = useMasterAuth();
+  const { data: characters = [] } = useQuery(charactersQuery);
+  /** Números do inimigo são do mestre; companheiro é livro aberto. */
+  const open = isMaster || characters.some((c) => c.companion_id === id);
   const navigate = useNavigate();
   const m = monsters.find((x) => x.id === id);
   const bodyType = m?.body_type ?? "human";
@@ -204,6 +207,7 @@ function MonsterPage() {
         )}
       </section>
 
+      {open && (
       <section className="rounded-lg border border-border bg-card p-5 shadow-paint">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-bold uppercase">Combate</h2>
@@ -254,12 +258,14 @@ function MonsterPage() {
           </div>
         </div>
       </section>
+      )}
 
       {isMaster && hasLoot(m) && (
         <SheetLootSection loot={m.loot}
           money={m.money} onSave={(loot) => save({ loot })} />
       )}
 
+      {open && (
       <section>
         <h2 className="mb-1 text-2xl font-bold uppercase">O que restou da pessoa</h2>
         <p className="mb-3 text-sm text-muted-foreground">
@@ -295,6 +301,7 @@ function MonsterPage() {
           })}
         </div>
       </section>
+      )}
 
       <section className="grid gap-4 md:grid-cols-2">
         {(
@@ -302,7 +309,9 @@ function MonsterPage() {
             ["description", "Descrição", "Aparência, cheiro, como se move…"],
             ["abilities", "Habilidades", "Ex.: Regenera 2 PV por rodada"],
           ] as const
-        ).map(([key, label, ph]) => (
+        )
+          .filter(([key]) => open || key !== "abilities")
+          .map(([key, label, ph]) => (
           <div key={key} className="rounded-lg border border-border bg-card p-4 shadow-paint">
             <p className="label-caps mb-2 text-primary">{label}</p>
             {isMaster ? (
@@ -324,7 +333,7 @@ function MonsterPage() {
       {/* Ataques: mestre configura com UI estruturada; jogadores vêem resumo */}
       {isMaster ? (
         <MonsterAttacksSection monster={m} onSave={(serialized) => save({ attacks: serialized })} />
-      ) : (
+      ) : open && (
         <section className="rounded-lg border border-border bg-card p-5">
           <p className="label-caps mb-1 text-destructive">Ataques do Monstro</p>
           <h2 className="mb-3 text-2xl font-bold uppercase">Ações de Combate</h2>
