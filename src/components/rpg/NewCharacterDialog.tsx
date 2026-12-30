@@ -350,10 +350,10 @@ export function NewCharacterDialog({ withPin = false }: { withPin?: boolean }) {
                 type="password"
                 inputMode="numeric"
                 autoComplete="new-password"
-                placeholder="Mínimo de 3 números"
+                placeholder="Mínimo de 4 números"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                minLength={3}
+                minLength={4}
                 maxLength={128}
                 required
               />
@@ -366,7 +366,7 @@ export function NewCharacterDialog({ withPin = false }: { withPin?: boolean }) {
             <Button
               type="submit"
               variant="paint"
-              disabled={create.isPending || !name.trim() || (withPin && pin.trim().length < 3)}
+              disabled={create.isPending || !name.trim() || (withPin && pin.trim().length < 4)}
             >
               Criar ficha
             </Button>

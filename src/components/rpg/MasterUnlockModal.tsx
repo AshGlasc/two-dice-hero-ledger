@@ -54,8 +54,8 @@ export function MasterUnlockModal({
     setIsSubmitting(true);
     try {
       if (isSetup) {
-        if (pin.length < 3) {
-          setErrorMsg("Mínimo de 3 caracteres.");
+        if (pin.trim().length < 4) {
+          setErrorMsg("Mínimo de 4 caracteres.");
           setIsSubmitting(false);
           return;
         }

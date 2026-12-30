@@ -406,6 +406,25 @@ export type Database = {
           },
         ]
       }
+      character_pins: {
+        Row: {
+          character_id: string
+          pin_hash: string
+          pin_salt: string
+        }
+        ComputedFields: never
+        Insert: {
+          character_id: string
+          pin_hash: string
+          pin_salt: string
+        }
+        Update: {
+          character_id?: string
+          pin_hash?: string
+          pin_salt?: string
+        }
+        Relationships: []
+      }
       character_skills: {
         Row: {
           bonus: number
@@ -1209,6 +1228,25 @@ export type Database = {
           },
         ]
       }
+      pin_attempts: {
+        Row: {
+          fails: number
+          key: string
+          since: string
+        }
+        ComputedFields: never
+        Insert: {
+          fails?: number
+          key: string
+          since?: string
+        }
+        Update: {
+          fails?: number
+          key?: string
+          since?: string
+        }
+        Relationships: []
+      }
       regional_map_pins: {
         Row: {
           created_at: string | null
@@ -1534,6 +1572,10 @@ export type Database = {
           _weapon_moves: Json
         }
         Returns: undefined
+      }
+      take_pin_attempt: {
+        Args: { _key: string; _max: number; _minutes: number }
+        Returns: boolean
       }
       transfer_money: {
         Args: { _amount: number; _from: string; _note?: string; _to: string }

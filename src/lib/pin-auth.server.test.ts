@@ -5,9 +5,18 @@ const fake = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   users: new Map<string, { id: string; password: string }>(),
   resets: 0,
+  /** null = banco sem a migração 0046. */
+  vault: null as Map<string, Record<string, unknown>> | null,
+  tries: new Map<string, number>(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => {
+  // Imita o gatilho characters_store_pin.
+  const store = (r: Row) => {
+    if (!fake.vault || !r["pin_salt"]) return;
+    fake.vault.set(String(r["id"]), { pin_hash: r["pin_hash"], pin_salt: r["pin_salt"] });
+    Object.assign(r, { pin_hash: "sim", pin_salt: "" });
+  };
   const from = (table: string) => {
     let row: Row | undefined;
     let patch: Row | null = null;
@@ -22,17 +31,24 @@ vi.mock("@/integrations/supabase/client.server", () => {
           ...values,
         };
         fake.rows.push(row);
+        store(row);
         return api;
       },
       update: (values: Row) => ((patch = values), api),
       upsert: async () => ({ error: null }),
       eq: (key: string, value: unknown) => {
         row = table === "characters" ? fake.rows.find((r) => r[key] === value) : undefined;
-        if (patch && row) Object.assign(row, patch);
+        if (table === "character_pins") row = fake.vault?.get(String(value));
+        if (table === "pin_attempts") fake.tries.delete(String(value));
+        if (patch && row) store(Object.assign(row, patch));
         return api;
       },
       single: async () => ({ data: row, error: null }),
-      maybeSingle: async () => ({ data: row ?? null, error: null }),
+      delete: () => api,
+      maybeSingle: async () =>
+        table === "character_pins" && !fake.vault
+          ? { data: null, error: { code: "PGRST205" } }
+          : { data: row ?? null, error: null },
       then: (done: (value: unknown) => void) => done({ error: null }),
     };
     return api;
@@ -57,10 +73,18 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return { error: null };
     },
   };
-  return { supabaseAdmin: { from, auth: { admin } } };
+  const rpc = async (_name: string, { _key, _max }: { _key: string; _max: number }) => {
+    if (!fake.vault) return { data: null, error: { code: "PGRST202" } };
+    fake.tries.set(_key, (fake.tries.get(_key) ?? 0) + 1);
+    return { data: fake.tries.get(_key)! <= _max, error: null };
+  };
+  return { supabaseAdmin: { from, rpc, auth: { admin } } };
 });
 
-import { createCharacter, loginCharacter, setCharacterPin } from "@/lib/pin-auth.server";
+const request = vi.hoisted(() => ({ from: "1.1.1.1" }));
+vi.mock("@tanstack/react-start/server", () => ({ getRequestHeader: () => request.from }));
+
+import { createCharacter, loginCharacter, placeOf, setCharacterPin } from "@/lib/pin-auth.server";
 
 const input = {
   name: "Siti",
@@ -71,11 +95,14 @@ const input = {
   pin: "1234",
 };
 
-describe("entrada por PIN", () => {
+describe.each([true, false])("entrada por PIN (cofre no banco: %s)", (vault) => {
   beforeEach(() => {
     fake.rows.length = 0;
     fake.users.clear();
     fake.resets = 0;
+    fake.vault = vault ? new Map() : null;
+    fake.tries.clear();
+    request.from = "1.1.1.1";
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "segredo");
     vi.stubEnv("SUPABASE_URL", "http://banco");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "publica");
@@ -136,7 +163,30 @@ describe("entrada por PIN", () => {
 
   it("o hash guardado no banco não serve de senha", async () => {
     await createCharacter(input);
-    const hash = String(fake.rows[0]!["pin_hash"]);
+    const hash = String((fake.vault?.get("ficha-1") ?? fake.rows[0]!)["pin_hash"]);
+    if (vault) expect(fake.rows[0]).toMatchObject({ pin_hash: "sim", pin_salt: "" });
     expect([...fake.users.values()][0]!.password).not.toContain(hash);
   });
+
+  it.runIf(vault)("dez erros seguidos fecham a entrada; acertar antes zera a conta", async () => {
+    await createCharacter(input);
+    for (let i = 0; i < 9; i++) await loginCharacter("ficha-1", "0000");
+    expect(await loginCharacter("ficha-1", "1234")).toMatchObject({ success: true });
+    for (let i = 0; i < 10; i++) await loginCharacter("ficha-1", "0000");
+    const blocked = await loginCharacter("ficha-1", "1234");
+    expect(blocked).toMatchObject({ success: false });
+    expect(blocked.success || blocked.error).toContain("Muitas tentativas");
+    // Quem erra de propósito não tranca o dono, que está em outro lugar.
+    request.from = "2.2.2.2";
+    expect(await loginCharacter("ficha-1", "1234")).toMatchObject({ success: true });
+  });
+});
+
+it("a mesma casa em IPv6 é um lugar só", () => {
+  expect(placeOf("2804:14d:0010:2::1")).toBe("2804:14d:10:2");
+  expect(placeOf("2804:14d:10:2:aaaa:bbbb:cccc:dddd")).toBe("2804:14d:10:2");
+  expect(placeOf("2804::1")).toBe("2804:0:0:0");
+  expect(placeOf("::ffff:189.1.2.3")).toBe("189.1.2.3");
+  expect(placeOf("189.1.2.3")).toBe("189.1.2.3");
+  expect(placeOf("")).toBe("");
 });

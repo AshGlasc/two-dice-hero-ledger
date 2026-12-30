@@ -6,7 +6,9 @@ import { PLAYER_ATTRIBUTE_MAX } from "@/lib/progression";
 import { ATTRIBUTE_MIN } from "@/lib/skills";
 import type { PinAuthResult, PinAccessOptions } from "./pin-auth.types";
 
+/** Entrar aceita os PINs antigos, de 3; PIN novo pede 4. */
 const pinSchema = z.string().trim().min(3).max(128);
+const newPinSchema = pinSchema.min(4);
 
 export const getPinAccessOptions = createServerFn({ method: "GET" }).handler(
   async (): Promise<PinAccessOptions> => {
@@ -23,14 +25,14 @@ export const loginMasterWithPin = createServerFn({ method: "POST" })
   });
 
 export const setupMasterWithPin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ pin: pinSchema }))
+  .inputValidator(z.object({ pin: newPinSchema }))
   .handler(async ({ data }): Promise<PinAuthResult> => {
     const { setupMaster } = await import("./pin-auth.server");
     return setupMaster(data.pin);
   });
 
 export const changeMasterWithPin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ currentPin: pinSchema, newPin: pinSchema }))
+  .inputValidator(z.object({ currentPin: pinSchema, newPin: newPinSchema }))
   .handler(async ({ data }): Promise<PinAuthResult> => {
     const { changeMaster } = await import("./pin-auth.server");
     return changeMaster(data.currentPin, data.newPin);
@@ -58,7 +60,7 @@ export const createCharacterWithPin = createServerFn({ method: "POST" })
         motor: attribute,
       }),
       noFungus: z.boolean(),
-      pin: pinSchema,
+      pin: newPinSchema,
     }),
   )
   .handler(async ({ data }): Promise<PinAuthResult> => {
@@ -68,7 +70,7 @@ export const createCharacterWithPin = createServerFn({ method: "POST" })
 
 export const setCharacterPin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ characterId: z.string().uuid(), pin: pinSchema }))
+  .inputValidator(z.object({ characterId: z.string().uuid(), pin: newPinSchema }))
   .handler(async ({ data, context }) => {
     const { data: allowed, error } = await context.supabase.rpc("can_edit_character", {
       _character_id: data.characterId,

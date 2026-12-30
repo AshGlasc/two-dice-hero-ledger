@@ -156,10 +156,10 @@ export function SetPinDialog({ characterId, hasPin }: { characterId: string; has
           <Input
             type="password"
             inputMode="numeric"
-            placeholder="Novo PIN (mínimo 3)"
+            placeholder="Novo PIN (mínimo 4)"
             value={pin}
             onChange={(event) => setPin(event.target.value)}
-            minLength={3}
+            minLength={4}
             required
           />
           <Button type="submit" variant="paint" className="w-full" disabled={mutation.isPending}>

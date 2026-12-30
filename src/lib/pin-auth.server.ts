@@ -1,4 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getRequestHeader } from "@tanstack/react-start/server";
+
 import { ATTRIBUTE_POOL, attributePoolUsed } from "@/lib/progression";
 import { SANITY_MAX_FREE } from "@/lib/sanity";
 import type { NewCharacter, PinAccessOptions, PinAuthResult, PinSession } from "./pin-auth.types";
@@ -162,12 +164,84 @@ export async function getPinAccessOptions(): Promise<PinAccessOptions> {
   };
 }
 
+const TOO_MANY = "Muitas tentativas erradas. A entrada volta em até uma hora.";
+
+/** Banco ainda sem a migração 0046: vale o jeito antigo, com o PIN na própria ficha. */
+const noVault = (code: string) => ["42P01", "PGRST205", "42883", "PGRST202"].includes(code);
+
+/** Uma casa com IPv6 tem endereços de sobra: a faixa inteira dela (/64) conta como um lugar só. */
+export function placeOf(address: string) {
+  const v4 = /\d+\.\d+\.\d+\.\d+$/.exec(address)?.[0];
+  if (v4 || !address.includes(":")) return v4 ?? address;
+  const [start = "", end = ""] = address.toLowerCase().split("::");
+  const head = start.split(":").filter(Boolean);
+  const tail = end.split(":").filter(Boolean);
+  const zeros = Array.from({ length: Math.max(0, 8 - head.length - tail.length) }, () => "0");
+  return [...head, ...zeros, ...tail]
+    .slice(0, 4)
+    .map((block) => block.replace(/^0+(?=.)/, ""))
+    .join(":");
+}
+
+/** De onde vem o pedido, embaralhado: o endereço da pessoa não fica guardado. */
+async function visitor() {
+  let from = "";
+  try {
+    from =
+      getRequestHeader("cf-connecting-ip") ??
+      getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ??
+      "";
+  } catch {
+    // Fora de um pedido (testes): todos contam como o mesmo lugar.
+  }
+  return (await accountPassword(`eco-lugar-${placeOf(from)}`)).slice(0, 16);
+}
+
+/**
+ * Reserva a tentativa antes de conferir: pedidos ao mesmo tempo também contam. Dez a cada dez
+ * minutos por lugar; o teto geral é alto para um lugar só não conseguir trancar a entrada de alguém.
+ */
+async function mayTry(target: string) {
+  for (const limit of [
+    { _key: `${target}:${await visitor()}`, _max: 10, _minutes: 10 },
+    { _key: target, _max: 100, _minutes: 60 },
+  ]) {
+    const { data, error } = await supabaseAdmin.rpc("take_pin_attempt", limit);
+    if (error) {
+      if (noVault(error.code)) return true;
+      throw error;
+    }
+    if (!data) return false;
+  }
+  return true;
+}
+
+/** Acertou: as tentativas deste lugar voltam a zero. */
+async function clearTries(target: string) {
+  const key = `${target}:${await visitor()}`;
+  const { error } = await supabaseAdmin.from("pin_attempts").delete().eq("key", key);
+  if (error && !noVault(error.code)) console.error(error);
+}
+
+async function readCharacterPin(character: { id: string; pin_hash: string; pin_salt: string }) {
+  const { data, error } = await supabaseAdmin
+    .from("character_pins")
+    .select("pin_hash, pin_salt")
+    .eq("character_id", character.id)
+    .maybeSingle();
+  if (error && !noVault(error.code)) throw error;
+  const found = error ? character : data;
+  return found?.pin_hash && found.pin_salt ? found : null;
+}
+
 export async function loginMaster(pin: string): Promise<PinAuthResult> {
   const config = await readMasterConfig();
   if (!config) return { success: false, error: "PIN do mestre ainda não foi configurado." };
+  if (!(await mayTry("master"))) return { success: false, error: TOO_MANY };
   if ((await hashPin(pin, config.salt)) !== config.hash) {
     return { success: false, error: "PIN incorreto." };
   }
+  await clearTries("master");
   return { success: true, session: await openMasterSession(await masterPassword(config.hash)) };
 }
 
@@ -190,9 +264,11 @@ export async function setupMaster(pin: string): Promise<PinAuthResult> {
 export async function changeMaster(pin: string, newPin: string): Promise<PinAuthResult> {
   const config = await readMasterConfig();
   if (!config) return { success: false, error: "PIN do mestre ainda não foi configurado." };
+  if (!(await mayTry("master"))) return { success: false, error: TOO_MANY };
   if ((await hashPin(pin, config.salt)) !== config.hash) {
     return { success: false, error: "PIN atual incorreto." };
   }
+  await clearTries("master");
   const salt = makeSalt();
   const hash = await hashPin(newPin, salt);
   const password = await masterPassword(hash);
@@ -214,15 +290,16 @@ export async function loginCharacter(characterId: string, pin: string): Promise<
     .eq("id", characterId)
     .maybeSingle();
   if (error) throw error;
-  if (!character?.pin_hash || !character.pin_salt) {
-    return { success: false, error: "Esta ficha ainda não tem PIN." };
-  }
-  if ((await hashPin(pin, character.pin_salt)) !== character.pin_hash) {
+  const saved = character && (await readCharacterPin(character));
+  if (!saved) return { success: false, error: "Esta ficha ainda não tem PIN." };
+  if (!(await mayTry(character.id))) return { success: false, error: TOO_MANY };
+  if ((await hashPin(pin, saved.pin_salt)) !== saved.pin_hash) {
     return { success: false, error: "PIN incorreto." };
   }
+  await clearTries(character.id);
   const session = await openSession(
     characterEmail(character.id),
-    await characterPassword(character.pin_hash),
+    await characterPassword(saved.pin_hash),
     character.auth_user_id ?? undefined,
   );
   const { error: linkError } = await supabaseAdmin

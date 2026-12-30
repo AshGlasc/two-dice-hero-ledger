@@ -30,8 +30,8 @@ export function MasterLockScreen({ onSuccess }: { onSuccess?: () => void } = {})
     setIsSubmitting(true);
     try {
       if (isSetup) {
-        if (pin.length < 3) {
-          setErrorMsg("O PIN deve ter no mínimo 3 dígitos ou caracteres.");
+        if (pin.trim().length < 4) {
+          setErrorMsg("O PIN deve ter no mínimo 4 dígitos ou caracteres.");
           setIsSubmitting(false);
           return;
         }

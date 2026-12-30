@@ -31,8 +31,8 @@ export function ChangePinDialog({ trigger }: { trigger?: React.ReactNode }) {
       return;
     }
 
-    if (newPin.trim().length < 3) {
-      setErrorMsg("O novo PIN deve ter no mínimo 3 caracteres.");
+    if (newPin.trim().length < 4) {
+      setErrorMsg("O novo PIN deve ter no mínimo 4 caracteres.");
       return;
     }
 
