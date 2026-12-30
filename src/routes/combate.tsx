@@ -196,6 +196,7 @@ import {
   type BattleMapItem,
 } from "@/lib/rpg-queries";
 import { BODY_PARTS, DIFFICULTIES, roll2d6, rollD6 } from "@/lib/skills";
+import { REGARD_BONUS, regardFor } from "@/lib/sides";
 import { cn } from "@/lib/utils";
 import {
   characterWounds,
@@ -528,7 +529,13 @@ function CombatPage() {
   const tableRoll = <T extends { difficulty: number | null }>(roll: T, target: Combatant): T =>
     openNumbers(target) ? roll : { ...roll, difficulty: null };
   /** Intimidar e Convencer: 2d6 + perícia contra 7 + mental do alvo. */
-  const mentalTest = (attacker: Combatant, characterId: string, target: Combatant, skillKey: string) => {
+  const mentalTest = (
+    attacker: Combatant,
+    characterId: string,
+    target: Combatant,
+    skillKey: string,
+    extra = 0,
+  ) => {
     const masterBonus = calculateDifficultyBonus(
       appSettings?.difficulty_modifiers
         ? parseDifficultyModifiers(appSettings.difficulty_modifiers)
@@ -537,7 +544,7 @@ function CombatPage() {
       skillKey,
     );
     const roll = roll2d6(
-      skillValueFor(group, characterId, skillKey) - conditionPenalty(attacker.conditions),
+      skillValueFor(group, characterId, skillKey) - conditionPenalty(attacker.conditions) + extra,
       Math.max(
         2,
         RESIST_BASE +
@@ -1787,19 +1794,33 @@ function CombatPage() {
         },
       ]);
     }
+    // O lado de quem fala pesa: o jogador só descobre a simpatia do alvo ao tentar.
+    const { feels, whose } = regardFor(
+      monsterOf(target)?.side,
+      group.characters.find((item) => item.id === attacker.character_id),
+      group.characters,
+    );
     const { roll, success, log } = mentalTest(
       attacker,
       attacker.character_id,
       target,
       bestSkill(attacker.character_id, "empatia", "sugestao"),
+      feels * REGARD_BONUS,
     );
     const critical = roll.outcome === "critical-success";
     const targetName = publicName(target);
-    const resultLabel = success
+    const feeling =
+      feels > 0
+        ? ` ${targetName} simpatiza com o lado ${whose} (+${REGARD_BONUS}).`
+        : feels < 0
+          ? ` ${targetName} despreza o lado ${whose} (−${REGARD_BONUS}).`
+          : "";
+    const resultText = success
       ? critical
         ? `${attacker.name} convenceu ${targetName}; o alvo perdeu a intenção hostil até ser atingido por um ataque.`
         : `${attacker.name} deixou ${targetName} Hesitante por uma rodada.`
       : `${targetName} resistiu à tentativa de convencimento.`;
+    const resultLabel = resultText + feeling;
     void logRolls([
       {
         characterId: attacker.character_id,

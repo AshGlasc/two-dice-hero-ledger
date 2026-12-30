@@ -1,23 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { DilemmaResultList } from "@/components/rpg/DilemmaResultList";
+import { SideSummary } from "@/components/rpg/Sides";
 import {
   dilemmaVotesQuery,
   isForCharacter,
   MARKS_PER_POINT,
+  parseOptions,
   parseResult,
   playerDilemmasQuery,
 } from "@/lib/dilemmas";
+import { charactersQuery, type Character } from "@/lib/rpg-queries";
+import { groupSides, hasSides, sidesOf } from "@/lib/sides";
 
 /** Rastro: as Marcas e as decisões que este personagem já tomou. */
-export function DecisionTrail({ characterId, marks }: { characterId: string; marks: number }) {
+export function DecisionTrail({ character }: { character: Character }) {
+  const { id: characterId, marks = 0 } = character;
   const { data: dilemmas = [] } = useQuery(playerDilemmasQuery);
   const { data: votes = [] } = useQuery(dilemmaVotesQuery);
-  const took = new Set(votes.filter((v) => v.character_id === characterId).map((v) => v.dilemma_id));
+  const { data: party = [] } = useQuery(charactersQuery);
+  const took = new Map(
+    votes.filter((v) => v.character_id === characterId).map((v) => [v.dilemma_id, v.option_id]),
+  );
+  const ownSides = sidesOf(character);
+  const total = groupSides(party);
+  const anySide = hasSides(character) && Object.values(total).some((n) => n > 0);
   const past = dilemmas.filter(
     (d) => d.status === "resolved" && isForCharacter(d, characterId) && took.has(d.id),
   );
-  if (!past.length && marks === 0) return null;
+  if (!past.length && marks === 0 && !anySide) return null;
   return (
     <div className="mt-3 [overflow-wrap:anywhere] rounded-md border border-border/60 bg-card/60 p-2.5 print:hidden">
       <p className="flex flex-wrap items-center gap-2 px-1 text-sm">
@@ -34,6 +45,12 @@ export function DecisionTrail({ characterId, marks }: { characterId: string; mar
           {MARKS_PER_POINT} Marcas viram 1 ponto de perícia
         </span>
       </p>
+      {anySide && (
+        <div className="mt-2 flex flex-wrap gap-x-8 gap-y-2 px-1">
+          <SideSummary label="Lado" count={ownSides} />
+          <SideSummary label="Grupo" count={total} />
+        </div>
+      )}
       {past.length > 0 && (
         <details className="mt-1 px-1">
           <summary className="cursor-pointer text-sm font-semibold">
@@ -48,7 +65,12 @@ export function DecisionTrail({ characterId, marks }: { characterId: string; mar
                   {result && (
                     <>
                       <p className="font-semibold">{result.text}</p>
-                      <DilemmaResultList result={result} shared={d.character_id === null} itemStatus={d.item_status} />
+                      <DilemmaResultList
+                        result={result}
+                        shared={d.character_id === null}
+                        itemStatus={d.item_status}
+                        vote={parseOptions(d.options).find((o) => o.id === took.get(d.id))}
+                      />
                     </>
                   )}
                 </li>

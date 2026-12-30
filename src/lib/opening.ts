@@ -2,6 +2,7 @@ import type { TablesInsert } from "@/integrations/supabase/types";
 import type { DilemmaOption, DilemmaOutcome } from "@/lib/dilemmas";
 import { npcRow, type Npc } from "@/lib/npc-generator";
 import { npcPortrait } from "@/lib/npc-portrait";
+import type { SideKey } from "@/lib/sides";
 
 // Começo da campanha: um bar no porto, na última noite antes de o portão da quarentena fechar.
 
@@ -23,11 +24,12 @@ export const OPENING_BEATS = [
   "Gancho: Hale deixa cair ou esquece a maleta. Dentro, a ficha do paciente 002, transferido de Kalimantan, sem registro de óbito.",
 ];
 
-type Cast = Omit<Npc, "avatarUrl"> & { hint: string };
+type Cast = Omit<Npc, "avatarUrl"> & { hint: string; side: SideKey | "" };
 
 const CAST: Cast[] = [
   {
     hint: "dona do bar",
+    side: "neutro",
     role: "Morador do bairro",
     threat: "Comum",
     female: true,
@@ -43,6 +45,7 @@ const CAST: Cast[] = [
   },
   {
     hint: "homem da ADB",
+    side: "ianque",
     role: "Executivo estrangeiro",
     threat: "Comum",
     female: false,
@@ -57,6 +60,7 @@ const CAST: Cast[] = [
   },
   {
     hint: "soldado do portão",
+    side: "",
     role: "Soldado da quarentena",
     threat: "Comum",
     female: false,
@@ -71,6 +75,7 @@ const CAST: Cast[] = [
   },
   {
     hint: "estivador doente",
+    side: "sov",
     role: "Morador do bairro",
     threat: "Frágil",
     female: false,
@@ -87,9 +92,10 @@ const CAST: Cast[] = [
 
 /** Elenco da abertura, pronto para o bestiário. Os nomes não entregam nada aos jogadores. */
 export const openingCast = (): TablesInsert<"monsters">[] => [
-  ...CAST.map(({ hint: _hint, ...npc }) =>
-    npcRow({ ...npc, avatarUrl: npcPortrait(npc.role, npc.female) }),
-  ),
+  ...CAST.map(({ hint: _hint, side, ...npc }) => ({
+    ...npcRow({ ...npc, avatarUrl: npcPortrait(npc.role, npc.female) }),
+    side,
+  })),
 ];
 export const CAST_LINE = CAST.map((c) => `${c.name}, ${c.hint}`).join("; ");
 
@@ -102,6 +108,7 @@ const CHOICES: Choice[] = [
     text: "Entregar Surya antes que a doença se espalhe",
     skill_key: null,
     skill_min: 0,
+    side: "ianque",
     secret: "No caminhão, já havia outros nove. Nenhum tinha febre.",
     price: "A família de Surya mora na rua de trás e viu tudo.",
   },
@@ -109,6 +116,7 @@ const CHOICES: Choice[] = [
     text: "Esconder Surya nos fundos e jurar que não havia ninguém",
     skill_key: null,
     skill_min: 0,
+    side: "sov",
     secret: "Surya conta das caixas de Kalimantan: vinham com o selo da ADB.",
     price: "A porta dos fundos fica ao lado da câmara fria. O barulho acorda quem está lá.",
   },
@@ -116,6 +124,7 @@ const CHOICES: Choice[] = [
     text: "Pressionar Hale, o único que não se espantou",
     skill_key: "empatia",
     skill_min: 3,
+    side: "neutro",
     secret: "O passe é assinado pela ADB e tem a data de amanhã.",
     price: "Hale guarda rostos. O Olho da ADB avança um passo.",
   },
@@ -145,6 +154,7 @@ export function openingDilemma(): TablesInsert<"dilemmas"> {
           clue_title: "",
           clue_body: "",
           price: choice.price ?? "",
+          side: choice.side ?? "",
         },
       ]),
     ),

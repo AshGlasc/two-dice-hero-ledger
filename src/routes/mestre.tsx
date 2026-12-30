@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { BodyMap } from "@/components/rpg/BodyMap";
 import { ChangePinDialog } from "@/components/rpg/ChangePinDialog";
 import { MasterCompanion } from "@/components/rpg/Companion";
+import { MasterSides } from "@/components/rpg/Sides";
 import { MasterFungus } from "@/components/rpg/WeaponMods";
 import { MasterInfection } from "@/components/rpg/Infection";
 import { MasterSanity } from "@/components/rpg/Sanity";
@@ -182,6 +183,8 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
       <StoryOpening />
 
       <DilemmaSection characters={group.characters} />
+
+      <MasterSides characters={group.characters} />
 
       {/* Controle de Áudio, Clima e Trilhas da Mesa */}
       <MasterAudioSection />

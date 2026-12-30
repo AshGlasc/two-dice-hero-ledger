@@ -281,6 +281,13 @@
       "when": 1793930000018,
       "tag": "0039_monster_nature",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793930000019,
+      "tag": "0040_sides",
+      "breakpoints": true
     }
   ]
 }

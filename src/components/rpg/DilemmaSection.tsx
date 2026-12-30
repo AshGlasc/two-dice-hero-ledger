@@ -38,7 +38,9 @@ import { appSettingsQuery } from "@/lib/difficulty";
 import { formatMoney } from "@/lib/phone";
 import { catalogQuery } from "@/lib/rpg-queries";
 import { canDeliver, fungusUnlocked } from "@/lib/weapon-mods";
+import { asSide, hasSides, sideInfo, SIDES } from "@/lib/sides";
 import { ATTRIBUTES, ALL_SKILLS } from "@/lib/skills";
+import { SideTag } from "@/components/rpg/Sides";
 
 type Person = { id: string; name: string };
 const FIELD = "h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-sm";
@@ -230,6 +232,7 @@ export function DilemmaSection({ characters }: { characters: Person[] }) {
                   <span className="font-semibold">{nameOf(d.character_id)}:</span>{" "}
                   {parseResult(d.result)?.text}
                 </p>
+                <SideTag side={parseOutcome(d.outcomes, d.chosen_option ?? "").side} />
                 {priceOf(d) && <p className="text-muted-foreground">Preço cobrado: {priceOf(d)}</p>}
               </li>
             ))}
@@ -300,7 +303,8 @@ function OpenDilemma({
                 onClick={() => setPicked(o.id)}
                 className={`w-full rounded-md border p-2 text-left text-sm ${chosen === o.id ? "border-primary bg-primary/15" : "border-border"}`}
               >
-                {o.text}
+                {o.text}{" "}
+                <SideTag side={parseOutcome(dilemma.outcomes, o.id).side} />
                 {names.length > 0 && (
                   <span className="block font-semibold text-primary">{names.join(", ")}</span>
                 )}
@@ -419,9 +423,10 @@ function DilemmaEditor({
     }
   };
 
-  /** Resumo do que está escondido em "Recompensa e preço". */
+  /** Resumo do que está escondido em "Lado, recompensa e preço". */
   const summary = (o: DilemmaOutcome) =>
     [
+      sideInfo(o.side) && `lado ${sideInfo(o.side)!.name.toLowerCase()}`,
       o.mark && "1 Marca",
       o.money > 0 && `Rp ${formatMoney(o.money)}`,
       o.item_id && (catalog.find((i) => i.id === o.item_id)?.name ?? "item"),
@@ -530,10 +535,27 @@ function DilemmaEditor({
                 </div>
                 <details>
                   <summary className="cursor-pointer text-sm">
-                    <span className="font-semibold">Recompensa e preço:</span>{" "}
+                    <span className="font-semibold">Lado, recompensa e preço:</span>{" "}
                     <span className="text-muted-foreground">{summary(out)}</span>
                   </summary>
                   <div className="space-y-2 pt-2 text-sm">
+                    {characters.some(hasSides) && (
+                      <label className="block space-y-1">
+                        <span>Lado (a cor só aparece depois da escolha)</span>
+                        <select
+                          className={FIELD}
+                          value={out.side}
+                          onChange={(e) => setOutcome(o.id, { side: asSide(e.target.value) })}
+                        >
+                          <option value="">Nenhum</option>
+                          {SIDES.map((s) => (
+                            <option key={s.key} value={s.key}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <label className="flex items-center gap-2">
                       <Switch checked={out.mark} onCheckedChange={(mark) => setOutcome(o.id, { mark })} />
                       1 Marca (3 viram 1 ponto de perícia)

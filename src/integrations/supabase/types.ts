@@ -418,6 +418,7 @@ export type Database = {
         Row: {
           fungus: string
           infection: number
+          sides: Json
           avatar_url: string
           companion_id: string | null
           concept: string
@@ -451,6 +452,7 @@ export type Database = {
         Insert: {
           fungus?: string
           infection?: number
+          sides?: Json
           avatar_url?: string
           companion_id?: string | null
           concept?: string
@@ -484,6 +486,7 @@ export type Database = {
         Update: {
           fungus?: string
           infection?: number
+          sides?: Json
           avatar_url?: string
           companion_id?: string | null
           concept?: string
@@ -994,6 +997,7 @@ export type Database = {
           motor: number
           name: string
           nature: string
+          side: string
           psique: number
           traits: string[]
         }
@@ -1022,6 +1026,7 @@ export type Database = {
           motor?: number
           name: string
           nature?: string
+          side?: string
           psique?: number
           traits?: string[]
         }
@@ -1050,6 +1055,7 @@ export type Database = {
           motor?: number
           name?: string
           nature?: string
+          side?: string
           psique?: number
           traits?: string[]
         }
@@ -1401,6 +1407,10 @@ export type Database = {
     Functions: {
       answer_dilemma: {
         Args: { _character: string; _dilemma: string; _option: string }
+        Returns: undefined
+      }
+      change_side: {
+        Args: { _character: string; _delta: number; _side: string }
         Returns: undefined
       }
       close_dilemma: {

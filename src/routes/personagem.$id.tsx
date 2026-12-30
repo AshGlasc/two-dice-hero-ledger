@@ -352,7 +352,7 @@ function CharacterPage() {
           </label>
         </div>
         <ScarList character={character} />
-        <DecisionTrail characterId={character.id} marks={character.marks ?? 0} />
+        <DecisionTrail character={character} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm" className="gap-2 border-border/80 text-xs font-semibold text-muted-foreground hover:text-foreground">

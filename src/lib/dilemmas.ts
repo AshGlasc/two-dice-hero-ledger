@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { giveCatalogItem } from "@/lib/give-item";
+import { asSide, type SideKey } from "@/lib/sides";
 
 export const MARKS_PER_POINT = 3;
 export const MAX_OPTIONS = 4;
@@ -24,6 +25,7 @@ export type DilemmaOutcome = {
   clue_title: string;
   clue_body: string;
   price: string;
+  side: SideKey | "";
 };
 
 export type DilemmaResult = {
@@ -33,6 +35,8 @@ export type DilemmaResult = {
   item: string | null;
   secret: string;
   clue: string;
+  /** Lado de cada opção que alguém escolheu. */
+  sides: Record<string, SideKey>;
 };
 
 export type Dilemma = Tables<"dilemmas">;
@@ -51,6 +55,7 @@ export const EMPTY_OUTCOME: DilemmaOutcome = {
   clue_title: "",
   clue_body: "",
   price: "",
+  side: "",
 };
 
 const asObject = (raw: unknown): Record<string, unknown> =>
@@ -87,6 +92,7 @@ export function parseOutcome(raw: unknown, optionId: string): DilemmaOutcome {
     clue_title: asText(o["clue_title"]),
     clue_body: asText(o["clue_body"]),
     price: asText(o["price"]),
+    side: asSide(o["side"]),
   };
 }
 
@@ -100,6 +106,12 @@ export function parseResult(raw: unknown): DilemmaResult | null {
     item: asText(o["item"]) || null,
     secret: asText(o["secret"]),
     clue: asText(o["clue"]),
+    sides: Object.fromEntries(
+      Object.entries(asObject(o["sides"])).flatMap(([id, raw]) => {
+        const side = asSide(raw);
+        return side ? [[id, side]] : [];
+      }),
+    ),
   };
 }
 

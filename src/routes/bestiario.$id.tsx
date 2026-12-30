@@ -12,6 +12,7 @@ import { MoneyField } from "@/components/rpg/MoneyField";
 import { MonsterNaturePicker, MonsterTraitList } from "@/components/rpg/MonsterNature";
 import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
 import { MonsterAttacksSection } from "@/components/rpg/MonsterAttacksSection";
+import { regardText, SidePicker } from "@/components/rpg/Sides";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
 import { isNpc, publicDescription } from "@/lib/npc-generator";
@@ -197,6 +198,17 @@ function MonsterPage() {
           ) : (
             <MonsterTraitList nature={m.nature} traits={m.traits ?? []} />
           )}
+        </section>
+      )}
+
+      {isMaster && "side" in m && (
+        <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
+          <h2 className="text-xl font-bold uppercase">Lado</h2>
+          <SidePicker value={m.side} onChange={(side) => save({ side })} />
+          <p className="text-sm text-muted-foreground">
+            {m.side ? `Hoje, ${regardText(m.side, characters)}. ` : ""}Só o mestre vê o lado. A mesa
+            descobre a simpatia ao tentar Convencer.
+          </p>
         </section>
       )}
 

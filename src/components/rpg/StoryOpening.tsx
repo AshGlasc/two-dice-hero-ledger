@@ -54,14 +54,22 @@ export function StoryOpening() {
       return;
     void run(async () => {
       const [monsters, dilemmas] = await Promise.all([
-        supabase.from("monsters").select("name"),
+        supabase.from("monsters").select("*"),
         supabase.from("dilemmas").select("situation"),
       ]);
       failed("Não foi possível ler o bestiário", monsters.error);
       failed("Não foi possível ler os dilemas", dilemmas.error);
       try {
-        for (const row of openingCast())
-          if (!monsters.data?.some((m) => m.name === row.name)) await insertMonster(row);
+        for (const row of openingCast()) {
+          const old = monsters.data?.find((m) => m.name === row.name);
+          if (!old) await insertMonster(row);
+          // Elenco criado antes da migração 0040 nasceu sem lado.
+          else if (row.side && old.side === "")
+            failed(
+              "O lado do elenco não foi gravado",
+              (await supabase.from("monsters").update({ side: row.side }).eq("id", old.id)).error,
+            );
+        }
         if (!dilemmas.data?.some((d) => d.situation === OPENING_SITUATION))
           failed(
             "O dilema não foi guardado",

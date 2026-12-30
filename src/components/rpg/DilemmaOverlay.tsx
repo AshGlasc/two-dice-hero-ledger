@@ -118,6 +118,7 @@ function PlayerDilemmas({ characterId }: { characterId: string }) {
               result={outcome}
               shared={result.character_id === null}
               itemStatus={result.item_status}
+              vote={parseOptions(result.options).find((o) => o.id === myVote(result.id)?.option_id)}
             />
           )}
           <DialogFooter>
@@ -200,6 +201,7 @@ function DecisionDialog({
       void qc.invalidateQueries({ queryKey: ["dilemmas"] });
       void qc.invalidateQueries({ queryKey: ["dilemma_votes"] });
       void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
+      void qc.invalidateQueries({ queryKey: ["characters"] });
     }
   };
 

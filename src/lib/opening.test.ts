@@ -71,6 +71,12 @@ describe("abertura no bar", () => {
         /ADB|câmara|irmão|queimar|Kalimantan|Executivo|Soldado da|quando mente/,
       );
   });
+  it("cada opção puxa para um lado diferente, sem contar isso aos jogadores", () => {
+    const d = openingDilemma();
+    const sides = parseOptions(d.options).map((o) => parseOutcome(d.outcomes, o.id).side);
+    expect([...sides].sort()).toEqual(["ianque", "neutro", "sov"]);
+    expect(JSON.stringify(d.options)).not.toMatch(/side|sov|ianque/);
+  });
   it("o dilema é válido e nasce como rascunho", () => {
     const d = openingDilemma();
     const options = parseOptions(d.options);

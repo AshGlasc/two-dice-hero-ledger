@@ -1,16 +1,16 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert } from "@/integrations/supabase/types";
 
-/** Cria um monstro. Antes da migração 0039 o tipo e os traços não têm coluna: grava sem eles. */
-export async function insertMonster({ nature, traits, ...row }: TablesInsert<"monsters">) {
-  const typed = {
-    ...row,
-    ...(nature === undefined ? {} : { nature }),
-    ...(traits === undefined ? {} : { traits }),
-  };
-  let made = await supabase.from("monsters").insert(typed).select("*").single();
-  if (made.error?.code === "PGRST204")
-    made = await supabase.from("monsters").insert(row).select("*").single();
-  if (made.error) throw new Error(made.error.message);
-  return made.data;
+/** Cria um monstro. Coluna de migração ainda não aplicada (0039: tipo e traços; 0040: lado) fica de fora. */
+export async function insertMonster(row: TablesInsert<"monsters">) {
+  const rest = { ...row };
+  for (;;) {
+    const { data, error } = await supabase.from("monsters").insert(rest).select("*").single();
+    if (!error) return data;
+    const missing = (["side", "nature", "traits"] as const).find(
+      (key) => key in rest && error.message.includes(`'${key}'`),
+    );
+    if (error.code !== "PGRST204" || !missing) throw new Error(error.message);
+    delete rest[missing];
+  }
 }

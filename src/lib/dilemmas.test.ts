@@ -28,6 +28,9 @@ describe("dilemas", () => {
     expect(parseOutcome({ a: { money: -5, mark: "sim" } }, "a")).toMatchObject({ money: 0, mark: false });
     expect(parseOutcome(null, "a").price).toBe("");
     expect(parseResult(null)).toBeNull();
+    expect(parseResult({ text: "x" })?.sides).toEqual({});
+    expect(parseResult({ sides: { a: "sov", b: "lixo" } })?.sides).toEqual({ a: "sov" });
+    expect(parseOutcome({ a: { side: "lixo" } }, "a").side).toBe("");
   });
 
   it("dilema individual não aparece para os outros", () => {
