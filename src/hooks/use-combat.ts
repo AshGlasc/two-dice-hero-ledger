@@ -55,6 +55,9 @@ export function useCombat() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("combatants").delete().eq("id", id);
       if (error) throw error;
+      // Sem permissão, o banco apaga zero linhas sem reclamar: conferir se saiu mesmo.
+      const { data: still } = await supabase.from("combatants").select("id").eq("id", id);
+      if (still?.length) throw new Error("O banco não deixou remover.");
     },
     onMutate: (id) =>
       patchCache((old) => ({
@@ -97,10 +100,17 @@ export function useCombat() {
 
   const setState = useMutation({
     mutationFn: async (patch: StatePatch) => {
-      const { error } = await supabase
+      const row = { ...patch, updated_at: new Date().toISOString() };
+      const { data, error } = await supabase
         .from("combat_state")
-        .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() });
+        .update(row)
+        .eq("id", 1)
+        .select("id");
       if (error) throw error;
+      if (data.length) return;
+      // Banco novo, ainda sem a linha: só o mestre cria. Para o jogador, vira erro à vista.
+      const created = await supabase.from("combat_state").upsert({ id: 1, ...row });
+      if (created.error) throw created.error;
     },
     onMutate: (patch) => patchCache((old) => ({ ...old, state: { ...old.state, ...patch } })),
     onError: fail("Não foi possível atualizar o combate."),

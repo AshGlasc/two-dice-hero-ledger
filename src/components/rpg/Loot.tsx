@@ -13,15 +13,12 @@ import {
 } from "@/components/ui/dialog";
 import { appSettingsQuery } from "@/lib/difficulty";
 import type { CatalogItemRow } from "@/lib/give-item";
-import { newEntry } from "@/lib/loot";
+import { entryName, newEntry } from "@/lib/loot";
 import type { ChestEntry } from "@/lib/passives";
 import { parseChestItems } from "@/lib/passives";
 import { formatMoney } from "@/lib/phone";
 import { catalogQuery } from "@/lib/rpg-queries";
 import { canDeliver, fungusUnlocked } from "@/lib/weapon-mods";
-
-export const entryName = (entry: ChestEntry) =>
-  entry.money ? `${formatMoney(entry.money)} rupias` : entry.name;
 
 /** Lista do que um NPC carrega, com o seletor para acrescentar. Só o mestre vê. */
 function LootList({

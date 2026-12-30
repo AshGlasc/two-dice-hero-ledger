@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { MasterAudioSection } from "@/components/rpg/MasterAudioSection";
 import { BackupSection } from "@/components/rpg/BackupSection";
-import { StoryOpening } from "@/components/rpg/StoryOpening";
+import { Scenes } from "@/components/rpg/Scenes";
 import { NpcGenerator } from "@/components/rpg/NpcGenerator";
 import { MasterEye } from "@/components/rpg/Eye";
 import { DilemmaSection } from "@/components/rpg/DilemmaSection";
@@ -179,7 +179,7 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
 
       <MasterFungus />
 
-      <StoryOpening />
+      <Scenes />
 
       <DilemmaSection characters={group.characters} />
 

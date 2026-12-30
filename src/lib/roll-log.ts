@@ -74,7 +74,7 @@ export async function logRolls(
       ...(e.masterBonus !== undefined ? { masterBonus: e.masterBonus } : {}),
     });
   }
-  const { data, error } = await supabase
+  const insert = supabase
     .from("rolls")
     .insert(
       entries.map((e) => {
@@ -96,8 +96,9 @@ export async function logRolls(
           hidden,
         };
       }),
-    )
-    .select("*");
+    );
+  // Oculta: o jogador não pode ler de volta, e pedir a leitura faria o banco recusar a gravação.
+  const { data, error } = await (hidden ? insert : insert.select("*"));
   if (error) {
     console.error(error);
     return;

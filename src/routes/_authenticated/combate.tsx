@@ -43,7 +43,8 @@ import {
 import { fxKindFor, playAttackFx, readFx, type AttackFx } from "@/lib/attack-fx";
 import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
-import { entryName, NpcLootDialog } from "@/components/rpg/Loot";
+import { NpcLootDialog } from "@/components/rpg/Loot";
+import { SceneBar } from "@/components/rpg/Scenes";
 import { giveCatalogItem } from "@/lib/give-item";
 import {
   afterTry,
@@ -68,7 +69,7 @@ import { fungalEffectOf, fungalWasteText, infectionOf, isFungusFree } from "@/li
 import { applyFungalItem, reviveHost } from "@/lib/infection-actions";
 import { addSequela, changeSanity } from "@/lib/sanity-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
-import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
+import { BAG_ICON, changeLoot, deliverEntry, entryName, hasLoot, lootOf, lootWarning, newEntry } from "@/lib/loot";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
@@ -320,6 +321,8 @@ function CombatPage() {
   } | null>(null);
 
   // Módulo 3 & 4: Teatro da Mente, Condições Post-it, Presença Perturbadora
+  /** Cena montada: o mapa recomeça, sem o rascunho do desenho anterior. */
+  const [mounted, setMounted] = useState(0);
   const [viewMode, setViewMode] = useState<"grid" | "theater">("grid");
   const [combatMapTab, setCombatMapTab] = useState<"tactical" | "regional">("tactical");
   const [theaterBackgroundDialogOpen, setTheaterBackgroundDialogOpen] = useState(false);
@@ -2231,18 +2234,6 @@ function CombatPage() {
 
   const npcSheetOf = (x: Combatant) => monsters.find((m) => m.id === x.monster_id);
 
-  /** Itens que só existem na mão de um NPC em cena somem com ele: avisa antes. */
-  const lootWarning = (leaving: Combatant[]) => {
-    const lost = leaving.flatMap((x) =>
-      x.kind === "monster" && x.loot != null
-        ? parseChestItems(x.loot).map((e) => `${entryName(e)} (${x.name})`)
-        : [],
-    );
-    return lost.length
-      ? `\n\nVai sumir junto o que NPCs pegaram ou ainda carregam: ${lost.join(", ")}. Para guardar, cancele e solte no chão pelo botão Pertences.`
-      : "";
-  };
-
   /** NPC guarda um item do chão entre os pertences dele. */
   const npcPickup = async (item: (typeof mapItems)[number], npc: Combatant) => {
     if (item.is_chest) return;
@@ -3012,6 +3003,7 @@ function CombatPage() {
                   </>
                 )}
               </Button>
+              <SceneBar onMounted={() => setMounted((n) => n + 1)} />
               <Button
                 size="sm"
                 variant="outline"
@@ -3350,6 +3342,7 @@ function CombatPage() {
                   </div>
                 ) : (
                   <BattleMap
+                    key={mounted}
                     map={map}
                     tokens={tokens}
                     combatActive={state.active}

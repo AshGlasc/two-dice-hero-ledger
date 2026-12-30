@@ -12,8 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fileToSmallImage } from "@/lib/image";
-import { entryName } from "@/components/rpg/Loot";
-import { BAG_ICON } from "@/lib/loot";
+import { BAG_ICON, entryName } from "@/lib/loot";
 import type { CatalogItemRow } from "@/lib/give-item";
 import type { ChestEntry } from "@/lib/passives";
 import type { BattleMapItem } from "@/lib/rpg-queries";

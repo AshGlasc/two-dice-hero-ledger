@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { giveCatalogItem, type CatalogItemRow } from "@/lib/give-item";
 import { parseChestItems, type ChestEntry } from "@/lib/passives";
+import { formatMoney } from "@/lib/phone";
 
 /** Ícone da bolsa que o banco cria quando um NPC cai (migração 0036). */
 export const BAG_ICON = "🎒";
@@ -23,6 +24,21 @@ export function sheetLoot(npc: NpcSheet | null | undefined): ChestEntry[] {
 /** O que este NPC tem agora. Sem lista própria, vale a da ficha. */
 export const lootOf = (x: { loot?: unknown }, npc: NpcSheet | null | undefined) =>
   x.loot == null ? sheetLoot(npc) : parseChestItems(x.loot);
+
+export const entryName = (entry: ChestEntry) =>
+  entry.money ? `${formatMoney(entry.money)} rupias` : entry.name;
+
+/** Aviso para quando NPCs saem de cena levando o que pegaram. Vazio = nada se perde. */
+export function lootWarning(leaving: { kind: string; name: string; loot?: unknown }[]) {
+  const lost = leaving.flatMap((x) =>
+    x.kind === "monster" && x.loot != null
+      ? parseChestItems(x.loot).map((e) => `${entryName(e)} (${x.name})`)
+      : [],
+  );
+  return lost.length
+    ? `\n\nVai sumir junto o que NPCs pegaram ou ainda carregam: ${lost.join(", ")}. Para guardar, cancele e solte no chão pelo botão Pertences.`
+    : "";
+}
 
 const ATTEMPTS = 5;
 

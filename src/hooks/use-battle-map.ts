@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,13 @@ const KEY = ["battle_map"];
 let lastSave = 0;
 /** Este aparelho salvou o mapa há pouco? Então avisos ao vivo podem ser ecos de uma versão velha. */
 export const savedMapRecently = () => Date.now() - lastSave < 15_000;
+
+/** O mapa mudou no banco por outro caminho (montar cena): a tela mostra o novo e ignora ecos velhos. */
+export function mapSavedElsewhere(qc: QueryClient, patch: MapPatch) {
+  lastSave = Date.now();
+  void qc.cancelQueries({ queryKey: KEY });
+  qc.setQueryData<BattleMap>(KEY, (old) => (old ? { ...old, ...patch } : old));
+}
 
 export function useBattleMap() {
   const qc = useQueryClient();

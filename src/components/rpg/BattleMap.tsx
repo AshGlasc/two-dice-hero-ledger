@@ -448,7 +448,8 @@ export function BattleMap({
       const { error } = await supabase
         .from("battle_map_items")
         .delete()
-        .neq("id", "00000000-0000-0000-0000-000000000000");
+        // Arma derrubada é da ficha de alguém: fica no chão.
+        .is("weapon_id", null);
       if (error) throw error;
     } catch (error) {
       setClearingScene(false);

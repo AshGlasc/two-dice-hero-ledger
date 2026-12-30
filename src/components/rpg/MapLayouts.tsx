@@ -8,6 +8,7 @@ import { useBattleMap } from "@/hooks/use-battle-map";
 import { supabase } from "@/integrations/supabase/client";
 import type { Fog, Terrain, TileImages } from "@/lib/combat";
 import type { Json } from "@/integrations/supabase/types";
+import { bareItems } from "@/lib/scenes";
 import { battleMapItemsQuery, mapLayoutsQuery, type BattleMap } from "@/lib/rpg-queries";
 
 /** Salvar e carregar cenários prontos do mapa (Bar, Beco, Esgoto…). */
@@ -21,7 +22,8 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
     const name = prompt("Nome do layout (ex.: Bar, Beco, Esgoto):")?.trim();
     if (!name) return;
     const { data: current } = await supabase.from("battle_map_items").select("*");
-    const items = (current ?? []).map(({ id: _id, created_at: _c, ...rest }) => rest);
+    // Arma derrubada fica de fora: ela é da ficha de alguém.
+    const items = bareItems(current);
     const { error } = await supabase.from("map_layouts").insert({
       items: items as unknown as NonNullable<Json>,
       name,
@@ -45,20 +47,19 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
     const l = layouts.find((x) => x.id === pick);
     if (!l) return;
     if (!confirm(`Trocar o mapa atual por "${l.name}"? Baús, itens e pontos de investigação atuais serão trocados pelos do layout.`)) return;
-    const saved = Array.isArray(l.items) ? (l.items as Record<string, unknown>[]) : [];
     const { error: delError } = await supabase
       .from("battle_map_items")
       .delete()
-      .not("id", "is", null);
+      .is("weapon_id", null);
     if (delError) {
       toast.error("Não foi possível limpar os itens do mapa.");
       return;
     }
-    if (saved.length) {
-      const rows = saved.map(({ id: _id, created_at: _c, ...rest }) => rest);
+    const rows = bareItems(l.items);
+    if (rows.length) {
       const { error } = await supabase
         .from("battle_map_items")
-        .insert(rows as never);
+        .insert(rows);
       if (error) toast.error(`Alguns itens não voltaram: ${error.message}`);
     }
     qc.invalidateQueries({ queryKey: battleMapItemsQuery.queryKey });
@@ -77,7 +78,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
 
   const remove = async () => {
     const l = layouts.find((x) => x.id === pick);
-    if (!l || !confirm(`Apagar o layout "${l.name}"?`)) return;
+    if (!l || !confirm(`Apagar o layout "${l.name}"?${l.scene ? " A cena inteira do Painel do mestre some junto." : ""}`)) return;
     const { error } = await supabase.from("map_layouts").delete().eq("id", l.id);
     if (error) {
       toast.error("Não foi possível apagar.");
@@ -94,7 +95,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
         <Save /> Salvar layout
       </Button>
       <select
-        className="h-8 rounded-md border border-border bg-card px-2 text-sm"
+        className="h-8 min-w-0 max-w-full rounded-md border border-border bg-card px-2 text-sm"
         value={pick}
         onChange={(e) => setPick(e.target.value)}
         aria-label="Layout salvo"
@@ -102,7 +103,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
         <option value="">{layouts.length ? "Layout" : "Nenhum salvo"}</option>
         {layouts.map((l) => (
           <option key={l.id} value={l.id}>
-            {l.name} ({l.cols}×{l.rows})
+            {l.name} ({l.cols}×{l.rows}){l.scene ? " · cena" : ""}
           </option>
         ))}
       </select>
