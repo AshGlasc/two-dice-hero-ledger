@@ -930,7 +930,6 @@ export type Database = {
           items: NonNullable<Json>
           name: string
           rows: number
-          scene: Json | null
           terrain: NonNullable<Json>
           tile_images: NonNullable<Json>
         }
@@ -945,7 +944,6 @@ export type Database = {
           items?: NonNullable<Json>
           name: string
           rows?: number
-          scene?: Json | null
           terrain?: NonNullable<Json>
           tile_images?: NonNullable<Json>
         }
@@ -959,7 +957,6 @@ export type Database = {
           items?: NonNullable<Json>
           name?: string
           rows?: number
-          scene?: Json | null
           terrain?: NonNullable<Json>
           tile_images?: NonNullable<Json>
         }
@@ -1523,17 +1520,6 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
-      }
-      mount_scene: {
-        Args: {
-          _dilemmas: Json
-          _items: Json
-          _map: Json
-          _moves: Json
-          _npcs: Json
-          _weapon_moves: Json
-        }
-        Returns: undefined
       }
       transfer_money: {
         Args: { _amount: number; _from: string; _note?: string; _to: string }
