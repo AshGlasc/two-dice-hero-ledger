@@ -316,6 +316,13 @@
       "when": 1798654100000,
       "tag": "0044_player_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798659399469,
+      "tag": "0045_migracoes_43_e_44",
+      "breakpoints": true
     }
   ]
 }
