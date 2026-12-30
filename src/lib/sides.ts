@@ -14,6 +14,11 @@ export const REGARD_BONUS = 2;
 export const asSide = (raw: unknown): SideKey | "" => SIDES.find((s) => s.key === raw)?.key ?? "";
 export const sideInfo = (raw: unknown) => SIDES.find((s) => s.key === raw) ?? null;
 
+/** O lado que a mesa pode ver: só o que o mestre deixou aparente (coluna da migração 0041). */
+export const openSide = (
+  npc: { side?: unknown; side_open?: unknown } | null | undefined,
+): SideKey | "" => (npc?.side_open === true ? asSide(npc.side) : "");
+
 export const hasSides = (row: object | null | undefined) => !!row && "sides" in row;
 
 export function sidesOf(row: { sides?: unknown } | null | undefined): SideCount {

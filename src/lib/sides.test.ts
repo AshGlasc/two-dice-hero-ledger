@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { groupSides, leadingSide, regard, regardFor, sidesOf, sideText } from "@/lib/sides";
+import {
+  groupSides,
+  leadingSide,
+  openSide,
+  regard,
+  regardFor,
+  sidesOf,
+  sideText,
+} from "@/lib/sides";
 
 describe("lados", () => {
   it("o lado é o de mais escolhas; empate divide", () => {
@@ -12,6 +20,14 @@ describe("lados", () => {
       ianque: 0,
       neutro: 1,
     });
+  });
+  it("a mesa só vê o lado aparente", () => {
+    expect(openSide({ side: "ianque", side_open: true })).toBe("ianque");
+    expect(openSide({ side: "ianque", side_open: false })).toBe("");
+    // Antes da migração 0041 a coluna não existe.
+    expect(openSide({ side: "ianque" })).toBe("");
+    expect(openSide({ side: "", side_open: true })).toBe("");
+    expect(openSide(undefined)).toBe("");
   });
   it("o grupo soma todos", () => {
     expect(groupSides([{ sides: { sov: 1 } }, { sides: { sov: 1, neutro: 3 } }, {}])).toEqual({

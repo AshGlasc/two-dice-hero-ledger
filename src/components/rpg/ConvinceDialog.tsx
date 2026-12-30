@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import type { AttackTarget } from "@/components/rpg/AttackDialog";
+import { SideTag } from "@/components/rpg/Sides";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,7 +74,10 @@ export function ConvinceDialog({
                   tone={target.tone}
                   className="size-8 text-[10px]"
                 />
-                <span className="flex-1 text-left">{target.name}</span>
+                <span className="min-w-0 flex-1 whitespace-normal text-left [overflow-wrap:anywhere]">
+                  {target.name}
+                  <SideTag side={target.side} className="ml-2" />
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {target.distance === null ? "sem posição" : `${target.distance} ${target.distance === 1 ? "casa" : "casas"}`}
                 </span>

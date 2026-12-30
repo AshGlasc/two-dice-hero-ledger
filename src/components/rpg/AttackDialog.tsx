@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import type { SideKey } from "@/lib/sides";
 import { coverCounts } from "@/lib/cover";
 import { defaultAttack } from "@/lib/act";
 import type { AttackOption } from "@/lib/combat";
@@ -27,6 +28,8 @@ export type AttackTarget = {
   avatar: string;
   tone: "player" | "monster";
   distance: number | null;
+  /** Lado aparente do NPC, se o mestre deixou a mesa ver. */
+  side?: SideKey | "";
   /** Defesa a mais contra tiro, pela cobertura. */
   cover?: number;
   bodyTargets?: { target: BodyTarget; label: string }[];

@@ -20,6 +20,8 @@ import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import type { TablesInsert } from "@/integrations/supabase/types";
+import { SideTag } from "@/components/rpg/Sides";
+import { openSide } from "@/lib/sides";
 import { READY_INFECTED } from "@/lib/infected";
 import { cn } from "@/lib/utils";
 import { monsterBodyLabel } from "@/lib/monster-body";
@@ -252,6 +254,7 @@ function BestiaryPage() {
                       {monsterBodyLabel(m.body_type ?? "human")} · {m.body_parts?.length ?? 0}{" "}
                       partes
                     </p>
+                    <SideTag side={openSide(m)} className="mt-1" />
                   </div>
                 </div>
                 <div className="flex items-center justify-between">

@@ -12,9 +12,11 @@ import { MoneyField } from "@/components/rpg/MoneyField";
 import { MonsterNaturePicker, MonsterTraitList } from "@/components/rpg/MonsterNature";
 import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
 import { MonsterAttacksSection } from "@/components/rpg/MonsterAttacksSection";
-import { regardText, SidePicker } from "@/components/rpg/Sides";
+import { regardText, SidePicker, SideTag } from "@/components/rpg/Sides";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { openSide } from "@/lib/sides";
 import { isNpc, publicDescription } from "@/lib/npc-generator";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
@@ -168,6 +170,7 @@ function MonsterPage() {
             onSave={(v) => save({ former_life: v })}
             className="px-1 italic"
           />
+          <SideTag side={openSide(m)} className="px-1" />
           {/* O que ele tem no bolso só aparece quando a bolsa cai. */}
           {isMaster && (
             <MoneyField
@@ -204,10 +207,25 @@ function MonsterPage() {
       {isMaster && "side" in m && (
         <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
           <h2 className="text-xl font-bold uppercase">Lado</h2>
-          <SidePicker value={m.side} onChange={(side) => save({ side })} />
+          <SidePicker value={m.side} onChange={(side) =>
+              // Sem lado não há o que mostrar: o próximo lado começa em segredo.
+              save({ side, ...(!side && "side_open" in m ? { side_open: false } : {}) })
+            }
+          />
+          {m.side && "side_open" in m && (
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 font-semibold">
+              <Switch
+                checked={m.side_open}
+                onCheckedChange={(side_open) => save({ side_open })}
+              />
+              Lado aparente
+            </label>
+          )}
           <p className="text-sm text-muted-foreground">
-            {m.side ? `Hoje, ${regardText(m.side, characters)}. ` : ""}Só o mestre vê o lado. A mesa
-            descobre a simpatia ao tentar Convencer.
+            {m.side ? `Hoje, ${regardText(m.side, characters)}. ` : ""}
+            {openSide(m)
+              ? "A mesa vê o lado no Bestiário, na luta e em Convencer."
+              : "Só o mestre vê o lado. A mesa descobre a simpatia ao tentar Convencer."}
           </p>
         </section>
       )}

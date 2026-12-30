@@ -998,6 +998,7 @@ export type Database = {
           name: string
           nature: string
           side: string
+          side_open: boolean
           psique: number
           traits: string[]
         }
@@ -1027,6 +1028,7 @@ export type Database = {
           name: string
           nature?: string
           side?: string
+          side_open?: boolean
           psique?: number
           traits?: string[]
         }
@@ -1056,6 +1058,7 @@ export type Database = {
           name?: string
           nature?: string
           side?: string
+          side_open?: boolean
           psique?: number
           traits?: string[]
         }

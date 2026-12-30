@@ -12,6 +12,7 @@ import {
   groupSides,
   hasSides,
   leadingSide,
+  openSide,
   regard,
   REGARD_BONUS,
   sideInfo,
@@ -223,6 +224,7 @@ export function MasterSides({ characters }: { characters: Character[] }) {
                     {m.name}
                   </Link>
                   <SideTag side={m.side} />
+                  {openSide(m) && <span className="text-muted-foreground">(aparente)</span>}
                   <span
                     className={
                       m.feels > 0

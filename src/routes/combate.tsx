@@ -72,6 +72,7 @@ import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
+import { SideTag } from "@/components/rpg/Sides";
 import { ConvinceDialog } from "@/components/rpg/ConvinceDialog";
 import { QuickRollPanel } from "@/components/rpg/QuickRollPanel";
 import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
@@ -196,7 +197,7 @@ import {
   type BattleMapItem,
 } from "@/lib/rpg-queries";
 import { BODY_PARTS, DIFFICULTIES, roll2d6, rollD6 } from "@/lib/skills";
-import { REGARD_BONUS, regardFor } from "@/lib/sides";
+import { openSide, REGARD_BONUS, regardFor } from "@/lib/sides";
 import { cn } from "@/lib/utils";
 import {
   characterWounds,
@@ -983,6 +984,7 @@ function CombatPage() {
         avatar: avatarOf(target),
         tone: target.kind === "monster" ? "monster" : "player",
         distance: distanceBetween(x, target),
+        side: openSide(monsterOf(target)),
       }));
 
   // Condições em post-it
@@ -3528,6 +3530,7 @@ function CombatPage() {
                             .filter(Boolean)
                             .join(" · ") || (knowsNumbers(x) ? `Def ${x.defense}` : "")}
                         </span>
+                        <SideTag side={openSide(monsterOf(x))} className="text-xs" />
                       </span>
                       <span className="text-sm font-bold tabular-nums">
                         {knowsNumbers(x)
@@ -3656,6 +3659,7 @@ function CombatPage() {
                     </Button>
                   )}
                 </div>
+                <SideTag side={openSide(monsterOf(x))} className="mt-1" />
                 {/* PV e condições à mão: só o mestre. Jogador só vê; o PV muda pelos ataques e esquivas. */}
                 {!isMaster ? (
                   <div className="mt-2 flex items-center gap-2">
