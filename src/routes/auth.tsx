@@ -3,6 +3,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { PinLoginDialog } from "@/components/rpg/CharacterPinDialogs";
+import { NewCharacterDialog } from "@/components/rpg/NewCharacterDialog";
 import { MasterLockScreen } from "@/components/rpg/MasterLockScreen";
 import { supabase } from "@/integrations/supabase/client";
 import { getPinAccessOptions } from "@/lib/pin-auth.functions";
@@ -11,7 +12,11 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
-    if (data.user) throw redirect({ to: "/" });
+    if (!data.user) return;
+    // Conta de jogador vai direto para a ficha dela (e-mail montado em pin-auth.server.ts).
+    const id = /^character-(.+)@eco-caidos\.local$/.exec(data.user.email ?? "")?.[1];
+    if (id) throw redirect({ to: "/personagem/$id", params: { id } });
+    throw redirect({ to: "/" });
   },
   head: () => ({
     meta: [
@@ -40,10 +45,11 @@ function AuthPage() {
         <p className="label-caps text-primary">Mesa protegida</p>
         <h1 className="mt-2 font-display text-5xl font-bold uppercase">Eco dos Caídos</h1>
         <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-          Entrar com o PIN do personagem ou abrir os bastidores com o PIN do mestre.
+          Personagem novo, retorno com o PIN da ficha ou bastidores com o PIN do mestre.
         </p>
       </header>
-      <div className="mb-6 flex justify-center">
+      <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
+        <NewCharacterDialog withPin />
         <PinLoginDialog characters={options?.characters ?? []} />
       </div>
       <MasterLockScreen onSuccess={() => void navigate({ to: "/" })} />

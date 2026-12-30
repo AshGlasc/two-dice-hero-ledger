@@ -39,6 +39,8 @@ export function PinLoginDialog({ characters }: { characters: CharacterLoginOptio
     mutationFn: async ({ characterId, pin: value }: { characterId: string; pin: string }) => {
       const result = await login({ data: { characterId, pin: value } });
       if (!result.success) throw new Error(result.error);
+      // Antes da sessão: abrir a sessão já troca de tela, e a tela nova precisa saber de quem é.
+      if (result.characterId) setPlayerCharacterId(result.characterId);
       const { error } = await supabase.auth.setSession({
         access_token: result.session.accessToken,
         refresh_token: result.session.refreshToken,
@@ -76,7 +78,7 @@ export function PinLoginDialog({ characters }: { characters: CharacterLoginOptio
         </DialogHeader>
         {withPin.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nenhum personagem com PIN. O PIN nasce na ficha, no aparelho onde ela foi criada.
+            Nenhum personagem com PIN. O PIN nasce junto com a ficha, em Novo personagem.
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-3">

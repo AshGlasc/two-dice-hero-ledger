@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { PLAYER_ATTRIBUTE_MAX } from "@/lib/progression";
+import { ATTRIBUTE_MIN } from "@/lib/skills";
 import type { PinAuthResult, PinAccessOptions } from "./pin-auth.types";
 
 const pinSchema = z.string().trim().min(3).max(128);
@@ -39,6 +41,29 @@ export const loginCharacterWithPin = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<PinAuthResult> => {
     const { loginCharacter } = await import("./pin-auth.server");
     return loginCharacter(data.characterId, data.pin);
+  });
+
+const attribute = z.number().int().min(ATTRIBUTE_MIN).max(PLAYER_ATTRIBUTE_MAX);
+
+export const createCharacterWithPin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      name: z.string().trim().min(1).max(80),
+      playerName: z.string().trim().max(80),
+      concept: z.string().trim().max(200),
+      attributes: z.object({
+        intelecto: attribute,
+        psique: attribute,
+        fisico: attribute,
+        motor: attribute,
+      }),
+      noFungus: z.boolean(),
+      pin: pinSchema,
+    }),
+  )
+  .handler(async ({ data }): Promise<PinAuthResult> => {
+    const { createCharacter } = await import("./pin-auth.server");
+    return createCharacter(data);
   });
 
 export const setCharacterPin = createServerFn({ method: "POST" })

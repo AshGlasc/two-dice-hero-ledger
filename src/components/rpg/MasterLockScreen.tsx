@@ -223,13 +223,14 @@ export function MasterLockScreen({ onSuccess }: { onSuccess?: () => void } = {})
           </Button>
         </form>
 
-        <div className="mt-6 flex justify-center border-t border-border/40 pt-4">
+        {/* Na tela de entrada (onSuccess) não há para onde voltar. */}
+        {!onSuccess && <div className="mt-6 flex justify-center border-t border-border/40 pt-4">
           <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
             <Link to="/">
               <ArrowLeft className="mr-2 size-4" /> Voltar para o início
             </Link>
           </Button>
-        </div>
+        </div>}
       </div>
     </div>
   );

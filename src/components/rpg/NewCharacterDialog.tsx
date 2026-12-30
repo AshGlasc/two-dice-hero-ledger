@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Crown, Lock, User, UserPlus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Stepper } from "@/components/rpg/Stepper";
@@ -21,11 +22,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { SANITY_MAX_FREE } from "@/lib/sanity";
 import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { hasInfection } from "@/lib/infection";
+import { createCharacterWithPin } from "@/lib/pin-auth.functions";
 import { checkCanCreateCharacter, setPlayerCharacterId } from "@/lib/player-character";
 import { charactersQuery } from "@/lib/rpg-queries";
 import { ATTRIBUTES, ATTRIBUTE_MIN, type AttributeKey } from "@/lib/skills";
 import { ATTRIBUTE_POOL, attributeMaxFor, attributePoolUsed } from "@/lib/progression";
 import { cn } from "@/lib/utils";
+
+/** Mensagem do servidor, pronta para a tela. */
+class EntryError extends Error {}
 
 const START: Record<AttributeKey, number> = { intelecto: 2, psique: 2, fisico: 2, motor: 2 };
 const INDONESIAN_NAME_SUGGESTIONS = [
@@ -54,7 +59,10 @@ const FUNGUS_CHOICES = [
   },
 ];
 
-export function NewCharacterDialog() {
+/** `withPin`: na tela de entrada, quem ainda não tem ficha cria uma já com PIN e entra com ela. */
+export function NewCharacterDialog({ withPin = false }: { withPin?: boolean }) {
+  const [pin, setPin] = useState("");
+  const createWithPin = useServerFn(createCharacterWithPin);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [player, setPlayer] = useState("");
@@ -65,20 +73,65 @@ export function NewCharacterDialog() {
   const navigate = useNavigate();
 
   const { isMaster } = useMasterAuth();
-  const { data: characters = [] } = useQuery(charactersQuery);
+  const { data: characters = [] } = useQuery({ ...charactersQuery, enabled: !withPin });
   // Antes da migração 0038 a escolha não tem onde ser gravada.
   const { data: columnReady = false } = useQuery({
     queryKey: ["fungus-column"],
-    enabled: open && characters.length === 0,
+    enabled: open && !withPin && characters.length === 0,
     queryFn: async () =>
       !(await supabase.from("characters").select("fungus").limit(1)).error,
   });
   const canChooseFungus =
-    characters.length > 0 ? characters.every(hasInfection) : columnReady;
-  const check = checkCanCreateCharacter(characters, isMaster);
+    withPin ||
+    (characters.length > 0 ? characters.every(hasInfection) : columnReady);
+  const check: ReturnType<typeof checkCanCreateCharacter> = withPin
+    ? { allowed: true }
+    : checkCanCreateCharacter(characters, isMaster);
 
+  const reset = () => {
+    setOpen(false);
+    setName("");
+    setPlayer("");
+    setConcept("");
+    setAttrs(START);
+    setFungusFree(false);
+    setPin("");
+  };
+  /** Trava na hora: dois cliques no mesmo instante não criam duas fichas. */
+  const sending = useRef(false);
   const create = useMutation({
+    onSettled: () => {
+      sending.current = false;
+    },
     mutationFn: async () => {
+      if (withPin) {
+        const result = await createWithPin({
+          data: {
+            name: name.trim(),
+            playerName: player.trim(),
+            concept: concept.trim(),
+            attributes: attrs,
+            noFungus: fungusFree,
+            pin: pin.trim(),
+          },
+        });
+        if (!result.success) {
+          // A ficha já existe: outro envio do formulário criaria uma segunda.
+          if (result.characterId) reset();
+          throw new EntryError(result.error);
+        }
+        // Antes da sessão: abrir a sessão já troca de tela, e a tela nova precisa saber de quem é.
+        if (result.characterId) setPlayerCharacterId(result.characterId);
+        const { error } = await supabase.auth.setSession({
+          access_token: result.session.accessToken,
+          refresh_token: result.session.refreshToken,
+        });
+        if (error || !result.characterId) {
+          reset();
+          throw new EntryError("Ficha criada. Falta entrar: botão Entrar com PIN.");
+        }
+        return result.characterId;
+      }
       const { data, error } = await supabase
         .from("characters")
         .insert({
@@ -103,23 +156,21 @@ export function NewCharacterDialog() {
       }
       await qc.invalidateQueries({ queryKey: ["characters"] });
       qc.invalidateQueries({ queryKey: ["group"] });
-      setOpen(false);
-      setName("");
-      setPlayer("");
-      setConcept("");
-      setAttrs(START);
-      setFungusFree(false);
+      reset();
       navigate({ to: "/personagem/$id", params: { id } });
     },
     onError: (e) => {
       console.error(e);
-      toast.error("Não foi possível criar o personagem.");
+      toast.error(e instanceof EntryError ? e.message : "Não foi possível criar o personagem.");
+      if (withPin) void qc.invalidateQueries({ queryKey: ["pin-access-options"] });
     },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim()) create.mutate();
+    if (!name.trim() || sending.current) return;
+    sending.current = true;
+    create.mutate();
   };
 
   // Se o jogador comum já possui um personagem ativo
@@ -203,6 +254,7 @@ export function NewCharacterDialog() {
             <span className="label-caps text-muted-foreground">Nome do personagem · Indonésia</span>
             <Input
               value={name}
+              maxLength={80}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Siti Aminah, Budi Santoso, Made Suryani"
               required
@@ -225,13 +277,14 @@ export function NewCharacterDialog() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1.5">
               <span className="label-caps text-muted-foreground">Jogador</span>
-              <Input value={player} onChange={(e) => setPlayer(e.target.value)} />
+              <Input value={player} maxLength={80} onChange={(e) => setPlayer(e.target.value)} />
             </label>
             <label className="block space-y-1.5">
               <span className="label-caps text-muted-foreground">Conceito</span>
               <Input
                 placeholder="Ex.: investigador de Djakarta, ex-estudante de Yogyakarta"
                 value={concept}
+                maxLength={200}
                 onChange={(e) => setConcept(e.target.value)}
               />
             </label>
@@ -290,8 +343,31 @@ export function NewCharacterDialog() {
               </div>
             </fieldset>
           )}
+          {withPin && (
+            <label className="block space-y-1.5">
+              <span className="label-caps text-muted-foreground">PIN do personagem</span>
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                placeholder="Mínimo de 3 números"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                minLength={3}
+                maxLength={128}
+                required
+              />
+              <span className="block text-xs text-muted-foreground">
+                O PIN abre esta ficha em qualquer aparelho. Sem ele, só o mestre libera a entrada.
+              </span>
+            </label>
+          )}
           <DialogFooter>
-            <Button type="submit" variant="paint" disabled={create.isPending || !name.trim()}>
+            <Button
+              type="submit"
+              variant="paint"
+              disabled={create.isPending || !name.trim() || (withPin && pin.trim().length < 3)}
+            >
               Criar ficha
             </Button>
           </DialogFooter>

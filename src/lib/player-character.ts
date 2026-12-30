@@ -63,7 +63,7 @@ export function checkCanCreateCharacter(
     return { allowed: false, existingCharacter: existing };
   }
 
-  // Se o ID salvo não existe mais no banco (foi excluído), libera a criação
-  clearPlayerCharacterId();
+  // Ficha fora da lista: apagada, ou recém-criada e ainda não lida. Libera a criação sem esquecer
+  // de quem é o aparelho: limpar aqui expulsava o jogador da ficha que ele acabou de criar.
   return { allowed: true };
 }
