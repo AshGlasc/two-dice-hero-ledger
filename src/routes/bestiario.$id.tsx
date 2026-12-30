@@ -9,6 +9,7 @@ import { InlineField } from "@/components/rpg/InlineField";
 import { SheetLootSection } from "@/components/rpg/Loot";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
 import { MoneyField } from "@/components/rpg/MoneyField";
+import { MonsterNaturePicker, MonsterTraitList } from "@/components/rpg/MonsterNature";
 import { MonsterBodyEditor } from "@/components/rpg/MonsterBodyEditor";
 import { MonsterAttacksSection } from "@/components/rpg/MonsterAttacksSection";
 import { Stepper } from "@/components/rpg/Stepper";
@@ -20,6 +21,7 @@ import { ATTRIBUTE_THEME } from "@/lib/attribute-theme";
 import { attackOptionsForMonster, MONSTER_LIMITS } from "@/lib/combat";
 import { damageText } from "@/lib/damage";
 import { parseMonsterAttacks, getSkillLabel } from "@/lib/custom-attacks";
+import { hasNature, natureName, withTraits } from "@/lib/monster-nature";
 import { hasLoot } from "@/lib/loot";
 import { logRolls } from "@/lib/roll-log";
 import { charactersQuery, monstersQuery } from "@/lib/rpg-queries";
@@ -177,6 +179,27 @@ function MonsterPage() {
         </div>
       </header>
 
+      {open && hasNature(m) && (
+        <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
+          <h2 className="text-xl font-bold uppercase">Tipo e traços: {natureName(m)}</h2>
+          {isMaster ? (
+            <>
+              <MonsterNaturePicker
+                nature={m.nature}
+                traits={m.traits ?? []}
+                onChange={(nature, traits) => save({ nature, traits })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Os traços somam sozinhos nas lutas. Quem já está em cena mantém o ataque e a defesa
+                com que entrou.
+              </p>
+            </>
+          ) : (
+            <MonsterTraitList nature={m.nature} traits={m.traits ?? []} />
+          )}
+        </section>
+      )}
+
       <section className="rounded-lg border border-border bg-card p-5 shadow-paint">
         <div className="mb-3">
           <h2 className="text-xl font-bold uppercase">Anatomia</h2>
@@ -211,7 +234,7 @@ function MonsterPage() {
       <section className="rounded-lg border border-border bg-card p-5 shadow-paint">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-bold uppercase">Combate</h2>
-          <Button variant="paint" onClick={() => roll("Ataque", m.attack_bonus)}>
+          <Button variant="paint" onClick={() => roll("Ataque", withTraits(m).attack_bonus)}>
             <Swords /> Rolar ataque
           </Button>
         </div>

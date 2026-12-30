@@ -2,7 +2,7 @@ import { ALL_SKILLS } from "@/lib/skills";
 
 /**
  * Nicles Base é o fungo comum, público, que quase todo mundo carrega. Infecção é o Nicles 14:
- * três estágios na ficha, que só tomam o corpo na morte.
+ * contaminação inicial, parcial e total, curáveis; na seguinte o corpo vira monstro.
  */
 type Host = { fungus?: string | null; infection?: number | null };
 
@@ -11,28 +11,35 @@ export const hasInfection = (c: object) => "infection" in c;
 
 export const isFungusFree = (c: Host) => c.fungus === "none";
 
+/** Até a contaminação total o antifúngico ainda cura; depois dela não sobra ninguém para curar. */
 export const INFECTION_MAX = 3;
+export const MONSTER_STAGE = 4;
 
 export const INFECTION_STAGES = [
   {
-    name: "1º estágio",
+    name: "contaminação inicial",
     text: "Exaustão, olheiras e um zumbido que não passa.",
     skills: { vigor: -1 },
   },
   {
-    name: "2º estágio",
+    name: "contaminação parcial",
     text: "Pele cadavérica, hematomas, transe. Cada barulho chama.",
     skills: { vigor: -1, compostura: -1, percepcao: 1 },
   },
   {
-    name: "3º estágio",
+    name: "contaminação total",
     text: "O corpo já não obedece a uma mente só.",
+    skills: { vigor: -2, compostura: -2, percepcao: 1, instinto: 1 },
+  },
+  {
+    name: "monstro",
+    text: "O corpo anda. Quem morava nele, não.",
     skills: { vigor: -2, compostura: -2, percepcao: 1, instinto: 1 },
   },
 ] as const satisfies readonly { name: string; text: string; skills: Record<string, number> }[];
 
 export const infectionOf = (c: Host) =>
-  Math.min(INFECTION_MAX, Math.max(0, Math.floor(c.infection ?? 0)));
+  Math.min(MONSTER_STAGE, Math.max(0, Math.floor(c.infection ?? 0)));
 
 /** Estágio atual, com nome e sintomas; null para quem está limpo. */
 export const infectionStage = (c: Host) => INFECTION_STAGES[infectionOf(c) - 1] ?? null;

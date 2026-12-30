@@ -62,9 +62,10 @@ import {
   type Downed,
 } from "@/lib/downed";
 import { COVER_BONUS, coverBonus, coverCounts } from "@/lib/cover";
-import { infectedMonster } from "@/lib/infected";
+import { isFungal, traitAttack, withTraits } from "@/lib/monster-nature";
+import { raiseInfected } from "@/lib/raise-infected";
 import { fungalEffectOf, fungalWasteText, infectionOf, isFungusFree } from "@/lib/infection";
-import { applyFungalItem } from "@/lib/infection-actions";
+import { applyFungalItem, reviveHost } from "@/lib/infection-actions";
 import { addSequela, changeSanity } from "@/lib/sanity-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
 import { BAG_ICON, changeLoot, deliverEntry, hasLoot, lootOf, newEntry } from "@/lib/loot";
@@ -249,7 +250,9 @@ function CombatPage() {
     combatants: raw.combatants.map(withHp),
   };
   const { data: group } = useSuspenseQuery(combatGroupQuery);
-  const { data: monsters } = useSuspenseQuery(monstersQuery);
+  const { data: monsterSheets } = useSuspenseQuery(monstersQuery);
+  /** Fichas com os traços já somados: toda conta da cena sai daqui. */
+  const monsters = useMemo(() => monsterSheets.map(withTraits), [monsterSheets]);
   const { data: map } = useSuspenseQuery(battleMapQuery);
   const { data: mapItems } = useSuspenseQuery(battleMapItemsQuery);
   /** Bolsa caída não fecha porta nem corredor: dá para pisar nela. */
@@ -287,7 +290,7 @@ function CombatPage() {
   const saveMap = useBattleMap();
   const qc = useQueryClient();
   const [hpDelta, setHpDelta] = useState(1);
-  /** Cartões que o mestre abriu à mão; o de quem age está sempre aberto. */
+  /** Cartões abertos à mão; o de quem age e o do próprio personagem estão sempre abertos. */
   const [openCards, setOpenCards] = useState<string[]>([]);
   const [quickRollOpen, setQuickRollOpen] = useState(false);
   const mapArea = useRef<HTMLDivElement>(null);
@@ -924,7 +927,7 @@ function CombatPage() {
         monsterOf(x)?.attacks,
         x.attack_bonus,
         monsterMental(monsterOf(x)),
-      );
+      ).map((option) => traitAttack(option, monsterOf(x)));
 
   /** Partes que dá para acertar num monstro; undefined = corpo humano completo. */
   const monsterTargetsOf = (x: Combatant) => {
@@ -950,7 +953,9 @@ function CombatPage() {
           distance: distanceBetween(x, t),
           cover: coverOf(x, t),
           wounds: woundsOf(t),
-          shape: t.kind !== "monster" ? "human" : bodyType === "custom" ? null : bodyType,
+          shape: t.kind !== "monster" ? "human" : bodyType === "insect" || bodyType === "whale" || bodyType === "human"
+                ? bodyType
+                : null,
           ...(bodyTargets ? { bodyTargets } : {}),
         };
       });
@@ -1548,7 +1553,14 @@ function CombatPage() {
                   cause: causeOf(
                     fxKindFor(option),
                     mentalHit,
-                    nextConditions.includes("Infectado"),
+                    // O golpe veio do fungo e encontrou o fungo já dentro do corpo.
+                    (isFungal(monsterOf(attacker)) ||
+                      !!option.infects ||
+                      option.effectCondition === "infected") &&
+                      (nextConditions.includes("Infectado") ||
+                        group.characters.some(
+                          (ch) => ch.id === target.character_id && infectionOf(ch) > 0,
+                        )),
                   ),
                 },
               }
@@ -1847,43 +1859,11 @@ function CombatPage() {
     void qc.invalidateQueries({ queryKey: ["sheet", x.character_id] });
     toast.error(`${x.name} morreu.`);
     void logCombatEvent(x, `${x.name} morreu.`);
-    // Dentro do corpo, o fungo só desperta na morte.
-    const host = group.characters.find((entry) => entry.id === x.character_id);
-    if (downed.cause !== "fungo" && (!host || infectionOf(host) === 0)) return;
-    const risen = infectedMonster(x.name, avatarOf(x));
-    const { data: monster, error: monsterError } = await supabase
-      .from("monsters")
-      .insert(risen)
-      .select("id")
-      .single();
-    if (monsterError) {
-      toast.error(`O infectado não levantou: ${monsterError.message}`);
-      return;
-    }
+    // Só levanta quem morreu infectado nas mãos de um inimigo também infectado.
+    if (downed.cause !== "fungo") return;
+    await raiseInfected({ characterId: x.character_id, name: x.name, avatarUrl: avatarOf(x) });
     void qc.invalidateQueries({ queryKey: ["monsters"] });
-    const { pos_x, pos_y } = x;
-    if (!(await saveCombatants([{ id: x.id, patch: { pos_x: null, pos_y: null } }]))) return;
-    try {
-      await c.add.mutateAsync([
-        {
-          kind: "monster",
-          monster_id: monster.id,
-          name: risen.name,
-          hp_current: risen.hp_max,
-          hp_max: risen.hp_max,
-          defense: risen.defense,
-          attack_bonus: risen.attack_bonus,
-          initiative_bonus: risen.initiative_bonus,
-          initiative: x.initiative,
-          pos_x,
-          pos_y,
-        },
-      ]);
-      toast.error(`O corpo de ${x.name} se levanta.`);
-      void logCombatEvent(x, `O corpo de ${x.name} se levanta.`);
-    } catch {
-      // useCombat já avisou o erro na tela.
-    }
+    void qc.invalidateQueries({ queryKey: ["combat"] });
   };
 
   /** Muda quem está no chão só se ainda está lá, vivo. `false` se outra tela resolveu antes. */
@@ -1975,7 +1955,7 @@ function CombatPage() {
             helper.id === fallen.id ? undefined : fallen.name,
           );
           if (text) void logCombatEvent(fallen, text.trim());
-          if (fungalEffectOf(item))
+          if (fungalEffectOf(item) || item.tainted)
             await qc.invalidateQueries({ queryKey: combatQuery.queryKey });
           void qc.invalidateQueries({ queryKey: ["group"] });
         }
@@ -2018,12 +1998,10 @@ function CombatPage() {
   /** Só o mestre: desfaz a morte permanente. */
   const bringBack = async (x: Combatant) => {
     if (!x.character_id || !confirm(`Trazer ${x.name} de volta à vida, com 1 PV?`)) return;
-    const { error } = await supabase
-      .from("characters")
-      .update({ died_at: null })
-      .eq("id", x.character_id);
-    if (error) {
-      toast.error(`Não foi possível desfazer a morte: ${error.message}`);
+    try {
+      await reviveHost(x.character_id);
+    } catch (error) {
+      toast.error(`Não foi possível desfazer a morte: ${(error as Error).message}`);
       return;
     }
     await saveCombatants([{ id: x.id, patch: { hp_current: 1, downed: null } }]);
@@ -2155,7 +2133,11 @@ function CombatPage() {
     }
     const fungalText = await applyFungalItem(item, character.id);
     // O turno seguinte copia as condições do cache: sem reler, "Infectado" voltaria.
-    if (fungalEffectOf(item)) await qc.invalidateQueries({ queryKey: combatQuery.queryKey });
+    // Contaminação que toma o corpo troca o personagem pelo monstro na cena.
+    if (fungalEffectOf(item) || item.tainted) {
+      await qc.invalidateQueries({ queryKey: combatQuery.queryKey });
+      void qc.invalidateQueries({ queryKey: ["monsters"] });
+    }
     if (fungalText === null && fungalEffectOf(item) && !item.restore_energy) {
       await refundUnit(item);
       void qc.invalidateQueries({ queryKey: ["group"] });
@@ -3497,7 +3479,8 @@ function CombatPage() {
                       ? "Próximo"
                       : `${i + 1}º na fila`
                   : "";
-                if (isMaster && !acting && !openCards.includes(x.id))
+                const ownCard = x.kind === "character" && !!myId && x.character_id === myId;
+                if (!ownCard && !acting && !openCards.includes(x.id))
                   return (
                     <button
                       key={x.id}
@@ -3522,11 +3505,13 @@ function CombatPage() {
                         <span className="block text-xs text-muted-foreground">
                           {[order, downedOf(x) && downedText(downedOf(x)!, clock)]
                             .filter(Boolean)
-                            .join(" · ") || `Def ${x.defense}`}
+                            .join(" · ") || (knowsNumbers(x) ? `Def ${x.defense}` : "")}
                         </span>
                       </span>
                       <span className="text-sm font-bold tabular-nums">
-                        {x.hp_current}/{x.hp_max}
+                        {knowsNumbers(x)
+                          ? `${x.hp_current}/${x.hp_max}`
+                          : hpState(x.hp_current, x.hp_max)}
                       </span>
                       <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                     </button>
@@ -3638,7 +3623,7 @@ function CombatPage() {
                       />
                     </>
                   )}
-                  {isMaster && !acting && (
+                  {!ownCard && !acting && (
                     <Button
                       size="icon"
                       variant="ghost"

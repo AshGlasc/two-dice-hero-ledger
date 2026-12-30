@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { supabase } from "@/integrations/supabase/client";
 import { attackOptionsForMonster, monsterMental } from "@/lib/combat";
+import { traitAttack, withTraits } from "@/lib/monster-nature";
 import {
   canHaveCompanion,
   COMPANION_LEVEL,
@@ -31,7 +32,7 @@ export function CompanionCard({ character }: { character: Character }) {
         <Lock className="size-4 shrink-0" /> Companheiro: libera no nível {COMPANION_LEVEL}.
       </p>
     );
-  const companion = companionOf(character, monsters);
+  const companion = companionOf(character, monsters.map(withTraits));
   if (character.companion_id && isPending) return null;
   if (!companion)
     return (
@@ -46,7 +47,7 @@ export function CompanionCard({ character }: { character: Character }) {
     companion.attacks,
     companion.attack_bonus,
     monsterMental(companion),
-  ).map((option) => companionAttack(option, character.level));
+  ).map((option) => companionAttack(traitAttack(option, companion), character.level));
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
       <div className="flex items-center gap-4">

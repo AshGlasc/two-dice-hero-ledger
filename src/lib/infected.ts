@@ -1,6 +1,6 @@
 import { serializeMonsterAttacks } from "@/lib/custom-attacks";
 
-/** Quem morre pelo fungo levanta com esta ficha, igual para qualquer personagem. */
+/** Quem o fungo toma levanta com esta ficha, igual para qualquer personagem. */
 export function infectedMonster(name: string, avatarUrl: string) {
   return {
     name: `${name}, infectado`,

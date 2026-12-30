@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { MasterUnlockModal } from "@/components/rpg/MasterUnlockModal";
+import { MonsterNaturePicker } from "@/components/rpg/MonsterNature";
 import { MonsterBodyPicker } from "@/components/rpg/MonsterBodyPicker";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
 import { cn } from "@/lib/utils";
 import { monsterBodyLabel } from "@/lib/monster-body";
+import { hasNature, natureName, type Nature } from "@/lib/monster-nature";
 import { isNpc } from "@/lib/npc-generator";
 import { monstersQuery } from "@/lib/rpg-queries";
 import { defaultMonsterBodyParts, type MonsterBodyType } from "@/lib/monster-body";
@@ -46,11 +48,23 @@ export const Route = createFileRoute("/bestiario/")({
   component: BestiaryPage,
 });
 
+/** Corpo sugerido para cada tipo; dá para trocar depois. */
+const BODY_OF: Record<Nature, MonsterBodyType> = {
+  human: "human",
+  animal: "beast",
+  fungal: "fungus",
+};
+
 function NewMonsterDialog() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [bodyType, setBodyType] = useState<MonsterBodyType>("human");
   const [bodyParts, setBodyParts] = useState(defaultMonsterBodyParts("human"));
+  const [nature, setNature] = useState<Nature>("human");
+  const [traits, setTraits] = useState<string[]>([]);
+  const { data: monsters } = useSuspenseQuery(monstersQuery);
+  // Antes da migração 0039 o tipo não tem onde ser gravado.
+  const canChooseNature = monsters.length > 0 && monsters.every(hasNature);
   const { create } = useMonsters();
   const navigate = useNavigate();
 
@@ -58,11 +72,18 @@ function NewMonsterDialog() {
     e.preventDefault();
     if (!name.trim()) return;
     create.mutate(
-      { name: name.trim(), body_type: bodyType, body_parts: bodyParts },
+      {
+        name: name.trim(),
+        body_type: bodyType,
+        body_parts: bodyParts,
+        ...(canChooseNature ? { nature, traits } : {}),
+      },
       {
         onSuccess: (m) => {
           setOpen(false);
           setName("");
+          setNature("human");
+          setTraits([]);
           setBodyType("human");
           setBodyParts(defaultMonsterBodyParts("human"));
           navigate({ to: "/bestiario/$id", params: { id: m.id } });
@@ -78,7 +99,7 @@ function NewMonsterDialog() {
           <Plus /> Novo monstro
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle className="font-display text-3xl uppercase">Novo monstro</DialogTitle>
@@ -89,6 +110,20 @@ function NewMonsterDialog() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          {canChooseNature && (
+            <MonsterNaturePicker
+              nature={nature}
+              traits={traits}
+              onChange={(next, list) => {
+                setTraits(list);
+                if (next === nature) return;
+                setNature(next);
+                const body = BODY_OF[next];
+                setBodyType(body);
+                setBodyParts(defaultMonsterBodyParts(body));
+              }}
+            />
+          )}
           <MonsterBodyPicker
             bodyType={bodyType}
             bodyParts={bodyParts}
@@ -195,6 +230,7 @@ function BestiaryPage() {
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {isNpc(m.description) && "NPC · "}
+                      {isMaster && hasNature(m) && `${natureName(m)} · `}
                       {monsterBodyLabel(m.body_type ?? "human")} · {m.body_parts?.length ?? 0}{" "}
                       partes
                     </p>

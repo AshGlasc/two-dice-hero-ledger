@@ -98,6 +98,14 @@ describe("infecção", () => {
     expect(infectionBonus({ infection: 9 }, "vigor")).toBe(-2);
     expect(infectionEffect({ infection: 1 })).toBe("−1 Vigor");
   });
+  it("inicial, parcial, total e depois monstro", () => {
+    expect([1, 2, 3, 4].map((infection) => infectionStage({ infection })?.name)).toEqual([
+      "contaminação inicial",
+      "contaminação parcial",
+      "contaminação total",
+      "monstro",
+    ]);
+  });
   it("Sem Fungo tem 20% a mais de PV e sanidade", () => {
     expect(playerCombatStats(3, 4, "none").hp).toBe(17);
     expect(playerCombatStats(3, 4).hp).toBe(14);

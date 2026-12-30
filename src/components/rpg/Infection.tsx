@@ -6,18 +6,21 @@ import { Button } from "@/components/ui/button";
 import {
   hasInfection,
   INFECTION_MAX,
+  MONSTER_STAGE,
   infectionEffect,
   infectionOf,
   infectionStage,
   isFungusFree,
 } from "@/lib/infection";
 import { changeInfection, setFungus } from "@/lib/infection-actions";
+import { cn } from "@/lib/utils";
 import type { Character } from "@/lib/rpg-queries";
 
 /** Linha da faixa do jogador: só existe para quem está infectado. */
 export function InfectionLine({ character }: { character: Character }) {
   const stage = infectionStage(character);
   if (!stage) return null;
+  const value = infectionOf(character);
   return (
     <p className="text-sm text-destructive">
       <span className="font-semibold">
@@ -25,7 +28,14 @@ export function InfectionLine({ character }: { character: Character }) {
         Infectado, {stage.name}
       </span>{" "}
       <span className="text-muted-foreground">
-        {stage.text} {infectionEffect(character)}.
+        {stage.text} {infectionEffect(character)}.{" "}
+        {character.died_at
+          ? ""
+          : value < INFECTION_MAX
+            ? "Só um antifúngico cura."
+            : value === INFECTION_MAX
+              ? "Só um antifúngico cura. A próxima contaminação é o fim."
+              : ""}
       </span>
     </p>
   );
@@ -50,7 +60,12 @@ export function MasterInfection({ character }: { character: Character }) {
     <div className="mb-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">Infecção</span>
-        <span className={value > 0 ? "text-destructive" : "text-muted-foreground"}>
+        <span
+          className={cn(
+            "first-letter:uppercase",
+            value > 0 ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
           {infectionStage(character)?.name ?? "Limpo"}
         </span>
         <span className="ml-auto flex gap-1">
@@ -58,7 +73,7 @@ export function MasterInfection({ character }: { character: Character }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy || value === 0}
+            disabled={busy || value === 0 || !!character.died_at}
             aria-label={`Recuar a infecção de ${character.name}`}
             onClick={() => void run(() => changeInfection(character.id, -1))}
           >
@@ -68,9 +83,21 @@ export function MasterInfection({ character }: { character: Character }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy || value === INFECTION_MAX}
+            disabled={busy || value === MONSTER_STAGE || !!character.died_at}
             aria-label={`Avançar a infecção de ${character.name}`}
-            onClick={() => void run(() => changeInfection(character.id, 1))}
+            onClick={() => {
+              if (
+                value === INFECTION_MAX &&
+                !confirm(
+                  `Contaminação total. No próximo estágio ${character.name} se perde e o corpo levanta como inimigo. Avançar?`,
+                )
+              )
+                return;
+              void run(async () => {
+                if (!(await changeInfection(character.id, 1)))
+                  toast("Nada mudou. O estágio Monstro só existe depois da migração 0039.");
+              });
+            }}
           >
             <Plus className="size-3.5" /> Avançar
           </Button>

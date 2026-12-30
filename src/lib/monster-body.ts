@@ -1,6 +1,6 @@
 import type { BodyTarget } from "@/lib/combat";
 
-export type MonsterBodyType = "human" | "insect" | "whale" | "custom";
+export type MonsterBodyType = "human" | "beast" | "insect" | "whale" | "fungus" | "custom";
 
 export const MONSTER_BODY_PRESETS: Record<
   Exclude<MonsterBodyType, "custom">,
@@ -18,6 +18,11 @@ export const MONSTER_BODY_PRESETS: Record<
       "Perna direita",
     ],
   },
+  beast: {
+    label: "Quadrúpede",
+    description: "Cabeça, tronco, quatro patas e cauda.",
+    parts: ["Cabeça", "Tronco", "Patas dianteiras", "Patas traseiras", "Cauda"],
+  },
   insect: {
     label: "Inseto",
     description: "Exoesqueleto, antenas, asas e múltiplas patas.",
@@ -31,6 +36,11 @@ export const MONSTER_BODY_PRESETS: Record<
       "Patas dianteiras",
       "Patas traseiras",
     ],
+  },
+  fungus: {
+    label: "Massa fúngica",
+    description: "Chapéu, corpo mole, tentáculos e raízes.",
+    parts: ["Chapéu", "Tronco", "Tentáculos", "Raízes"],
   },
   whale: {
     label: "Baleia-tigre",
@@ -55,10 +65,12 @@ export const MONSTER_BODY_PART_OPTIONS = [
   "Patas traseiras",
   "Cauda",
   "Tentáculos",
+  "Chapéu",
+  "Raízes",
 ] as const;
 
 export function monsterBodyType(value: string): MonsterBodyType {
-  return value === "insect" || value === "whale" || value === "custom" ? value : "human";
+  return Object.hasOwn(MONSTER_BODY_PRESETS, value) || value === "custom" ? (value as MonsterBodyType) : "human";
 }
 
 export function monsterBodyLabel(value: string) {
@@ -81,7 +93,7 @@ export function monsterBodyTargetOptions(parts: string[], type: MonsterBodyType 
       .replace(/[\u0300-\u036f]/g, "");
     let target: BodyTarget = "general";
 
-    if (/\b(cabeca|cranio|antenas?|mandibulas?|olhos?|focinho)\b/.test(normalized)) {
+    if (/\b(cabeca|chapeu|cranio|antenas?|mandibulas?|olhos?|focinho)\b/.test(normalized)) {
       target = "head";
     } else if (/\b(braco esquerdo|membro esquerdo)\b/.test(normalized)) {
       target = "left_arm";
@@ -95,7 +107,7 @@ export function monsterBodyTargetOptions(parts: string[], type: MonsterBodyType 
       target = "left_arm";
     } else if (type === "whale" && /\bcauda\b/.test(normalized)) {
       target = "right_leg";
-    } else if (/\b(perna|pernas|pata|patas|cauda)\b/.test(normalized)) {
+    } else if (/\b(perna|pernas|pata|patas|cauda|raiz|raizes)\b/.test(normalized)) {
       target = "left_leg";
     } else if (/\b(tronco|torso|peito|torax|abdomen|carapaca)\b/.test(normalized)) {
       target = "torso";

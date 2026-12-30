@@ -993,7 +993,9 @@ export type Database = {
           money: number
           motor: number
           name: string
+          nature: string
           psique: number
+          traits: string[]
         }
         Insert: {
           abilities?: string
@@ -1019,7 +1021,9 @@ export type Database = {
           money?: number
           motor?: number
           name: string
+          nature?: string
           psique?: number
+          traits?: string[]
         }
         Update: {
           abilities?: string
@@ -1045,7 +1049,9 @@ export type Database = {
           money?: number
           motor?: number
           name?: string
+          nature?: string
           psique?: number
+          traits?: string[]
         }
         Relationships: []
       }

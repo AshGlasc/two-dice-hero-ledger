@@ -573,14 +573,17 @@ export function BackpackSection({
                   <Wrench /> Instalar numa arma
                 </Button>
               )}
-              {isUsable(opened) && onlyHelpsInScene(opened) && (
+              {!sheet.character.died_at && isUsable(opened) && onlyHelpsInScene(opened) && (
                 <Button asChild className="h-11">
                   <Link to="/combate">
                     <HeartPulse /> Usar pela tela Agir
                   </Link>
                 </Button>
               )}
-              {isUsable(opened) && !onlyHelpsInScene(opened) && (
+              {sheet.character.died_at && isUsable(opened) && (
+                <p className="text-sm text-muted-foreground">Mortos não usam itens.</p>
+              )}
+              {!sheet.character.died_at && isUsable(opened) && !onlyHelpsInScene(opened) && (
                 <Button
                   className="h-11"
                   onClick={() => {
@@ -616,7 +619,7 @@ export function BackpackSection({
               )}
               <div className="grid grid-cols-2 gap-2">
                 {/* Arquivo é pista: improvisar gastaria o item da história. */}
-                {!opened.document_id && (
+                {!opened.document_id && !sheet.character.died_at && (
                   <Button
                     variant="outline"
                     className="h-11"

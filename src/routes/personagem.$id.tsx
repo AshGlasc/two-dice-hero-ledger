@@ -38,7 +38,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { clearPlayerCharacterId, getPlayerCharacterId } from "@/lib/player-character";
 import { combatQuery, sheetQuery } from "@/lib/rpg-queries";
 import { maxEnergyFor } from "@/lib/survival";
-import { isFungusFree } from "@/lib/infection";
+import { isDead } from "@/lib/downed";
+import { reviveHost } from "@/lib/infection-actions";
+import { infectionOf, isFungusFree, MONSTER_STAGE } from "@/lib/infection";
 import { cn } from "@/lib/utils";
 import { characterWounds } from "@/lib/wounds";
 
@@ -203,16 +205,32 @@ function CharacterPage() {
           className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-destructive bg-destructive/10 p-3"
         >
           <Skull className="size-5 text-destructive" />
-          <span className="font-display text-xl font-bold uppercase text-destructive">Morto</span>
-          <span className="text-sm text-muted-foreground">A história continua sem este personagem.</span>
+          <span className="font-display text-xl font-bold uppercase text-destructive">
+            {infectionOf(character) === MONSTER_STAGE ? "Tomado pelo fungo" : "Morto"}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {infectionOf(character) === MONSTER_STAGE
+              ? "O corpo anda. Quem morava nele, não."
+              : "A história continua sem este personagem."}
+          </span>
           {/* Em cena, quem desfaz é o Combate: lá o corpo também precisa levantar. */}
-          {isMaster && !fighter && (
+          {isMaster && !(fighter && isDead(fighter)) && (
             <Button
               variant="outline"
               className="ml-auto h-11 print:hidden"
               onClick={() => {
                 if (confirm(`Trazer ${character.name} de volta à vida?`))
-                  mutations.updateCharacter.mutate({ died_at: null });
+                  void reviveHost(id)
+                    .then(() =>
+                      Promise.all(
+                        [["sheet", id], ["characters"], ["group"], ["combat_group"]].map(
+                          (queryKey) => qc.invalidateQueries({ queryKey }),
+                        ),
+                      ),
+                    )
+                    .catch((error: Error) =>
+                      toast.error(`Não foi possível desfazer a morte: ${error.message}`),
+                    );
               }}
             >
               Trazer de volta

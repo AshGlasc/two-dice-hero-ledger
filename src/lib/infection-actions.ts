@@ -5,11 +5,12 @@ import {
   ANTIFUNGAL,
   fungalEffectOf,
   infectionEffect,
-  INFECTION_MAX,
+  MONSTER_STAGE,
   infectionOf,
   isFungusFree,
   NICLES_BASE,
 } from "@/lib/infection";
+import { raiseInfected } from "@/lib/raise-infected";
 import { SANITY_MAX, SANITY_MAX_FREE, sanityOf } from "@/lib/sanity";
 
 type Change = {
@@ -17,6 +18,7 @@ type Change = {
   fungus?: string;
   sanity_current?: number;
   sanity_max?: number;
+  died_at?: string | null;
 };
 
 /**
@@ -25,7 +27,12 @@ type Change = {
  */
 async function changeHost(
   characterId: string,
-  next: (now: { infection: number; fungusFree: boolean; sanity: number }) => Change | null,
+  next: (now: {
+    infection: number;
+    fungusFree: boolean;
+    sanity: number;
+    dead: boolean;
+  }) => Change | null,
 ) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: c, error } = await supabase
@@ -38,26 +45,68 @@ async function changeHost(
       infection: infectionOf(c),
       fungusFree: isFungusFree(c),
       sanity: sanityOf(c),
+      dead: !!c.died_at,
     });
     if (!change) return null;
-    const { data, error: saveError } = await supabase
+    const save = supabase
       .from("characters")
       .update(change)
       .eq("id", characterId)
-      .eq("infection", c.infection)
-      .select("id");
+      .eq("infection", c.infection);
+    // Morte gravada por outra tela no meio do caminho: só uma delas pode levantar o corpo.
+    const { data, error: saveError } = await (
+      change.died_at ? save.is("died_at", null) : save
+    ).select("id");
+    // Antes da migração 0039 o banco não aceita o estágio Monstro: a infecção para na total.
+    if (saveError?.code === "23514") return null;
     if (saveError) throw new Error(saveError.message);
-    if (data.length > 0) return { name: c.name, ...change };
+    if (data.length > 0) return { name: c.name, avatar: c.avatar_url, ...change };
   }
   throw new Error("a ficha estava mudando em outra tela");
 }
 
-/** Sobe ou desce estágios (0 a 3). */
-export const changeInfection = (characterId: string, delta: number) =>
-  changeHost(characterId, ({ infection }) => {
-    const value = Math.min(INFECTION_MAX, Math.max(0, infection + delta));
-    return value === infection ? null : { infection: value };
+/**
+ * Sobe ou desce um estágio. Depois da contaminação total o personagem se perde e o corpo levanta
+ * como inimigo; quem já virou monstro só volta por `reviveHost`.
+ */
+export async function changeInfection(characterId: string, delta: 1 | -1) {
+  const changed = await changeHost(characterId, ({ infection, dead }) => {
+    // Morto não contamina: o corpo não pode levantar de novo.
+    if (dead) return null;
+    const value = Math.min(MONSTER_STAGE, Math.max(0, infection + delta));
+    if (value === infection || infection === MONSTER_STAGE) return null;
+    return {
+      infection: value,
+      ...(value === MONSTER_STAGE ? { died_at: new Date().toISOString() } : {}),
+    };
   });
+  if (changed?.infection === MONSTER_STAGE)
+    await raiseInfected({ characterId, name: changed.name, avatarUrl: changed.avatar });
+  return changed;
+}
+
+const cureInfection = (characterId: string) =>
+  changeHost(characterId, ({ infection }) =>
+    infection === 0 || infection === MONSTER_STAGE ? null : { infection: 0 },
+  );
+
+/** Só o mestre: desfaz a morte. Quem tinha virado monstro volta na contaminação total. */
+export async function reviveHost(characterId: string) {
+  const { data: c, error } = await supabase
+    .from("characters")
+    .select("*")
+    .eq("id", characterId)
+    .single();
+  if (error) throw new Error(error.message);
+  const { error: saveError } = await supabase
+    .from("characters")
+    .update({
+      died_at: null,
+      ...(infectionOf(c) === MONSTER_STAGE ? { infection: MONSTER_STAGE - 1 } : {}),
+    })
+    .eq("id", characterId);
+  if (saveError) throw new Error(saveError.message);
+}
 
 export const setFungus = (characterId: string, fungus: "base" | "none") =>
   changeHost(characterId, ({ fungusFree, sanity }) =>
@@ -111,7 +160,7 @@ export async function applyFungalItem(
   if (!effect && !item.tainted) return "";
   try {
     if (effect === ANTIFUNGAL) {
-      const healed = await changeInfection(characterId, -INFECTION_MAX);
+      const healed = await cureInfection(characterId);
       const cured = (await clearInfectedCondition(characterId)) || healed;
       const text = cured ? "A infecção cede." : "Nada para curar.";
       toast.success(text);
@@ -124,6 +173,8 @@ export async function applyFungalItem(
       return ` ${text}`;
     }
     const caught = await changeInfection(characterId, 1);
+    if (caught?.infection === MONSTER_STAGE)
+      return ` ${item.name} estava contaminado: era a última contaminação.`;
     if (other) {
       toast.warning(`${item.name} estava contaminado: infecção em ${other}.`);
       return ` ${item.name} estava contaminado: infecção em ${other}.`;
