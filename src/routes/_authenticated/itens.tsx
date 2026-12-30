@@ -46,7 +46,7 @@ import { WeaponTraitPicker, WeaponTraitTags } from "@/components/rpg/WeaponTrait
 import { GENERIC_STARTER_ITEMS, MOD_PIECES, TRAIT_WEAPONS } from "@/lib/starter-catalog";
 import { isKind, weaponKind, weaponTraits, type WeaponTrait } from "@/lib/weapon-traits";
 
-export const Route = createFileRoute("/itens")({
+export const Route = createFileRoute("/_authenticated/itens")({
   head: () => ({
     meta: [
       { title: "Catálogo de itens — Eco dos Caídos" },

@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useLocation,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -22,6 +23,7 @@ import { TopNav } from "@/components/rpg/TopNav";
 import { Toaster } from "@/components/ui/sonner";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
   return (
@@ -136,22 +138,40 @@ function RealtimeSync() {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const location = useLocation();
+  const isAuthPage = location.pathname === "/auth";
+
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      void router.invalidate();
+      if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+    });
+    return () => subscription.unsubscribe();
+  }, [queryClient, router]);
 
   return (
     <QueryClientProvider client={queryClient}>
       <MasterAuthProvider>
-        <RealtimeSync />
-        <TopNav />
+        {!isAuthPage && <RealtimeSync />}
+        {!isAuthPage && <TopNav />}
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <div className="pb-20 md:pb-0">
+        <div className={isAuthPage ? "" : "pb-20 md:pb-0"}>
           <Outlet />
         </div>
-        <RollBurst />
-        <SkillWhisperOverlay />
-        <DocumentOverlay />
-        <DilemmaOverlay />
-        <AudioSyncGlobal />
-        <SilentRollToggle />
+        {!isAuthPage && (
+          <>
+            <RollBurst />
+            <SkillWhisperOverlay />
+            <DocumentOverlay />
+            <DilemmaOverlay />
+            <AudioSyncGlobal />
+            <SilentRollToggle />
+          </>
+        )}
         <Toaster position="top-center" theme="dark" />
       </MasterAuthProvider>
     </QueryClientProvider>

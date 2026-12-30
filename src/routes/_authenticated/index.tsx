@@ -14,7 +14,7 @@ import { charactersQuery } from "@/lib/rpg-queries";
 import { ATTRIBUTES } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "Eco dos Caídos — Fichas de RPG" },

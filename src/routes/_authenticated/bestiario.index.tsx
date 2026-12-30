@@ -30,7 +30,7 @@ import { isNpc } from "@/lib/npc-generator";
 import { monstersQuery } from "@/lib/rpg-queries";
 import { defaultMonsterBodyParts, type MonsterBodyType } from "@/lib/monster-body";
 
-export const Route = createFileRoute("/bestiario/")({
+export const Route = createFileRoute("/_authenticated/bestiario/")({
   head: () => ({
     meta: [
       { title: "Bestiário — Eco dos Caídos" },

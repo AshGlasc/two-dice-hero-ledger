@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { toast } from "sonner";
 
-export function MasterLockScreen() {
+export function MasterLockScreen({ onSuccess }: { onSuccess?: () => void } = {}) {
   const { isConfigured, unlock, setupPin } = useMasterAuth();
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -44,6 +44,7 @@ export function MasterLockScreen() {
         const res = await setupPin(pin, remember);
         if (res.success) {
           toast.success("PIN de Mestre configurado com sucesso! Acesso liberado.");
+          onSuccess?.();
         } else {
           setErrorMsg(res.error || "Erro ao salvar PIN.");
         }
@@ -51,6 +52,7 @@ export function MasterLockScreen() {
         const res = await unlock(pin, remember);
         if (res.success) {
           toast.success("Acesso de Mestre autenticado!");
+          onSuccess?.();
         } else {
           setErrorMsg(res.error || "PIN incorreto. ");
         }

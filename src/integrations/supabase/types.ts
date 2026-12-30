@@ -16,40 +16,43 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
-          audio_settings: Json
-          difficulty_modifiers: Json
+          audio_settings: NonNullable<Json>
+          difficulty_modifiers: NonNullable<Json>
           discord_webhook: string
           eye_level: number
           fungus_unlocked: boolean
           id: number
-          music_tracks: Json
+          master_user_id: string | null
+          music_tracks: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          audio_settings?: Json
-          difficulty_modifiers?: Json
+          audio_settings?: NonNullable<Json>
+          difficulty_modifiers?: NonNullable<Json>
           discord_webhook?: string
           eye_level?: number
           fungus_unlocked?: boolean
           id?: number
-          music_tracks?: Json
+          master_user_id?: string | null
+          music_tracks?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
-          audio_settings?: Json
-          difficulty_modifiers?: Json
+          audio_settings?: NonNullable<Json>
+          difficulty_modifiers?: NonNullable<Json>
           discord_webhook?: string
           eye_level?: number
           fungus_unlocked?: boolean
           id?: number
-          music_tracks?: Json
+          master_user_id?: string | null
+          music_tracks?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
       }
       backpack_items: {
         Row: {
-          tainted: boolean
           analysis: number
           armor_part: string
           armor_reduction: number
@@ -70,12 +73,13 @@ export type Database = {
           notes: string
           quantity: number
           restore_energy: number
-          skill_bonuses: Json
+          skill_bonuses: NonNullable<Json>
           survival_tag: string
+          tainted: boolean
           temp_shield: number
         }
+        ComputedFields: never
         Insert: {
-          tainted?: boolean
           analysis?: number
           armor_part?: string
           armor_reduction?: number
@@ -96,12 +100,12 @@ export type Database = {
           notes?: string
           quantity?: number
           restore_energy?: number
-          skill_bonuses?: Json
+          skill_bonuses?: NonNullable<Json>
           survival_tag?: string
+          tainted?: boolean
           temp_shield?: number
         }
         Update: {
-          tainted?: boolean
           analysis?: number
           armor_part?: string
           armor_reduction?: number
@@ -122,8 +126,9 @@ export type Database = {
           notes?: string
           quantity?: number
           restore_energy?: number
-          skill_bonuses?: Json
+          skill_bonuses?: NonNullable<Json>
           survival_tag?: string
+          tainted?: boolean
           temp_shield?: number
         }
         Relationships: [
@@ -141,46 +146,54 @@ export type Database = {
             referencedRelation: "characters"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "backpack_items_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
         ]
       }
       battle_map: {
         Row: {
           background_url: string
-          clue_points: Json
+          clue_points: NonNullable<Json>
           cols: number
-          fog: Json
+          fog: NonNullable<Json>
           gm_tile_notes: Json | null
           id: number
           rows: number
-          terrain: Json
+          terrain: NonNullable<Json>
           theater_background_url: string
-          tile_images: Json
+          tile_images: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           background_url?: string
-          clue_points?: Json
+          clue_points?: NonNullable<Json>
           cols?: number
-          fog?: Json
+          fog?: NonNullable<Json>
           gm_tile_notes?: Json | null
           id?: number
           rows?: number
-          terrain?: Json
+          terrain?: NonNullable<Json>
           theater_background_url?: string
-          tile_images?: Json
+          tile_images?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
           background_url?: string
-          clue_points?: Json
+          clue_points?: NonNullable<Json>
           cols?: number
-          fog?: Json
+          fog?: NonNullable<Json>
           gm_tile_notes?: Json | null
           id?: number
           rows?: number
-          terrain?: Json
+          terrain?: NonNullable<Json>
           theater_background_url?: string
-          tile_images?: Json
+          tile_images?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -188,7 +201,7 @@ export type Database = {
       battle_map_items: {
         Row: {
           catalog_item_id: string | null
-          chest_items: Json
+          chest_items: NonNullable<Json>
           collectible: boolean
           collection_difficulty: number | null
           collection_skill_key: string | null
@@ -204,9 +217,10 @@ export type Database = {
           x: number
           y: number
         }
+        ComputedFields: never
         Insert: {
           catalog_item_id?: string | null
-          chest_items?: Json
+          chest_items?: NonNullable<Json>
           collectible?: boolean
           collection_difficulty?: number | null
           collection_skill_key?: string | null
@@ -224,7 +238,7 @@ export type Database = {
         }
         Update: {
           catalog_item_id?: string | null
-          chest_items?: Json
+          chest_items?: NonNullable<Json>
           collectible?: boolean
           collection_difficulty?: number | null
           collection_skill_key?: string | null
@@ -265,6 +279,7 @@ export type Database = {
           state: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           character_id: string
           id?: string
@@ -291,7 +306,6 @@ export type Database = {
       }
       catalog_items: {
         Row: {
-          taint_chance: number
           ammo: string | null
           armor_part: string
           armor_reduction: number
@@ -313,15 +327,16 @@ export type Database = {
           range: number | null
           requires_roll_to_interact: boolean
           restore_energy: number
-          skill_bonuses: Json
+          skill_bonuses: NonNullable<Json>
           skill_key: string | null
           survival_tag: string
+          taint_chance: number
           temp_shield: number | null
           traits: string[]
           uses_max: number | null
         }
+        ComputedFields: never
         Insert: {
-          taint_chance?: number
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -343,15 +358,15 @@ export type Database = {
           range?: number | null
           requires_roll_to_interact?: boolean
           restore_energy?: number
-          skill_bonuses?: Json
+          skill_bonuses?: NonNullable<Json>
           skill_key?: string | null
           survival_tag?: string
+          taint_chance?: number
           temp_shield?: number | null
           traits?: string[]
           uses_max?: number | null
         }
         Update: {
-          taint_chance?: number
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -373,14 +388,23 @@ export type Database = {
           range?: number | null
           requires_roll_to_interact?: boolean
           restore_energy?: number
-          skill_bonuses?: Json
+          skill_bonuses?: NonNullable<Json>
           skill_key?: string | null
           survival_tag?: string
+          taint_chance?: number
           temp_shield?: number | null
           traits?: string[]
           uses_max?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "catalog_items_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       character_skills: {
         Row: {
@@ -390,6 +414,7 @@ export type Database = {
           skill_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bonus?: number
           character_id: string
@@ -416,19 +441,20 @@ export type Database = {
       }
       characters: {
         Row: {
-          fungus: string
-          infection: number
-          sides: Json
+          auth_user_id: string | null
           avatar_url: string
           companion_id: string | null
           concept: string
           conforto: string | null
           created_at: string
+          died_at: string | null
           energia_atual: number
           energia_maxima: number
           fisico: number
+          fungus: string
           hunger_state: string | null
           id: string
+          infection: number
           intelecto: number
           level: number
           marks: number
@@ -436,33 +462,36 @@ export type Database = {
           motor: number
           name: string
           notes: string
+          owner_id: string | null
           pin_hash: string
           pin_salt: string
           player_name: string
           psique: number
           sanity_current: number
           sanity_max: number
-          died_at: string | null
           scars: string[]
+          sides: NonNullable<Json>
           skill_points: number
           thirst_state: string | null
           updated_at: string
           vicio: string | null
         }
+        ComputedFields: never
         Insert: {
-          fungus?: string
-          infection?: number
-          sides?: Json
+          auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null
           concept?: string
           conforto?: string | null
           created_at?: string
+          died_at?: string | null
           energia_atual?: number
           energia_maxima?: number
           fisico?: number
+          fungus?: string
           hunger_state?: string | null
           id?: string
+          infection?: number
           intelecto?: number
           level?: number
           marks?: number
@@ -470,33 +499,35 @@ export type Database = {
           motor?: number
           name: string
           notes?: string
+          owner_id?: string | null
           pin_hash?: string
           pin_salt?: string
           player_name?: string
           psique?: number
           sanity_current?: number
           sanity_max?: number
-          died_at?: string | null
           scars?: string[]
+          sides?: NonNullable<Json>
           skill_points?: number
           thirst_state?: string | null
           updated_at?: string
           vicio?: string | null
         }
         Update: {
-          fungus?: string
-          infection?: number
-          sides?: Json
+          auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null
           concept?: string
           conforto?: string | null
           created_at?: string
+          died_at?: string | null
           energia_atual?: number
           energia_maxima?: number
           fisico?: number
+          fungus?: string
           hunger_state?: string | null
           id?: string
+          infection?: number
           intelecto?: number
           level?: number
           marks?: number
@@ -504,20 +535,29 @@ export type Database = {
           motor?: number
           name?: string
           notes?: string
+          owner_id?: string | null
           pin_hash?: string
           pin_salt?: string
           player_name?: string
           psique?: number
           sanity_current?: number
           sanity_max?: number
-          died_at?: string | null
           scars?: string[]
+          sides?: NonNullable<Json>
           skill_points?: number
           thirst_state?: string | null
           updated_at?: string
           vicio?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "characters_companion_id_fkey"
+            columns: ["companion_id"]
+            isOneToOne: false
+            referencedRelation: "monsters"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       combat_events: {
         Row: {
@@ -527,6 +567,7 @@ export type Database = {
           description: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           character_id?: string | null
           character_name: string
@@ -560,6 +601,7 @@ export type Database = {
           round: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           active_turn_actions?: Json | null
@@ -588,10 +630,9 @@ export type Database = {
       }
       combatants: {
         Row: {
-          revealed: boolean
           attack_bonus: number
           character_id: string | null
-          condition_durations: Json
+          condition_durations: NonNullable<Json>
           conditions: string[]
           controller_id: string | null
           created_at: string
@@ -604,22 +645,23 @@ export type Database = {
           id: string
           initiative: number | null
           initiative_bonus: number
-          loot: Json | null
           kind: string
+          loot: Json | null
           monster_id: string | null
           moved_round: number | null
           moved_steps: number
           name: string
           pos_x: number | null
           pos_y: number | null
+          revealed: boolean
           temporary_shield: number
-          wounds: Json
+          wounds: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
-          revealed?: boolean
           attack_bonus?: number
           character_id?: string | null
-          condition_durations?: Json
+          condition_durations?: NonNullable<Json>
           conditions?: string[]
           controller_id?: string | null
           created_at?: string
@@ -632,22 +674,22 @@ export type Database = {
           id?: string
           initiative?: number | null
           initiative_bonus?: number
-          loot?: Json | null
           kind: string
+          loot?: Json | null
           monster_id?: string | null
           moved_round?: number | null
           moved_steps?: number
           name: string
           pos_x?: number | null
           pos_y?: number | null
+          revealed?: boolean
           temporary_shield?: number
-          wounds?: Json
+          wounds?: NonNullable<Json>
         }
         Update: {
-          revealed?: boolean
           attack_bonus?: number
           character_id?: string | null
-          condition_durations?: Json
+          condition_durations?: NonNullable<Json>
           conditions?: string[]
           controller_id?: string | null
           created_at?: string
@@ -660,16 +702,17 @@ export type Database = {
           id?: string
           initiative?: number | null
           initiative_bonus?: number
-          loot?: Json | null
           kind?: string
+          loot?: Json | null
           monster_id?: string | null
           moved_round?: number | null
           moved_steps?: number
           name?: string
           pos_x?: number | null
           pos_y?: number | null
+          revealed?: boolean
           temporary_shield?: number
-          wounds?: Json
+          wounds?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -703,6 +746,7 @@ export type Database = {
           id: string
           option_id: string
         }
+        ComputedFields: never
         Insert: {
           character_id: string
           created_at?: string
@@ -742,14 +786,15 @@ export type Database = {
           id: string
           item_status: string
           item_to: string | null
-          options: Json
-          outcomes: Json
+          options: NonNullable<Json>
+          outcomes: NonNullable<Json>
           price_done: boolean
           resolved_at: string | null
           result: Json | null
           situation: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           character_id?: string | null
           chosen_option?: string | null
@@ -757,8 +802,8 @@ export type Database = {
           id?: string
           item_status?: string
           item_to?: string | null
-          options?: Json
-          outcomes?: Json
+          options?: NonNullable<Json>
+          outcomes?: NonNullable<Json>
           price_done?: boolean
           resolved_at?: string | null
           result?: Json | null
@@ -772,8 +817,8 @@ export type Database = {
           id?: string
           item_status?: string
           item_to?: string | null
-          options?: Json
-          outcomes?: Json
+          options?: NonNullable<Json>
+          outcomes?: NonNullable<Json>
           price_done?: boolean
           resolved_at?: string | null
           result?: Json | null
@@ -805,6 +850,7 @@ export type Database = {
           image_url: string
           link: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -827,6 +873,7 @@ export type Database = {
           id: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           id?: number
@@ -847,6 +894,7 @@ export type Database = {
           found: boolean
           id: string
         }
+        ComputedFields: never
         Insert: {
           character_id: string
           clue_id: string
@@ -874,42 +922,43 @@ export type Database = {
       map_layouts: {
         Row: {
           background_url: string
-          clue_points: Json
+          clue_points: NonNullable<Json>
           cols: number
           created_at: string
-          fog: Json
+          fog: NonNullable<Json>
           id: string
-          items: Json
+          items: NonNullable<Json>
           name: string
           rows: number
-          terrain: Json
-          tile_images: Json
+          terrain: NonNullable<Json>
+          tile_images: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           background_url?: string
-          clue_points?: Json
+          clue_points?: NonNullable<Json>
           cols?: number
           created_at?: string
-          fog?: Json
+          fog?: NonNullable<Json>
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           name: string
           rows?: number
-          terrain?: Json
-          tile_images?: Json
+          terrain?: NonNullable<Json>
+          tile_images?: NonNullable<Json>
         }
         Update: {
           background_url?: string
-          clue_points?: Json
+          clue_points?: NonNullable<Json>
           cols?: number
           created_at?: string
-          fog?: Json
+          fog?: NonNullable<Json>
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           name?: string
           rows?: number
-          terrain?: Json
-          tile_images?: Json
+          terrain?: NonNullable<Json>
+          tile_images?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -925,6 +974,7 @@ export type Database = {
           kind: string
           to_character_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           body?: string
@@ -992,7 +1042,7 @@ export type Database = {
           id: string
           initiative_bonus: number
           intelecto: number
-          loot: Json
+          loot: NonNullable<Json>
           money: number
           motor: number
           name: string
@@ -1000,8 +1050,10 @@ export type Database = {
           side: string
           side_open: boolean
           psique: number
+          side: string
           traits: string[]
         }
+        ComputedFields: never
         Insert: {
           abilities?: string
           armor_arms?: number
@@ -1022,7 +1074,7 @@ export type Database = {
           id?: string
           initiative_bonus?: number
           intelecto?: number
-          loot?: Json
+          loot?: NonNullable<Json>
           money?: number
           motor?: number
           name: string
@@ -1030,6 +1082,7 @@ export type Database = {
           side?: string
           side_open?: boolean
           psique?: number
+          side?: string
           traits?: string[]
         }
         Update: {
@@ -1052,7 +1105,7 @@ export type Database = {
           id?: string
           initiative_bonus?: number
           intelecto?: number
-          loot?: Json
+          loot?: NonNullable<Json>
           money?: number
           motor?: number
           name?: string
@@ -1060,6 +1113,7 @@ export type Database = {
           side?: string
           side_open?: boolean
           psique?: number
+          side?: string
           traits?: string[]
         }
         Relationships: []
@@ -1073,6 +1127,7 @@ export type Database = {
           id: string
           image_url: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           category?: string
@@ -1098,6 +1153,7 @@ export type Database = {
           name: string
           target_character_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1128,6 +1184,7 @@ export type Database = {
           id: string
           image_url: string
         }
+        ComputedFields: never
         Insert: {
           caption?: string
           character_id?: string | null
@@ -1166,6 +1223,7 @@ export type Database = {
           x_percent: number
           y_percent: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -1210,6 +1268,7 @@ export type Database = {
           is_active: boolean | null
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1241,6 +1300,7 @@ export type Database = {
           outcome: string
           total: number
         }
+        ComputedFields: never
         Insert: {
           character_id?: string | null
           character_name?: string
@@ -1288,6 +1348,7 @@ export type Database = {
           skill_key: string | null
           skill_name: string | null
         }
+        ComputedFields: never
         Insert: {
           character_id: string
           created_at?: string
@@ -1314,6 +1375,25 @@ export type Database = {
           },
         ]
       }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       weapons: {
         Row: {
           ammo: string
@@ -1333,6 +1413,7 @@ export type Database = {
           uses_max: number
           weapon_type: string
         }
+        ComputedFields: never
         Insert: {
           ammo?: string
           character_id: string
@@ -1387,6 +1468,7 @@ export type Database = {
           skill_key: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1408,10 +1490,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_side: {
+        Args: { _delta: number; _side: string; _sides: Json }
+        Returns: Json
+      }
       answer_dilemma: {
         Args: { _character: string; _dilemma: string; _option: string }
         Returns: undefined
       }
+      apply_dilemma: {
+        Args: {
+          _dilemma: string
+          _item_to: string
+          _option: string
+          _recipients: string[]
+        }
+        Returns: undefined
+      }
+      can_edit_character: { Args: { _character_id: string }; Returns: boolean }
+      can_edit_combatant: { Args: { _character_id: string }; Returns: boolean }
       change_side: {
         Args: { _character: string; _delta: number; _side: string }
         Returns: undefined
@@ -1420,13 +1517,20 @@ export type Database = {
         Args: { _dilemma: string; _item_to?: string; _option: string }
         Returns: undefined
       }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       transfer_money: {
         Args: { _amount: number; _from: string; _note?: string; _to: string }
         Returns: number
       }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "master" | "player"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1553,6 +1657,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["master", "player"],
+    },
   },
 } as const

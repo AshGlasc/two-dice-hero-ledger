@@ -90,7 +90,7 @@ import { passiveScore, ROLEPLAY_PASSIVES } from "@/lib/passives";
 import { maxEnergyFor } from "@/lib/survival";
 import type { SurvivalState } from "@/lib/survival";
 
-export const Route = createFileRoute("/mestre")({
+export const Route = createFileRoute("/_authenticated/mestre")({
   head: () => ({
     meta: [
       { title: "Painel do mestre — Eco dos Caídos" },
@@ -111,7 +111,6 @@ export const Route = createFileRoute("/mestre")({
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(groupQuery),
-      context.queryClient.ensureQueryData(gmNotesQuery),
     ]);
   },
   component: GmPage,

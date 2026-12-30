@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { fileToSmallImage } from "@/lib/image";
 import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
 
-export const Route = createFileRoute("/celular")({
+export const Route = createFileRoute("/_authenticated/celular")({
   head: () => ({
     meta: [
       { title: "Linha — Eco dos Caídos" },

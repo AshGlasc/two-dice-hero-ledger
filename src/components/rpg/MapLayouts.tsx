@@ -23,7 +23,7 @@ export function MapLayouts({ map, onLoad }: { map: BattleMap; onLoad?: () => voi
     const { data: current } = await supabase.from("battle_map_items").select("*");
     const items = (current ?? []).map(({ id: _id, created_at: _c, ...rest }) => rest);
     const { error } = await supabase.from("map_layouts").insert({
-      items: items as unknown as Json,
+      items: items as unknown as NonNullable<Json>,
       name,
       cols: map.cols,
       rows: map.rows,

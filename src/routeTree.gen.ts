@@ -9,91 +9,110 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as CelularRouteImport } from './routes/celular'
-import { Route as CombateRouteImport } from './routes/combate'
-import { Route as ItensRouteImport } from './routes/itens'
-import { Route as MestreRouteImport } from './routes/mestre'
-import { Route as BestiarioIndexRouteImport } from './routes/bestiario.index'
-import { Route as BestiarioIdRouteImport } from './routes/bestiario.$id'
-import { Route as PersonagemIdRouteImport } from './routes/personagem.$id'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedCelularRouteImport } from './routes/_authenticated/celular'
+import { Route as AuthenticatedCombateRouteImport } from './routes/_authenticated/combate'
+import { Route as AuthenticatedItensRouteImport } from './routes/_authenticated/itens'
+import { Route as AuthenticatedMestreRouteImport } from './routes/_authenticated/mestre'
+import { Route as AuthenticatedBestiarioIndexRouteImport } from './routes/_authenticated/bestiario.index'
+import { Route as AuthenticatedBestiarioIdRouteImport } from './routes/_authenticated/bestiario.$id'
+import { Route as AuthenticatedPersonagemIdRouteImport } from './routes/_authenticated/personagem.$id'
 
-const IndexRoute = IndexRouteImport.update({
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const CelularRoute = CelularRouteImport.update({
+const AuthenticatedCelularRoute = AuthenticatedCelularRouteImport.update({
   id: '/celular',
   path: '/celular',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const CombateRoute = CombateRouteImport.update({
+const AuthenticatedCombateRoute = AuthenticatedCombateRouteImport.update({
   id: '/combate',
   path: '/combate',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ItensRoute = ItensRouteImport.update({
+const AuthenticatedItensRoute = AuthenticatedItensRouteImport.update({
   id: '/itens',
   path: '/itens',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const MestreRoute = MestreRouteImport.update({
+const AuthenticatedMestreRoute = AuthenticatedMestreRouteImport.update({
   id: '/mestre',
   path: '/mestre',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const BestiarioIndexRoute = BestiarioIndexRouteImport.update({
-  id: '/bestiario/',
-  path: '/bestiario/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BestiarioIdRoute = BestiarioIdRouteImport.update({
-  id: '/bestiario/$id',
-  path: '/bestiario/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PersonagemIdRoute = PersonagemIdRouteImport.update({
-  id: '/personagem/$id',
-  path: '/personagem/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const AuthenticatedBestiarioIndexRoute =
+  AuthenticatedBestiarioIndexRouteImport.update({
+    id: '/bestiario/',
+    path: '/bestiario/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedBestiarioIdRoute =
+  AuthenticatedBestiarioIdRouteImport.update({
+    id: '/bestiario/$id',
+    path: '/bestiario/$id',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPersonagemIdRoute =
+  AuthenticatedPersonagemIdRouteImport.update({
+    id: '/personagem/$id',
+    path: '/personagem/$id',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/celular': typeof CelularRoute
-  '/combate': typeof CombateRoute
-  '/itens': typeof ItensRoute
-  '/mestre': typeof MestreRoute
-  '/bestiario/$id': typeof BestiarioIdRoute
-  '/personagem/$id': typeof PersonagemIdRoute
-  '/bestiario/': typeof BestiarioIndexRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/auth': typeof AuthRoute
+  '/celular': typeof AuthenticatedCelularRoute
+  '/combate': typeof AuthenticatedCombateRoute
+  '/itens': typeof AuthenticatedItensRoute
+  '/mestre': typeof AuthenticatedMestreRoute
+  '/bestiario/$id': typeof AuthenticatedBestiarioIdRoute
+  '/personagem/$id': typeof AuthenticatedPersonagemIdRoute
+  '/bestiario/': typeof AuthenticatedBestiarioIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/celular': typeof CelularRoute
-  '/combate': typeof CombateRoute
-  '/itens': typeof ItensRoute
-  '/mestre': typeof MestreRoute
-  '/bestiario/$id': typeof BestiarioIdRoute
-  '/personagem/$id': typeof PersonagemIdRoute
-  '/bestiario': typeof BestiarioIndexRoute
+  '/auth': typeof AuthRoute
+  '/celular': typeof AuthenticatedCelularRoute
+  '/combate': typeof AuthenticatedCombateRoute
+  '/itens': typeof AuthenticatedItensRoute
+  '/mestre': typeof AuthenticatedMestreRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/bestiario/$id': typeof AuthenticatedBestiarioIdRoute
+  '/personagem/$id': typeof AuthenticatedPersonagemIdRoute
+  '/bestiario': typeof AuthenticatedBestiarioIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/celular': typeof CelularRoute
-  '/combate': typeof CombateRoute
-  '/itens': typeof ItensRoute
-  '/mestre': typeof MestreRoute
-  '/bestiario/$id': typeof BestiarioIdRoute
-  '/personagem/$id': typeof PersonagemIdRoute
-  '/bestiario/': typeof BestiarioIndexRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/_authenticated/celular': typeof AuthenticatedCelularRoute
+  '/_authenticated/combate': typeof AuthenticatedCombateRoute
+  '/_authenticated/itens': typeof AuthenticatedItensRoute
+  '/_authenticated/mestre': typeof AuthenticatedMestreRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/bestiario/$id': typeof AuthenticatedBestiarioIdRoute
+  '/_authenticated/personagem/$id': typeof AuthenticatedPersonagemIdRoute
+  '/_authenticated/bestiario/': typeof AuthenticatedBestiarioIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auth'
     | '/celular'
     | '/combate'
     | '/itens'
@@ -103,107 +122,137 @@ export interface FileRouteTypes {
     | '/bestiario/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/auth'
     | '/celular'
     | '/combate'
     | '/itens'
     | '/mestre'
+    | '/'
     | '/bestiario/$id'
     | '/personagem/$id'
     | '/bestiario'
   id:
     | '__root__'
-    | '/'
-    | '/celular'
-    | '/combate'
-    | '/itens'
-    | '/mestre'
-    | '/bestiario/$id'
-    | '/personagem/$id'
-    | '/bestiario/'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/celular'
+    | '/_authenticated/combate'
+    | '/_authenticated/itens'
+    | '/_authenticated/mestre'
+    | '/_authenticated/'
+    | '/_authenticated/bestiario/$id'
+    | '/_authenticated/personagem/$id'
+    | '/_authenticated/bestiario/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  CelularRoute: typeof CelularRoute
-  CombateRoute: typeof CombateRoute
-  ItensRoute: typeof ItensRoute
-  MestreRoute: typeof MestreRoute
-  BestiarioIdRoute: typeof BestiarioIdRoute
-  PersonagemIdRoute: typeof PersonagemIdRoute
-  BestiarioIndexRoute: typeof BestiarioIndexRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/celular': {
-      id: '/celular'
+    '/_authenticated/celular': {
+      id: '/_authenticated/celular'
       path: '/celular'
       fullPath: '/celular'
-      preLoaderRoute: typeof CelularRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedCelularRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/combate': {
-      id: '/combate'
+    '/_authenticated/combate': {
+      id: '/_authenticated/combate'
       path: '/combate'
       fullPath: '/combate'
-      preLoaderRoute: typeof CombateRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedCombateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/itens': {
-      id: '/itens'
+    '/_authenticated/itens': {
+      id: '/_authenticated/itens'
       path: '/itens'
       fullPath: '/itens'
-      preLoaderRoute: typeof ItensRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedItensRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/mestre': {
-      id: '/mestre'
+    '/_authenticated/mestre': {
+      id: '/_authenticated/mestre'
       path: '/mestre'
       fullPath: '/mestre'
-      preLoaderRoute: typeof MestreRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedMestreRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/bestiario/': {
-      id: '/bestiario/'
+    '/_authenticated/bestiario/': {
+      id: '/_authenticated/bestiario/'
       path: '/bestiario'
       fullPath: '/bestiario/'
-      preLoaderRoute: typeof BestiarioIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBestiarioIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/bestiario/$id': {
-      id: '/bestiario/$id'
+    '/_authenticated/bestiario/$id': {
+      id: '/_authenticated/bestiario/$id'
       path: '/bestiario/$id'
       fullPath: '/bestiario/$id'
-      preLoaderRoute: typeof BestiarioIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBestiarioIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/personagem/$id': {
-      id: '/personagem/$id'
+    '/_authenticated/personagem/$id': {
+      id: '/_authenticated/personagem/$id'
       path: '/personagem/$id'
       fullPath: '/personagem/$id'
-      preLoaderRoute: typeof PersonagemIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedPersonagemIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedCelularRoute: typeof AuthenticatedCelularRoute
+  AuthenticatedCombateRoute: typeof AuthenticatedCombateRoute
+  AuthenticatedItensRoute: typeof AuthenticatedItensRoute
+  AuthenticatedMestreRoute: typeof AuthenticatedMestreRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedBestiarioIdRoute: typeof AuthenticatedBestiarioIdRoute
+  AuthenticatedPersonagemIdRoute: typeof AuthenticatedPersonagemIdRoute
+  AuthenticatedBestiarioIndexRoute: typeof AuthenticatedBestiarioIndexRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedCelularRoute: AuthenticatedCelularRoute,
+  AuthenticatedCombateRoute: AuthenticatedCombateRoute,
+  AuthenticatedItensRoute: AuthenticatedItensRoute,
+  AuthenticatedMestreRoute: AuthenticatedMestreRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedBestiarioIdRoute: AuthenticatedBestiarioIdRoute,
+  AuthenticatedPersonagemIdRoute: AuthenticatedPersonagemIdRoute,
+  AuthenticatedBestiarioIndexRoute: AuthenticatedBestiarioIndexRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  CelularRoute: CelularRoute,
-  CombateRoute: CombateRoute,
-  ItensRoute: ItensRoute,
-  MestreRoute: MestreRoute,
-  BestiarioIdRoute: BestiarioIdRoute,
-  PersonagemIdRoute: PersonagemIdRoute,
-  BestiarioIndexRoute: BestiarioIndexRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

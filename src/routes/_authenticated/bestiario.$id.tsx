@@ -32,7 +32,7 @@ import { defaultMonsterBodyParts, monsterBodyLabel, monsterBodyType } from "@/li
 import { ATTRIBUTES, ATTRIBUTE_MAX, ATTRIBUTE_MIN, roll2d6 } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/bestiario/$id")({
+export const Route = createFileRoute("/_authenticated/bestiario/$id")({
   loader: async ({ context, params }) => {
     const list = await context.queryClient.ensureQueryData(monstersQuery);
     const m = list.find((x) => x.id === params.id);

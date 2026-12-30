@@ -1,4 +1,6 @@
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -13,35 +15,51 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { checkCharacterPin, saveCharacterPin } from "@/lib/character-pin";
+import { supabase } from "@/integrations/supabase/client";
+import { loginCharacterWithPin, setCharacterPin } from "@/lib/pin-auth.functions";
 import { setPlayerCharacterId } from "@/lib/player-character";
-import type { Character } from "@/lib/rpg-queries";
+
+export type CharacterLoginOption = {
+  id: string;
+  name: string;
+  pin_hash?: string;
+  hasPin?: boolean;
+};
 
 /** Abre o próprio personagem em outro aparelho digitando o PIN dele. */
-export function PinLoginDialog({ characters }: { characters: Character[] }) {
+export function PinLoginDialog({ characters }: { characters: CharacterLoginOption[] }) {
   const [open, setOpen] = useState(false);
   const [id, setId] = useState("");
   const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const withPin = characters.filter((c) => c.pin_hash);
+  const login = useServerFn(loginCharacterWithPin);
+  const withPin = characters.filter((character) => character.hasPin ?? Boolean(character.pin_hash));
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const ch = characters.find((c) => c.id === id);
-    if (!ch) return;
-    setBusy(true);
-    const ok = await checkCharacterPin(ch, pin);
-    setBusy(false);
-    if (!ok) {
-      toast.error("PIN errado.");
-      return;
-    }
-    setPlayerCharacterId(ch.id);
-    setOpen(false);
-    setPin("");
-    toast.success(`${ch.name} entrou em jogo neste aparelho.`);
-    navigate({ to: "/personagem/$id", params: { id: ch.id } });
+  const mutation = useMutation({
+    mutationFn: async ({ characterId, pin: value }: { characterId: string; pin: string }) => {
+      const result = await login({ data: { characterId, pin: value } });
+      if (!result.success) throw new Error(result.error);
+      const { error } = await supabase.auth.setSession({
+        access_token: result.session.accessToken,
+        refresh_token: result.session.refreshToken,
+      });
+      if (error) throw new Error("Não foi possível abrir a sessão.");
+      return result;
+    },
+    onSuccess: (result) => {
+      if (!result.characterId) return;
+      setPlayerCharacterId(result.characterId);
+      setOpen(false);
+      setPin("");
+      toast.success("Personagem liberado neste aparelho.");
+      void navigate({ to: "/personagem/$id", params: { id: result.characterId } });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (id) mutation.mutate({ characterId: id, pin });
   };
 
   return (
@@ -54,9 +72,7 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Retomar personagem</DialogTitle>
-          <DialogDescription>
-            O PIN do personagem libera a ficha neste aparelho.
-          </DialogDescription>
+          <DialogDescription>O PIN do personagem libera a ficha neste aparelho.</DialogDescription>
         </DialogHeader>
         {withPin.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -67,14 +83,14 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
             <select
               className="h-10 w-full rounded-md border border-border bg-card px-2 text-sm"
               value={id}
-              onChange={(e) => setId(e.target.value)}
+              onChange={(event) => setId(event.target.value)}
               required
               aria-label="Personagem"
             >
               <option value="">Personagem</option>
-              {withPin.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              {withPin.map((character) => (
+                <option key={character.id} value={character.id}>
+                  {character.name}
                 </option>
               ))}
             </select>
@@ -83,11 +99,11 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
               inputMode="numeric"
               placeholder="PIN"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
+              onChange={(event) => setPin(event.target.value)}
               required
             />
-            <Button type="submit" variant="paint" className="w-full" disabled={busy || !id}>
-              Entrar
+            <Button type="submit" variant="paint" className="w-full" disabled={mutation.isPending || !id}>
+              {mutation.isPending ? "Verificando..." : "Entrar"}
             </Button>
           </form>
         )}
@@ -100,20 +116,24 @@ export function PinLoginDialog({ characters }: { characters: Character[] }) {
 export function SetPinDialog({ characterId, hasPin }: { characterId: string; hasPin: boolean }) {
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false);
+  const savePin = useServerFn(setCharacterPin);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const r = await saveCharacterPin(characterId, pin);
-    setBusy(false);
-    if (!r.ok) {
-      toast.error(r.error);
-      return;
-    }
-    toast.success("PIN salvo. A ficha abre em qualquer aparelho.");
-    setPin("");
-    setOpen(false);
+  const mutation = useMutation({
+    mutationFn: async (value: string) => {
+      const result = await savePin({ data: { characterId, pin: value } });
+      if (!result.success) throw new Error(result.error);
+    },
+    onSuccess: () => {
+      toast.success("PIN salvo. A ficha abre em qualquer aparelho.");
+      setPin("");
+      setOpen(false);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    mutation.mutate(pin);
   };
 
   return (
@@ -136,12 +156,12 @@ export function SetPinDialog({ characterId, hasPin }: { characterId: string; has
             inputMode="numeric"
             placeholder="Novo PIN (mínimo 3)"
             value={pin}
-            onChange={(e) => setPin(e.target.value)}
+            onChange={(event) => setPin(event.target.value)}
             minLength={3}
             required
           />
-          <Button type="submit" variant="paint" className="w-full" disabled={busy}>
-            Salvar PIN
+          <Button type="submit" variant="paint" className="w-full" disabled={mutation.isPending}>
+            {mutation.isPending ? "Salvando..." : "Salvar PIN"}
           </Button>
         </form>
       </DialogContent>

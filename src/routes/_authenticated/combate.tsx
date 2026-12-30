@@ -214,7 +214,7 @@ import {
 } from "@/lib/wounds";
 import { MANEUVER_ROUNDS } from "@/lib/maneuvers";
 
-export const Route = createFileRoute("/combate")({
+export const Route = createFileRoute("/_authenticated/combate")({
   head: () => ({
     meta: [
       { title: "Combate — Eco dos Caídos" },

@@ -185,8 +185,8 @@ export async function saveDilemma(input: {
   const row = {
     situation: input.situation.trim(),
     character_id: input.characterId,
-    options: input.options.map((o) => ({ ...o, text: o.text.trim() })) as unknown as Json,
-    outcomes: input.outcomes as unknown as Json,
+    options: input.options.map((o) => ({ ...o, text: o.text.trim() })) as unknown as NonNullable<Json>,
+    outcomes: input.outcomes as unknown as NonNullable<Json>,
     status: input.send ? "open" : "draft",
   };
   if (!input.draftId) {

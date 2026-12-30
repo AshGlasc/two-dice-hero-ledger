@@ -1,13 +1,15 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+
+import { supabase } from "@/integrations/supabase/client";
 import {
-  fetchMasterConfig,
-  verifyMasterPin,
-  saveMasterPin,
-  changeMasterPin,
-  clearMasterSession,
-  checkHasActiveSession,
-  type MasterConfig,
-} from "@/lib/master-auth";
+  changeMasterWithPin,
+  getPinAccessOptions,
+  loginMasterWithPin,
+  setupMasterWithPin,
+} from "@/lib/pin-auth.functions";
+import type { MasterConfig } from "@/lib/master-auth";
+import type { PinAuthResult } from "@/lib/pin-auth.types";
 
 interface MasterAuthContextType {
   isMaster: boolean;
@@ -21,88 +23,89 @@ interface MasterAuthContextType {
   refresh: () => Promise<void>;
 }
 
-const OFFLINE = "Sem conexão com a mesa. Verificar a internet.";
-
 const MasterAuthContext = createContext<MasterAuthContextType | undefined>(undefined);
+
+async function storeSession(result: PinAuthResult) {
+  if (!result.success) return result;
+  const { error } = await supabase.auth.setSession({
+    access_token: result.session.accessToken,
+    refresh_token: result.session.refreshToken,
+  });
+  if (error) return { success: false as const, error: "Não foi possível abrir a sessão." };
+  return result;
+}
 
 export function MasterAuthProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<MasterConfig | null>(null);
   const [isMaster, setIsMaster] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const readOptions = useServerFn(getPinAccessOptions);
+  const loginMaster = useServerFn(loginMasterWithPin);
+  const setupMaster = useServerFn(setupMasterWithPin);
+  const changeMaster = useServerFn(changeMasterWithPin);
 
   const loadConfig = useCallback(async () => {
     setIsLoading(true);
     try {
-      const cfg = await fetchMasterConfig();
-      setConfig(cfg);
-      if (cfg.configured && cfg.hash) {
-        const hasSession = checkHasActiveSession(cfg.hash);
-        setIsMaster(hasSession);
-      } else {
+      const options = await readOptions();
+      setConfig({ configured: options.masterConfigured });
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) {
         setIsMaster(false);
+        return;
       }
+      const { data: role } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userData.user.id)
+        .eq("role", "master")
+        .maybeSingle();
+      setIsMaster(role?.role === "master");
     } catch (error) {
-      // Mantém o que já se sabia; sem resposta do banco, o PIN não pode ser recriado.
-      console.error("Não foi possível ler a configuração do mestre.", error);
+      console.error("Não foi possível verificar a sessão da mesa.", error);
+      setIsMaster(false);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [readOptions]);
 
   useEffect(() => {
     void loadConfig();
   }, [loadConfig]);
 
-  const unlock = async (pin: string, remember = false) => {
-    let current = config;
-    if (!current?.configured) {
-      try {
-        current = await fetchMasterConfig();
-        setConfig(current);
-      } catch {
-        return { success: false, error: OFFLINE };
-      }
-    }
-    const res = await verifyMasterPin(pin, current, remember);
-    if (res.success) {
+  const unlock = async (pin: string, _remember = false) => {
+    const result = await storeSession(await loginMaster({ data: { pin } }));
+    if (result.success) setIsMaster(true);
+    return result.success
+      ? { success: true }
+      : { success: false, error: result.error };
+  };
+
+  const setupPin = async (pin: string, _remember = false) => {
+    const result = await storeSession(await setupMaster({ data: { pin } }));
+    if (result.success) {
+      setConfig({ configured: true });
       setIsMaster(true);
     }
-    return res;
+    return result.success
+      ? { success: true }
+      : { success: false, error: result.error };
   };
 
   const lock = () => {
-    clearMasterSession();
     setIsMaster(false);
-  };
-
-  const setupPin = async (pin: string, remember = true) => {
-    // Confere de novo antes de gravar: outra pessoa pode ter criado o PIN nesse meio-tempo.
-    try {
-      const current = await fetchMasterConfig();
-      if (current.configured) {
-        setConfig(current);
-        return { success: false, error: "Já existe um PIN de mestre. PIN atual obrigatório." };
-      }
-    } catch {
-      return { success: false, error: OFFLINE };
-    }
-    const res = await saveMasterPin(pin);
-    if (res.success) {
-      setIsMaster(true);
-      await loadConfig();
-    }
-    return res;
+    void supabase.auth.signOut();
   };
 
   const handleChangePin = async (currentPin: string, newPin: string) => {
-    if (!config || !config.configured) {
-      return { success: false, error: "Configuração não encontrada." };
+    const result = await storeSession(await changeMaster({ data: { currentPin, newPin } }));
+    if (result.success) {
+      setConfig({ configured: true });
+      setIsMaster(true);
     }
-    const res = await changeMasterPin(currentPin, newPin, config);
-    if (res.success) {
-      await loadConfig();
-    }
-    return res;
+    return result.success
+      ? { success: true }
+      : { success: false, error: result.error };
   };
 
   return (

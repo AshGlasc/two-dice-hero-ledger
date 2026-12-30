@@ -47,7 +47,7 @@ import { characterWounds } from "@/lib/wounds";
 const TABS = ["ficha", "armas", "mochila"] as const;
 type SheetTab = (typeof TABS)[number];
 
-export const Route = createFileRoute("/personagem/$id")({
+export const Route = createFileRoute("/_authenticated/personagem/$id")({
   // A Mochila do menu do jogador abre a ficha direto nesta aba.
   validateSearch: (search: Record<string, unknown>): { aba?: SheetTab } => {
     // "ataques" era uma aba separada: links antigos caem em Armas e ataques.
