@@ -11,7 +11,8 @@ import type { CombatGroupData } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { isDead, parseDowned, runsOut, type Downed } from "@/lib/downed";
-import { fungusFreeHp, infectionBonus, isFungusFree } from "@/lib/infection";
+import { perkBonus } from "@/lib/fungus-tree";
+import { fungusFreeHp, infectionBonus, isFungusFree, itemReacts } from "@/lib/infection";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
 import { survivalSkillPenalty } from "@/lib/survival";
 import { characterWounds, woundPenalties } from "@/lib/wounds";
@@ -369,7 +370,7 @@ export function itemBonusFor(
 }
 
 /**
- * Valor que entra na rolagem: atributo + pontos extras + itens + cicatrizes, menos fome, sede,
+ * Valor que entra na rolagem: atributo + pontos extras + itens + cicatrizes + fungo, menos fome, sede,
  * infecção, exaustão, cabeça ferida e sanidade no limite.
  * Única fonte desse cálculo para todas as telas.
  */
@@ -386,14 +387,19 @@ export function skillValueFor(
     0;
   return (
     skillTotal(character[skill.attribute], bonus) +
-    itemBonusFor(group.backpack ?? [], characterId, skillKey) +
+    itemBonusFor(
+      (group.backpack ?? []).filter((item) => itemReacts(item, character)),
+      characterId,
+      skillKey,
+    ) +
     survivalSkillPenalty(character.hunger_state, character.thirst_state, skillKey) -
     (skill.attribute === "intelecto" || skill.attribute === "psique"
       ? woundPenalties(characterWounds(group.body, characterId)).mental
       : 0) -
     (skill.attribute === "psique" ? lowSanityPenalty(character) : 0) +
     scarBonus(character, skillKey) +
-    infectionBonus(character, skillKey) -
+    infectionBonus(character, skillKey) +
+    perkBonus(character, skillKey) -
     (character.energia_atual <= 0 ? 2 : 0)
   );
 }

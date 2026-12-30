@@ -1230,8 +1230,18 @@ function CharacterProgression({
   const [manualPoints, setManualPoints] = useState(String(skillPoints));
   const update = useMutation({
     mutationFn: async (values: { level?: number; skill_points?: number }) => {
-      const { error } = await supabase.from("characters").update(values).eq("id", characterId);
+      // Se o jogador gastou pontos nesse meio-tempo, gravar o total velho devolveria o gasto.
+      const { data, error } = await supabase
+        .from("characters")
+        .update(values)
+        .eq("id", characterId)
+        .eq("skill_points", skillPoints)
+        .select("id");
       if (error) throw error;
+      if (data.length === 0) {
+        void qc.invalidateQueries({ queryKey: ["group"] });
+        throw new Error("os pontos mudaram em outra tela. Conferir o valor atual.");
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["group"] });

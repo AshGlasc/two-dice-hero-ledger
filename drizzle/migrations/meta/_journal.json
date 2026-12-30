@@ -330,6 +330,13 @@
       "when": 1798659500000,
       "tag": "0046_pin_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798659600000,
+      "tag": "0047_fungus_tree",
+      "breakpoints": true
     }
   ]
 }

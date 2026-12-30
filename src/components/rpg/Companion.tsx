@@ -15,6 +15,7 @@ import {
   companionStats,
   hasCompanions,
 } from "@/lib/companion";
+import { companionLevel } from "@/lib/fungus-tree";
 import { monstersQuery, type Character } from "@/lib/rpg-queries";
 
 const damageText = (d: { count: number; sides: number; bonus: number }) =>
@@ -41,13 +42,14 @@ export function CompanionCard({ character }: { character: Character }) {
         A confiança de alguém se conquista na história.
       </p>
     );
-  const stats = companionStats(companion, character.level);
+  const strength = companionLevel(character);
+  const stats = companionStats(companion, strength);
   const attacks = attackOptionsForMonster(
     companion.id,
     companion.attacks,
     companion.attack_bonus,
     monsterMental(companion),
-  ).map((option) => companionAttack(traitAttack(option, companion), character.level));
+  ).map((option) => companionAttack(traitAttack(option, companion), strength));
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
       <div className="flex items-center gap-4">

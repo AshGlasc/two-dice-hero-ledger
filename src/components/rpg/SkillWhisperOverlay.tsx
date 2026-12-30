@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Sparkles, Brain, Eye, Zap, Flame, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { ALL_SKILLS, type AttributeKey } from "@/lib/skills";
 import { SKILL_ICONS } from "@/lib/attribute-theme";
+import { NETWORK_KEY } from "@/lib/fungus-tree-actions";
 import { Button } from "@/components/ui/button";
 
 export type SkillWhisper = {
@@ -122,6 +123,9 @@ const ATTRIBUTE_METAS: Record<
   },
 };
 
+/** Hora do último pensamento da rede já lido neste aparelho. */
+const SEEN_KEY = "rede_lida_";
+
 export function SkillWhisperOverlay() {
   const primaryCharId = usePlayerCharacterId();
   const [fallbackCharId, setFallbackCharId] = useState<string | null>(null);
@@ -188,25 +192,65 @@ export function SkillWhisperOverlay() {
     };
   }, [activeCharacterId]);
 
-  const dismissCurrent = useCallback(() => {
+  // Pensamento da rede que chegou com o app fechado aparece ao abrir.
+  useEffect(() => {
+    if (!activeCharacterId) return;
+    let live = true;
+    newestRead.current = "";
+    const since = localStorage.getItem(SEEN_KEY + activeCharacterId);
+    void supabase
+      .from("sanity_whispers")
+      .select("*")
+      .eq("character_id", activeCharacterId)
+      .eq("skill_key", NETWORK_KEY)
+      .gt("created_at", since ?? new Date(Date.now() - 86_400_000).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(10)
+      .then(({ data, error }) => {
+        if (error) console.error("Não foi possível buscar os pensamentos da rede.", error);
+        if (!live || !data) return;
+        setWhispers((prev) => [
+          ...prev,
+          ...data.filter((row) => !prev.some((w) => w.id === row.id)),
+        ]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [activeCharacterId]);
+
+  /** Só conta como lido quando não sobra pensamento da rede na tela: nenhum antigo se perde. */
+  const newestRead = useRef("");
+  const markSeen = (seen: SkillWhisper[], left: SkillWhisper[]) => {
+    for (const w of seen)
+      if (w.skill_key === NETWORK_KEY && w.created_at > newestRead.current)
+        newestRead.current = w.created_at;
+    if (!activeCharacterId || !newestRead.current) return;
+    if (left.some((w) => w.skill_key === NETWORK_KEY)) return;
+    localStorage.setItem(SEEN_KEY + activeCharacterId, newestRead.current);
+  };
+
+  const dismissCurrent = () => {
     const current = whispers[0];
     if (!current) return;
+    markSeen([current], whispers.slice(1));
     setDismissingId(current.id);
     setTimeout(() => {
       setWhispers((prev) => prev.filter((w) => w.id !== current.id));
       setDismissingId(null);
     }, 240);
-  }, [whispers]);
+  };
 
-  const dismissAll = useCallback(() => {
+  const dismissAll = () => {
     const current = whispers[0];
     if (!current) return;
+    markSeen(whispers, []);
     setDismissingId(current.id);
     setTimeout(() => {
       setWhispers([]);
       setDismissingId(null);
     }, 240);
-  }, [whispers]);
+  };
 
   const current = whispers[0];
   if (!current) return null;
@@ -222,6 +266,7 @@ export function SkillWhisperOverlay() {
   const portraitUrl = current.skill_key ? SKILL_ICONS[current.skill_key] : undefined;
   const displayName = current.skill_name || matchedSkill?.name || "Voz Interior";
   const IconComponent = meta.icon;
+  const fromNetwork = current.skill_key === NETWORK_KEY;
 
   return (
     <div
@@ -246,7 +291,7 @@ export function SkillWhisperOverlay() {
               <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
             </span>
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              Sussurro do Inconsciente
+              {fromNetwork ? "Rede de Esporos" : "Sussurro do Inconsciente"}
             </span>
           </div>
 
@@ -299,7 +344,7 @@ export function SkillWhisperOverlay() {
               <span
                 className={`rounded border px-1.5 py-0.2 font-mono text-[10px] uppercase font-semibold ${meta.badge}`}
               >
-                {matchedSkill?.attributeName ?? meta.name}
+                {fromNetwork ? "Telepatia" : (matchedSkill?.attributeName ?? meta.name)}
               </span>
             </div>
 
@@ -321,7 +366,9 @@ export function SkillWhisperOverlay() {
               Dispensar todos ({whispers.length})
             </button>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Voz interior</span>
+            <span className="text-[11px] text-muted-foreground">
+              {fromNetwork ? "Pensamento de outra mente" : "Voz interior"}
+            </span>
           )}
 
           <Button

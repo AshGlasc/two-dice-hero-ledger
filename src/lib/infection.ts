@@ -11,6 +11,10 @@ export const hasInfection = (c: object) => "infection" in c;
 
 export const isFungusFree = (c: Host) => c.fungus === "none";
 
+/** Item fúngico não faz nada num corpo sem fungo. */
+export const itemReacts = (item: { fungal?: boolean | null }, c: Host) =>
+  !item.fungal || !isFungusFree(c);
+
 /** Até a contaminação total o antifúngico ainda cura; depois dela não sobra ninguém para curar. */
 export const INFECTION_MAX = 3;
 export const MONSTER_STAGE = 4;
@@ -68,6 +72,7 @@ type Item = {
   analysis?: number | null;
   document_id?: string | null;
   mod_key?: string | null;
+  fungal?: boolean | null;
 };
 
 export const ANTIFUNGAL = "Antifúngico";
@@ -92,6 +97,7 @@ export function fungalWasteText(
   c: Host,
   conditions: string[] = [],
 ): string {
+  if (!itemReacts(item, c)) return `Corpo sem fungo: ${item.name} não reage e continua na mochila.`;
   if (item.heal_hp || item.restore_energy || item.temp_shield) return "";
   const effect = fungalEffectOf(item);
   if (effect === ANTIFUNGAL && infectionOf(c) === 0 && !conditions.includes("Infectado"))

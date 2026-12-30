@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { NetworkLog } from "@/components/rpg/FungusTree";
 import { isCustomAttack } from "@/lib/custom-attacks";
 import { appSettingsQuery } from "@/lib/difficulty";
 import {
@@ -231,7 +232,7 @@ export function MasterFungus() {
       </span>
       <span className="min-w-0 flex-1 basis-48 text-muted-foreground">
         {on
-          ? "Liberadas: peças vivas disponíveis para entrega. Trancar não recolhe as que já estão com jogadores, em baús, no mapa ou em Dilemas."
+          ? "Liberadas: árvore do fungo nas fichas, peças vivas e itens de micélio disponíveis para entrega. Trancar não recolhe o que já está com jogadores, em baús, no mapa ou em Dilemas."
           : "Trancadas: os jogadores não veem nada sobre elas."}
       </span>
       <Button
@@ -245,6 +246,7 @@ export function MasterFungus() {
       >
         {on ? "Trancar" : "Liberar"}
       </Button>
+      <NetworkLog />
     </section>
   );
 }

@@ -76,6 +76,7 @@ export type Database = {
           skill_bonuses: NonNullable<Json>
           survival_tag: string
           tainted: boolean
+          fungal: boolean
           temp_shield: number
         }
         ComputedFields: never
@@ -103,6 +104,7 @@ export type Database = {
           skill_bonuses?: NonNullable<Json>
           survival_tag?: string
           tainted?: boolean
+          fungal?: boolean
           temp_shield?: number
         }
         Update: {
@@ -129,6 +131,7 @@ export type Database = {
           skill_bonuses?: NonNullable<Json>
           survival_tag?: string
           tainted?: boolean
+          fungal?: boolean
           temp_shield?: number
         }
         Relationships: [
@@ -331,6 +334,7 @@ export type Database = {
           skill_key: string | null
           survival_tag: string
           taint_chance: number
+          fungal: boolean
           temp_shield: number | null
           traits: string[]
           uses_max: number | null
@@ -362,6 +366,7 @@ export type Database = {
           skill_key?: string | null
           survival_tag?: string
           taint_chance?: number
+          fungal?: boolean
           temp_shield?: number | null
           traits?: string[]
           uses_max?: number | null
@@ -392,6 +397,7 @@ export type Database = {
           skill_key?: string | null
           survival_tag?: string
           taint_chance?: number
+          fungal?: boolean
           temp_shield?: number | null
           traits?: string[]
           uses_max?: number | null
@@ -471,6 +477,7 @@ export type Database = {
           energia_maxima: number
           fisico: number
           fungus: string
+          fungus_perks: string[]
           hunger_state: string | null
           id: string
           infection: number
@@ -508,6 +515,7 @@ export type Database = {
           energia_maxima?: number
           fisico?: number
           fungus?: string
+          fungus_perks?: string[]
           hunger_state?: string | null
           id?: string
           infection?: number
@@ -544,6 +552,7 @@ export type Database = {
           energia_maxima?: number
           fisico?: number
           fungus?: string
+          fungus_perks?: string[]
           hunger_state?: string | null
           id?: string
           infection?: number
@@ -673,6 +682,7 @@ export type Database = {
           pos_x: number | null
           pos_y: number | null
           revealed: boolean
+          shell_used: boolean
           temporary_shield: number
           wounds: NonNullable<Json>
         }
@@ -702,6 +712,7 @@ export type Database = {
           pos_x?: number | null
           pos_y?: number | null
           revealed?: boolean
+          shell_used?: boolean
           temporary_shield?: number
           wounds?: NonNullable<Json>
         }
@@ -730,6 +741,7 @@ export type Database = {
           pos_x?: number | null
           pos_y?: number | null
           revealed?: boolean
+          shell_used?: boolean
           temporary_shield?: number
           wounds?: NonNullable<Json>
         }

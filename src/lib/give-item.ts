@@ -7,6 +7,7 @@ export type CatalogItemRow = Tables<"catalog_items">;
 const sameItem = (x: Tables<"backpack_items">, item: CatalogItemRow) =>
   !x.document_id &&
   !x.tainted &&
+  !!x.fungal === !!item.fungal &&
   x.name === item.name &&
   x.notes === item.description &&
   x.image_url === item.image_url &&
@@ -33,6 +34,8 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
       hand_slot: item.hand_slot,
       image_url: item.image_url,
       ...(item.traits?.length ? { traits: item.traits } : {}),
+      // Arma do catálogo com melhoria já vem com a peça presa.
+      ...(item.mod_key ? { mods: [item.mod_key] } : {}),
     });
     if (error) throw error;
     return "weapon" as const;
@@ -78,6 +81,7 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
     equipped: false,
     ...(item.mod_key ? { mod_key: item.mod_key } : {}),
     ...(item.document_id ? { document_id: item.document_id } : {}),
+    ...(item.fungal ? { fungal: true } : {}),
     ...(risky && rollTaint(item.taint_chance) ? { tainted: true } : {}),
   });
   if (error) throw error;

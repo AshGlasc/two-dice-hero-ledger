@@ -69,6 +69,7 @@ import {
   fungalWasteText,
   FUNGUS_FREE_ANALYZE,
   isFungusFree,
+  itemReacts,
 } from "@/lib/infection";
 import { applyFungalItem } from "@/lib/infection-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
@@ -309,6 +310,10 @@ export function BackpackSection({
 
   const handleImproviseRoll = async () => {
     if (!improviseItem) return;
+    if (!itemReacts(improviseItem, sheet.character)) {
+      toast(`Corpo sem fungo: ${improviseItem.name} não reage e continua na mochila.`);
+      return;
+    }
     const skill = ALL_SKILLS.find((s) => s.key === improviseSubskill);
     if (!skill) return;
 
@@ -594,7 +599,12 @@ export function BackpackSection({
                   <Utensils /> Usar
                 </Button>
               )}
-              {opened.armor_part && (
+              {opened.armor_part && !itemReacts(opened, sheet.character) && (
+                <p className="text-sm text-muted-foreground">
+                  Corpo sem fungo: a peça não reage.
+                </p>
+              )}
+              {opened.armor_part && (opened.equipped || itemReacts(opened, sheet.character)) && (
                 <Button
                   className="h-11"
                   variant={opened.equipped ? "outline" : "default"}
@@ -925,6 +935,7 @@ const ARMOR_NAMES: Record<string, string> = {
 function effectText(it: BackpackItem) {
   const mod = modByKey(it.mod_key);
   return [
+    it.fungal ? "Fúngico" : "",
     mod ? `${mod.text}, em ${mod.fits}` : "",
     isUsable(it) && usableText(it) !== "Só pela história" ? usableText(it) : "",
     it.armor_part

@@ -59,6 +59,7 @@ export function PlayerStrip({
   wounds,
   character,
   conditions = [],
+  shell = false,
 }: {
   energy: number;
   energyMax: number;
@@ -69,6 +70,8 @@ export function PlayerStrip({
   character: Character;
   /** Condições na cena, com o efeito escrito. */
   conditions?: string[];
+  /** Casca Viva ainda inteira neste combate. */
+  shell?: boolean;
 }) {
   const hurt = woundSummary(wounds);
   const current = Math.min(energy, energyMax);
@@ -94,6 +97,12 @@ export function PlayerStrip({
       </div>
       <SanityLine character={character} />
       <InfectionLine character={character} />
+      {shell && (
+        <p className="text-sm">
+          <span className="font-semibold text-primary">Casca Viva inteira</span>
+          <span className="text-muted-foreground">: o próximo golpe físico não causa dano</span>
+        </p>
+      )}
       {conditions.length > 0 && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {conditions.map((name) => (

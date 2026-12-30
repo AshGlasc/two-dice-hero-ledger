@@ -39,6 +39,7 @@ import {
   type RollResult,
 } from "@/lib/skills";
 import { itemBonusFor, skillValueFor } from "@/lib/combat";
+import { itemReacts } from "@/lib/infection";
 import { cn } from "@/lib/utils";
 import { ATTRIBUTE_POOL, attributePoolUsed } from "@/lib/progression";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,7 +70,12 @@ export function SkillsSection({
   const points = character.skill_points ?? 0;
 
   const bonusOf = (key: string) => skills.find((s) => s.skill_key === key)?.bonus ?? 0;
-  const itemsOf = (key: string) => itemBonusFor(sheet.backpack, character.id, key);
+  const itemsOf = (key: string) =>
+    itemBonusFor(
+      sheet.backpack.filter((item) => itemReacts(item, character)),
+      character.id,
+      key,
+    );
 
   const requestVoice = (skillKey: string, skillName: string) => {
     const channel = supabase.channel("game-voices-gm");
@@ -273,7 +279,7 @@ export function SkillsSection({
                                 "tabular text-sm font-semibold",
                                 state > 0 ? "text-success" : "text-destructive",
                               )}
-                              title="Fome, sede, exaustão, ferimentos, sanidade e cicatrizes"
+                              title="Fome, sede, exaustão, ferimentos, sanidade, cicatrizes e melhorias"
                             >
                               {signed(state)}
                             </span>
@@ -314,7 +320,8 @@ export function SkillsSection({
                           </p>
                           {state !== 0 && (
                             <p className="text-sm text-muted-foreground">
-                              Estado: fome, sede, cansaço, ferimentos, sanidade, infecção e cicatrizes.
+                              Estado: fome, sede, cansaço, ferimentos, sanidade, infecção, cicatrizes e
+                              melhorias.
                             </p>
                           )}
                           <div className="flex flex-wrap gap-2 print:hidden">

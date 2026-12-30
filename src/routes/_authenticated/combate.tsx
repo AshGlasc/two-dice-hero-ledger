@@ -65,7 +65,21 @@ import {
 import { COVER_BONUS, coverBonus, coverCounts } from "@/lib/cover";
 import { isFungal, traitAttack, withTraits } from "@/lib/monster-nature";
 import { raiseInfected } from "@/lib/raise-infected";
-import { fungalEffectOf, fungalWasteText, infectionOf, isFungusFree } from "@/lib/infection";
+import {
+  BREATH_HEAL,
+  companionLevel,
+  hasPerk,
+  perkMove,
+  shellReady,
+} from "@/lib/fungus-tree";
+import { NetworkButton } from "@/components/rpg/FungusTree";
+import {
+  fungalEffectOf,
+  fungalWasteText,
+  infectionOf,
+  isFungusFree,
+  itemReacts,
+} from "@/lib/infection";
 import { applyFungalItem, reviveHost } from "@/lib/infection-actions";
 import { addSequela, changeSanity } from "@/lib/sanity-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
@@ -763,7 +777,7 @@ function CombatPage() {
       toast.error(`Sem espaço livre ao redor para ${m.name}.`);
       return;
     }
-    const stats = companionStats(m, character.level);
+    const stats = companionStats(m, companionLevel(character));
     try {
       await c.add.mutateAsync([
         {
@@ -807,6 +821,8 @@ function CombatPage() {
           patch: {
             initiative: r.total,
             moved_round: null,
+            // Casca Viva volta inteira a cada combate.
+            ...("shell_used" in x ? { shell_used: false } : {}),
             // Já estava no chão quando a luta começou: o prazo conta a partir da rodada 1.
             ...(fallen && !fallen.dead
               ? { downed: { until: 1 + DOWNED_ROUNDS, part: fallen.part, cause: fallen.cause } }
@@ -928,7 +944,7 @@ function CombatPage() {
   const attackOptionsOf = (x: Combatant): AttackOption[] => {
     const owner = companionOwner(x, group.characters);
     const options = fullAttackOptionsOf(x);
-    return owner ? options.map((option) => companionAttack(option, owner.level)) : options;
+    return owner ? options.map((option) => companionAttack(option, companionLevel(owner))) : options;
   };
   const fullAttackOptionsOf = (x: Combatant): AttackOption[] =>
     x.kind === "character" && x.character_id
@@ -1331,7 +1347,11 @@ function CombatPage() {
         ? 0
         : target.character_id
           ? armorReductionForTarget(
-            group.backpack.filter((item) => item.character_id === target.character_id),
+            group.backpack.filter(
+              (item) =>
+                item.character_id === target.character_id &&
+                itemReacts(item, group.characters.find((ch) => ch.id === target.character_id) ?? {}),
+            ),
             bodyTarget,
           )
           : monsterArmor
@@ -1386,8 +1406,27 @@ function CombatPage() {
     }
     const dodge = dodgeRoll ? dodgeOutcome(r.total, dodgeRoll) : "none";
     const dodged = dodge !== "none";
-    const damage =
+    const dealt =
       dodge === "full" ? 0 : dodge === "half" ? Math.floor(fullDamage / 2) : fullDamage;
+    const hasEffect =
+      (!!option.effectCondition && option.effectCondition !== "none") ||
+      !!option.infects ||
+      !!option.push ||
+      !!option.defenseDebuff;
+    /** A casca recebeu o golpe: nem dano, nem efeito. */
+    const shelled =
+      hit &&
+      (dealt > 0 || (!dodged && hasEffect && !option.noDamage)) &&
+      !mentalHit &&
+      option.damageType !== "Mágico" &&
+      shellReady(
+        target,
+        group.characters.find((ch) => ch.id === target.character_id),
+        companionOwner(target, group.characters),
+      );
+    const damage = shelled ? 0 : dealt;
+    /** O golpe pegou de verdade: só assim os efeitos dele valem. */
+    const lands = hit && !dodged && !shelled;
     /** Desviou, mas o golpe ainda pegou de raspão: metade do dano e nenhum efeito. */
     const grazed = dodged && damage > 0;
 
@@ -1395,7 +1434,7 @@ function CombatPage() {
     const durationMap = conditionDurationsOf(target);
     let conditionRenewed: string | null = null;
     const nextConditions = [...target.conditions];
-    if (hit && !dodged && option.effectCondition && option.effectCondition !== "none") {
+    if (lands && option.effectCondition && option.effectCondition !== "none") {
       const mapped = EFFECT_TO_CONDITION_NAME[option.effectCondition];
       if (mapped && !nextConditions.includes(mapped)) {
         nextConditions.push(mapped);
@@ -1409,7 +1448,7 @@ function CombatPage() {
     }
 
     let infected = false;
-    if (hit && !dodged && option.infects && !option.noDamage) {
+    if (lands && option.infects && !option.noDamage) {
       const had = nextConditions.includes("Infectado");
       infected = !had;
       if (!had) nextConditions.push("Infectado");
@@ -1424,7 +1463,7 @@ function CombatPage() {
     const oldLevel = woundsOf(target)[struckPart] ?? 0;
     // Sem a migração 0030 o inimigo não tem onde guardar o ferimento: não anuncia o que não grava.
     const woundLevel =
-      (target.character_id || "wounds" in target) && hit && !dodged && !option.noDamage && !mentalHit
+      (target.character_id || "wounds" in target) && lands && !option.noDamage && !mentalHit
         ? woundAfterHit(oldLevel, damage - shieldAbsorbed, target.hp_max ?? 0)
         : null;
     let woundCondition: string | null = null;
@@ -1445,8 +1484,7 @@ function CombatPage() {
     let defenseDebuffed = 0;
     let nextDefense = target.defense;
     if (
-      hit &&
-      !dodged &&
+      lands &&
       option.defenseDebuff &&
       option.defenseDebuff > 0 &&
       target.defense != null
@@ -1457,8 +1495,7 @@ function CombatPage() {
 
     let pushed: ReturnType<typeof pushedCell> = null;
     if (
-      hit &&
-      !dodged &&
+      lands &&
       option.push &&
       attacker.pos_x != null &&
       attacker.pos_y != null &&
@@ -1481,7 +1518,7 @@ function CombatPage() {
     const effectsSummary: string[] = [];
     if (pushed)
       effectsSummary.push(`empurrou ${pushed.moved} casa${pushed.moved > 1 ? "s" : ""}`);
-    else if (option.push && hit && !dodged) effectsSummary.push("não havia espaço para empurrar");
+    else if (option.push && lands) effectsSummary.push("não havia espaço para empurrar");
     if (woundLevel !== null && woundLevel > oldLevel)
       effectsSummary.push(`${woundName(woundLevel)}: ${partLabel}`);
     if (woundCondition) effectsSummary.push(`deixou o alvo ${woundCondition}`);
@@ -1497,6 +1534,8 @@ function CombatPage() {
         characterName: publicName(attacker),
         label: `${option.name} em ${publicName(target)}${!hit
           ? " — errou"
+          : shelled
+            ? " — a casca aguentou o golpe"
           : grazed
             ? ` — de raspão, ${damage} de dano${passiveText}`
           : dodged
@@ -1539,7 +1578,7 @@ function CombatPage() {
       if (dodged && target.kind === "character" && consumeAction && !areaSubattack)
         setReaction({ defenderId: target.id, attackerId: attacker.id });
     };
-    if (dodged && !grazed) {
+    if (dodged && !grazed && !shelled) {
       if (tell) toast(`${target.name} esquivou do ataque!`);
       react();
       if (consumeAction && state.active && state.current_combatant_id === attacker.id)
@@ -1578,6 +1617,7 @@ function CombatPage() {
               }
             : {}),
           temporary_shield: Math.max(0, target.temporary_shield - shieldAbsorbed),
+          ...(shelled ? { shell_used: true } : {}),
           conditions: nextConditions.filter((condition) => condition !== "Hostilidade Quebrada"),
           condition_durations: durationMap,
           ...(defenseDebuffed > 0 ? { defense: nextDefense } : {}),
@@ -1605,8 +1645,7 @@ function CombatPage() {
     const struckHand =
       bodyTarget === "right_arm" ? "right" : bodyTarget === "left_arm" ? "left" : null;
     const disarmedWeapon =
-      hit &&
-        !dodged &&
+      lands &&
         (woundLevel === 2 ||
           conditionAdded === "Atordoado" ||
           conditionAdded === "Caído") &&
@@ -1679,7 +1718,7 @@ function CombatPage() {
     // Quem caiu com o golpe de raspão não reage.
     if (target.hp_current - (damage - shieldAbsorbed) > 0) react();
     if (tell) toast.success(
-      grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction && (isMaster || openNumbers(target)) ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      shelled ? `${target.name}: a casca aguentou o golpe de ${attacker.name}.` : grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction && (isMaster || openNumbers(target)) ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
@@ -1962,6 +2001,11 @@ function CombatPage() {
     rescuing.current = true;
     try {
       if (item) {
+        const host = group.characters.find((ch) => ch.id === fallen.character_id);
+        if (host && !itemReacts(item, host)) {
+          toast(`Corpo sem fungo: ${item.name} não reage em ${fallen.name}.`);
+          return;
+        }
         if (!(await spendUnit(item))) {
           toast.error("O item já foi usado ou alterado.");
           void qc.invalidateQueries({ queryKey: ["group"] });
@@ -2057,7 +2101,8 @@ function CombatPage() {
         1,
         moveRangeFor(character?.motor) -
           (character?.energia_atual === 0 ? 1 : 0) -
-          penaltiesOf(x).move,
+          penaltiesOf(x).move +
+          perkMove(character),
       ),
       x.conditions,
     );
@@ -2071,12 +2116,24 @@ function CombatPage() {
     if (!character) return;
     breathing.current = true;
     try {
+      const hp = combatant.hp_current ?? 0;
+      const mends =
+        hasPerk(character, "carne") &&
+        hp > 0 &&
+        hp < (combatant.hp_max ?? 0) &&
+        (await saveCombatants([
+          {
+            id: combatant.id,
+            patch: { hp_current: changeHp(hp, BREATH_HEAL, combatant.hp_max ?? 0) },
+          },
+        ]));
       await persistEnergy(
         character.id,
         character.energia_atual + 3 + energyValue(character.id, "vigor"),
       );
-      toast.success(`${character.name} recuperou o fôlego.`);
-      void logCombatEvent(combatant, `${character.name} recuperou o fôlego.`);
+      const breathText = `${character.name} recuperou o fôlego${mends ? " e a carne se fechou" : ""}.`;
+      toast.success(breathText);
+      void logCombatEvent(combatant, breathText);
       if (state.active && state.current_combatant_id === combatant.id) advanceTurn();
     } catch (error) {
       toast.error(
@@ -2927,8 +2984,10 @@ function CombatPage() {
           wounds={characterWounds(group.body, me.id)}
           conditions={myCombatant?.conditions ?? []}
           character={me}
+          shell={!!myCombatant && shellReady(myCombatant, me)}
         />
       )}
+      {me && <NetworkButton character={me} />}
       {isMaster && <header className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2">
           <h1 className="font-display text-3xl font-bold uppercase">Combate</h1>
@@ -3091,7 +3150,7 @@ function CombatPage() {
                       ? {
                           name: myCompanionToken.name,
                           inScene: true,
-                          hp: `${myCompanionToken.hp_current}/${myCompanionToken.hp_max} PV`,
+                          hp: `${myCompanionToken.hp_current}/${myCompanionToken.hp_max} PV${shellReady(myCompanionToken, null, me) ? " · casca inteira" : ""}`,
                         }
                       : myCompanion && { name: myCompanion.name, inScene: false, hp: "" }
                   }
@@ -3768,7 +3827,7 @@ function CombatPage() {
                                 owner &&
                                 companionStats(
                                   { hp_max: x.hp_max ?? 1, defense: x.defense ?? 10, attack_bonus: x.attack_bonus },
-                                  owner.level,
+                                  companionLevel(owner),
                                 );
                               if (
                                 limits &&

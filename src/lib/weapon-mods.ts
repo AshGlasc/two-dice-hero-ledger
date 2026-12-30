@@ -105,9 +105,11 @@ export const hasMods = (w: object) => "mods" in w;
 export const fungusUnlocked = (settings: unknown) =>
   (settings as { fungus_unlocked?: unknown } | null | undefined)?.fungus_unlocked === true;
 
-/** Peça de fungo não aparece nas listas de entrega enquanto o mestre não libera. */
-export const canDeliver = (item: { mod_key?: string | null }, unlocked: boolean) =>
-  unlocked || !modByKey(item.mod_key)?.fungal;
+/** Peça ou item de fungo não aparece nas listas de entrega enquanto o mestre não libera. */
+export const canDeliver = (
+  item: { mod_key?: string | null; fungal?: boolean | null },
+  unlocked: boolean,
+) => unlocked || !(item.fungal || modByKey(item.mod_key)?.fungal);
 
 export const modsOf = (w: Moddable): WeaponMod[] =>
   WEAPON_MODS.filter((m) => w.mods?.includes(m.key));

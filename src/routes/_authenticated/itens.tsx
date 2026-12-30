@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Camera, FileText, Package, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Camera, FileText, Package, Pencil, Plus, Send, Sprout, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -38,6 +38,7 @@ import {
   type DocumentDraft,
 } from "@/lib/documents";
 import { fileToSmallImage } from "@/lib/image";
+import { canTurnFungal, FUNGAL_SUFFIX, fungalVersion } from "@/lib/fungal-items";
 import { giveCatalogItem } from "@/lib/give-item";
 import { canDeliver, fungusUnlocked, modByKey } from "@/lib/weapon-mods";
 import { charactersQuery } from "@/lib/rpg-queries";
@@ -264,6 +265,24 @@ function ItemsPageContent() {
       toast.error(`Não foi possível entregar o item: ${deliveryError.message}`),
   });
 
+  /** Toque duplo não cria duas cópias. */
+  const creatingFungal = useRef(false);
+  const makeFungal = useMutation({
+    mutationFn: async (item: CatalogItem) => {
+      const { error: insertError } = await supabase
+        .from("catalog_items")
+        .insert(fungalVersion(item));
+      if (insertError) throw insertError;
+      return `${item.name}${FUNGAL_SUFFIX}`;
+    },
+    onSuccess: async (name) => {
+      await qc.invalidateQueries({ queryKey: ["catalog_items"] });
+      toast.success(`${name} entrou no catálogo.`);
+    },
+    onError: (fungalError) =>
+      toast.error(`Não foi possível criar a versão fúngica: ${fungalError.message}`),
+  });
+
   const seedStarterKit = useMutation({
     mutationFn: async () => {
       const existingNames = new Set(items.map((it) => it.name));
@@ -273,7 +292,7 @@ function ItemsPageContent() {
       // Antes da migração 0035 o catálogo não tem onde guardar as peças.
       const pieces =
         settings && "fungus_unlocked" in settings
-          ? MOD_PIECES.filter((p) => !items.some((it) => it.mod_key === p.mod_key))
+          ? MOD_PIECES.filter((p) => !items.some((it) => it.category !== "weapon" && it.mod_key === p.mod_key))
           : [];
       // Um envio por tipo: num envio só, o campo que falta numa linha iria como nulo.
       const batches: TablesInsert<"catalog_items">[][] = [basics, weapons, pieces];
@@ -885,9 +904,13 @@ function ItemsPageContent() {
                     </p>
                   )}
                   {item.category === "weapon" && <WeaponTraitTags traits={weaponTraits(item)} />}
-                  {modByKey(item.mod_key) && (
+                  {(item.fungal || modByKey(item.mod_key)) && (
                     <p className="text-xs font-semibold text-primary">
-                      Melhoria de arma
+                      {item.category === "weapon" && modByKey(item.mod_key)
+                        ? `Arma viva: ${modByKey(item.mod_key)!.name} (${modByKey(item.mod_key)!.text})`
+                        : item.fungal
+                          ? "Item fúngico"
+                          : "Melhoria de arma"}
                       {!canDeliver(item, unlocked) &&
                         " · trancada: entrega só com o fungo liberado no painel do Mestre"}
                     </p>
@@ -899,7 +922,7 @@ function ItemsPageContent() {
                     {item.survival_tag && <span>{item.survival_tag}</span>}
                     {(item.temp_shield ?? 0) > 0 && <span>Escudo +{item.temp_shield ?? 0}</span>}
                   </div>
-                  <div className="flex gap-2 border-t border-border pt-3">
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                     <Dialog>
                       <DialogTrigger asChild>
                         <Button
@@ -951,6 +974,26 @@ function ItemsPageContent() {
                     >
                       <Trash2 className="mr-1.5 size-3.5" /> Excluir
                     </Button>
+                    {unlocked &&
+                      canTurnFungal(item) &&
+                      !items.some((it) => it.name === `${item.name}${FUNGAL_SUFFIX}`) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={makeFungal.isPending}
+                          onClick={() => {
+                            if (creatingFungal.current) return;
+                            creatingFungal.current = true;
+                            makeFungal.mutate(item, {
+                              onSettled: () => {
+                                creatingFungal.current = false;
+                              },
+                            });
+                          }}
+                        >
+                          <Sprout className="mr-1.5 size-3.5" /> Criar versão fúngica
+                        </Button>
+                      )}
                   </div>
                 </div>
               </li>
