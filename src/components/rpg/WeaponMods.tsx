@@ -18,15 +18,19 @@ import { appSettingsQuery } from "@/lib/difficulty";
 import {
   sheetQueryKey,
   type BackpackItem,
+  type Character,
   type CharacterSheet,
   type Weapon,
 } from "@/lib/rpg-queries";
 import { isFungusFree } from "@/lib/infection";
-import { installMod, removeMod } from "@/lib/weapon-mod-actions";
+import { hasPerk } from "@/lib/fungus-tree";
+import { graftMod, installMod, removeMod } from "@/lib/weapon-mod-actions";
 import {
   fungusUnlocked,
+  GRAFTS,
   hasMods,
   installBlock,
+  isGraft,
   modByKey,
   modFits,
   modsOf,
@@ -53,6 +57,7 @@ function useModAction(characterId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: sheetQueryKey(characterId) }),
         qc.invalidateQueries({ queryKey: ["group"] }),
+        qc.invalidateQueries({ queryKey: ["combat_group"] }),
       ]);
       running.current = false;
       setBusy(false);
@@ -68,10 +73,18 @@ const askFungal = (mod: WeaponMod, weapon: Weapon) =>
   );
 
 const installed = (r: { weapon: Weapon; mod: WeaponMod }) =>
-  `${r.mod.name} instalada em ${r.weapon.name}.`;
+  `${r.weapon.name} agora tem ${r.mod.name}.`;
 
 /** Nos cartões de arma: o que está instalado e as peças da mochila que cabem aqui. */
-export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack: BackpackItem[] }) {
+export function WeaponModSlots({
+  weapon,
+  backpack,
+  owner,
+}: {
+  weapon: Weapon;
+  backpack: BackpackItem[];
+  owner: Character;
+}) {
   const { busy, run } = useModAction(weapon.character_id);
   if (!hasMods(weapon)) return null;
   const mods = modsOf(weapon);
@@ -79,7 +92,11 @@ export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack:
     const mod = modByKey(item.mod_key);
     return mod && !installBlock(weapon, mod) ? [{ item, mod }] : [];
   });
-  if (mods.length === 0 && pieces.length === 0) return null;
+  const grafts =
+    hasPerk(owner, "enxerto") && !owner.died_at
+      ? GRAFTS.map((key) => modByKey(key)!).filter((mod) => !installBlock(weapon, mod))
+      : [];
+  if (mods.length === 0 && pieces.length === 0 && grafts.length === 0) return null;
   return (
     <section
       aria-label={`Melhorias de ${weapon.name}`}
@@ -106,12 +123,14 @@ export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack:
                 className="h-11"
                 disabled={busy || weapon.hand_slot === "ground"}
                 aria-label={`Tirar ${mod.name} de ${weapon.name}`}
-                onClick={() =>
+                onClick={() => {
+                  const graft = isGraft(mod.key);
+                  if (graft && !confirm(`Fora da arma, ${mod.name} morre. Arrancar?`)) return;
                   void run(async () => {
                     await removeMod(weapon.id, mod.key);
-                    return `${mod.name} voltou para a mochila.`;
-                  })
-                }
+                    return graft ? `${mod.name} secou.` : `${mod.name} voltou para a mochila.`;
+                  });
+                }}
               >
                 <X className="size-3.5" /> Tirar
               </Button>
@@ -140,6 +159,25 @@ export function WeaponModSlots({ weapon, backpack }: { weapon: Weapon; backpack:
           ))}
         </div>
       )}
+      {grafts.map((mod) => (
+        <Button
+          key={mod.key}
+          type="button"
+          variant="outline"
+          className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+          disabled={busy}
+          onClick={() => {
+            if (askFungal(mod, weapon))
+              void run(async () => installed(await graftMod(weapon.id, mod.key)));
+          }}
+        >
+          <Sprout className="shrink-0 text-primary" />
+          <span className="min-w-0">
+            <b>Enxertar {mod.name}</b>
+            <span className="block text-xs text-muted-foreground">{mod.text}</span>
+          </span>
+        </Button>
+      ))}
     </section>
   );
 }

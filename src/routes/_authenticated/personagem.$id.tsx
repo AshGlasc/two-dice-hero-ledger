@@ -9,6 +9,7 @@ import { DecisionTrail } from "@/components/rpg/DecisionTrail";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { CompanionCard } from "@/components/rpg/Companion";
 import { FungusTree } from "@/components/rpg/FungusTree";
+import { TalentTree } from "@/components/rpg/TalentTree";
 import { BackpackSection } from "@/components/rpg/BackpackSection";
 import { PlayerStrip } from "@/components/rpg/PlayerStrip";
 import { SetPinDialog } from "@/components/rpg/CharacterPinDialogs";
@@ -462,6 +463,7 @@ function CharacterPage() {
 
         <TabsContent value="ficha" className="space-y-6">
           <SkillsSection sheet={sheet} mutations={mutations} />
+          <TalentTree character={character} isMaster={isMaster} />
           <FungusTree character={character} isMaster={isMaster} />
           <CompanionCard character={character} />
           <section className="rounded-lg border border-border bg-card p-5 shadow-paint">
@@ -476,7 +478,11 @@ function CharacterPage() {
           </section>
         </TabsContent>
         <TabsContent value="armas" className="space-y-8">
-          <WeaponsSection sheet={sheet} mutations={mutations} />
+          <WeaponsSection
+            sheet={sheet}
+            mutations={mutations}
+            fighting={!combat || (!!fighter && combat.state.active)}
+          />
           <AttacksSection sheet={sheet} mutations={mutations} />
         </TabsContent>
         <TabsContent value="mochila">

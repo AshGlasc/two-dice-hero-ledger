@@ -11,11 +11,26 @@ export const FUNGAL_TAINT = 10;
 /** Antes da migração 0047 não há onde marcar um item como fúngico. */
 export const hasFungalItems = (item: object) => "fungal" in item;
 
-const bonusesOf = (item: CatalogItemRow) =>
+/** Vale para a linha do catálogo e para a da mochila. */
+type Common = Pick<
+  CatalogItemRow,
+  | "name"
+  | "category"
+  | "survival_tag"
+  | "heal_hp"
+  | "restore_energy"
+  | "temp_shield"
+  | "armor_reduction"
+  | "skill_bonuses"
+  | "mod_key"
+  | "fungal"
+>;
+
+const bonusesOf = (item: Common) =>
   Object.entries((item.skill_bonuses ?? {}) as Record<string, number>);
 
 /** O item faz algo além de contar história? */
-const hasNumbers = (item: CatalogItemRow) =>
+const hasNumbers = (item: Common) =>
   !!survivalEffectOf(item) ||
   [item.heal_hp, item.restore_energy, item.temp_shield, item.armor_reduction].some(
     (v) => (v ?? 0) > 0,
@@ -23,7 +38,7 @@ const hasNumbers = (item: CatalogItemRow) =>
   bonusesOf(item).some(([, v]) => v > 0);
 
 /** Só itens comuns têm versão fúngica: cenário, peças, remédio e o que já é vivo ficam de fora. */
-export const canTurnFungal = (item: CatalogItemRow) =>
+export const canTurnFungal = (item: Common) =>
   hasFungalItems(item) &&
   !item.fungal &&
   item.category !== "scenery" &&
@@ -33,6 +48,21 @@ export const canTurnFungal = (item: CatalogItemRow) =>
   (item.category !== "consumable" || hasNumbers(item));
 
 const plus = (value: number | null, by: number) => ((value ?? 0) > 0 ? value! + by : (value ?? 0));
+
+/** Os números da versão viva. */
+export function improved(item: Common) {
+  const bonuses = Object.fromEntries(bonusesOf(item).map(([key, v]) => [key, v > 0 ? v + 1 : v]));
+  // A etiqueta também marca luz, cura e ferramenta: só comida e água dão energia.
+  const food = !!survivalEffectOf(item);
+  return {
+    heal_hp: plus(item.heal_hp, 2),
+    restore_energy: food ? (item.restore_energy ?? 0) + 2 : plus(item.restore_energy, 2),
+    temp_shield: plus(item.temp_shield, 1),
+    armor_reduction: plus(item.armor_reduction, 1),
+    // Objeto sem número nenhum ganha um: a versão viva sempre serve para algo.
+    skill_bonuses: hasNumbers(item) ? bonuses : { percepcao: 1 },
+  };
+}
 
 /** Cópia mais forte do item, para o catálogo. Arma sai com o Micélio Faminto já instalado. */
 export function fungalVersion(item: CatalogItemRow): TablesInsert<"catalog_items"> {
@@ -46,17 +76,9 @@ export function fungalVersion(item: CatalogItemRow): TablesInsert<"catalog_items
   };
   if (item.category === "weapon") return { ...common, mod_key: "micelio" };
 
-  const bonuses = Object.fromEntries(bonusesOf(item).map(([key, v]) => [key, v > 0 ? v + 1 : v]));
-  // A etiqueta também marca luz, cura e ferramenta: só comida e água dão energia.
-  const food = !!survivalEffectOf(item);
   return {
     ...common,
-    heal_hp: plus(item.heal_hp, 2),
-    restore_energy: food ? (item.restore_energy ?? 0) + 2 : plus(item.restore_energy, 2),
-    temp_shield: plus(item.temp_shield, 1),
-    armor_reduction: plus(item.armor_reduction, 1),
-    // Objeto sem número nenhum ganha um: a versão viva sempre serve para algo.
-    skill_bonuses: hasNumbers(item) ? bonuses : { percepcao: 1 },
+    ...improved(item),
     ...(item.category === "consumable"
       ? { taint_chance: Math.max(item.taint_chance ?? 0, FUNGAL_TAINT) }
       : {}),

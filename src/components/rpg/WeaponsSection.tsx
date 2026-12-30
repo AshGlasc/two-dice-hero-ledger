@@ -22,7 +22,7 @@ import { damageText } from "@/lib/damage";
 import { isCustomAttack, parseWeaponToAttack } from "@/lib/custom-attacks";
 import type { CharacterSheet, Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
-import { modEffects, moddedWeapon, modsOf } from "@/lib/weapon-mods";
+import { modEffects, moddedWeapon, modsOf, reloadName } from "@/lib/weapon-mods";
 import { cn } from "@/lib/utils";
 import { weaponTraits } from "@/lib/weapon-traits";
 
@@ -44,9 +44,12 @@ const isDamage = (text: string) => /^(\d*d\d+([+-]\d+)?|\d+)$/i.test(text.replac
 export function WeaponsSection({
   sheet,
   mutations,
+  fighting,
 }: {
   sheet: CharacterSheet;
   mutations: Mutations;
+  /** Em combate, recarregar é ação da tela Agir e gasta o turno. */
+  fighting: boolean;
 }) {
   const { isMaster } = useMasterAuth();
   const [form, setForm] = useState(EMPTY);
@@ -236,7 +239,7 @@ export function WeaponsSection({
             </p>
 
             {opened.uses_max > 0 && (
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className={cn(opened.uses_current <= 0 && "text-destructive")}>
                   {usesName(opened)}{" "}
                   <b className="tabular">
@@ -249,12 +252,19 @@ export function WeaponsSection({
                   className="h-11"
                   disabled={
                     mutations.updateWeapon.isPending ||
+                    (fighting && !isMaster) ||
                     opened.uses_current >= modEffects(opened).usesMax
                   }
                   onClick={() => save(opened, { uses_current: modEffects(opened).usesMax })}
                 >
-                  {opened.range > 1 ? "Recarregar" : "Consertar"}
+                  {reloadName(opened)}
                 </Button>
+                {fighting && !isMaster && (
+                  <p className="w-full text-sm text-muted-foreground">
+                    Em combate, {reloadName(opened).toLowerCase()} fica em Agir → Outras ações e
+                    consome o turno.
+                  </p>
+                )}
               </div>
             )}
 
@@ -274,7 +284,7 @@ export function WeaponsSection({
               </label>
             )}
 
-            <WeaponModSlots weapon={opened} backpack={sheet.backpack} />
+            <WeaponModSlots weapon={opened} backpack={sheet.backpack} owner={sheet.character} />
 
             {/* Munição escrita à mão nas armas antigas, sem contador. */}
             {opened.uses_max === 0 && (isMaster || opened.ammo || ammoOpen) && (

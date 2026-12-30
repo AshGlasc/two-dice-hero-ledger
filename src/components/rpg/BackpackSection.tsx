@@ -11,6 +11,7 @@ import {
   Send,
   Shield,
   Sparkles,
+  Sprout,
   Trash2,
   Utensils,
   Wrench,
@@ -23,6 +24,9 @@ import { DocumentDialog } from "@/components/rpg/ItemDocument";
 import { InlineField } from "@/components/rpg/InlineField";
 import { Stepper } from "@/components/rpg/Stepper";
 import { EmptyState } from "@/components/rpg/WeaponsSection";
+import { useSheetChange } from "@/hooks/use-sheet-change";
+import { CULTIVATE_ENERGY, canCultivate, cultivate, cultivateBlock } from "@/lib/cultivate";
+import { talentLevel } from "@/lib/talents";
 import { InstallModDialog } from "@/components/rpg/WeaponMods";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -181,6 +185,7 @@ export function BackpackSection({
 
   const analyzing = useRef(false);
   /** Uma tentativa por item: a melhor entre as três perícias contra a dificuldade fixa. */
+  const sheetChange = useSheetChange(sheet.character.id);
   const handleAnalyze = async (it: BackpackItem) => {
     if (analyzing.current) return;
     analyzing.current = true;
@@ -204,7 +209,9 @@ export function BackpackSection({
         key,
       );
       const roll = roll2d6(
-        valueOf(key) + (isFungusFree(sheet.character) ? FUNGUS_FREE_ANALYZE : 0),
+        valueOf(key) +
+          talentLevel(sheet.character, "inspecionar") +
+          (isFungusFree(sheet.character) ? FUNGUS_FREE_ANALYZE : 0),
         test.difficulty,
       );
       const found = roll.outcome === "success" || roll.outcome === "critical-success";
@@ -624,6 +631,26 @@ export function BackpackSection({
                   <FlaskConical /> Analisar contaminação
                 </Button>
               )}
+              {canCultivate(opened, sheet.character) &&
+                (cultivateBlock(opened, sheet.character) ? (
+                  <p className="text-sm text-muted-foreground">
+                    {cultivateBlock(opened, sheet.character)}
+                  </p>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    disabled={sheetChange.busy}
+                    onClick={() =>
+                      void sheetChange.change(
+                        () => cultivate(opened.id, sheet.character.id),
+                        (name) => `${name} brotou na mochila.`,
+                      )
+                    }
+                  >
+                    <Sprout /> Cultivar 1 unidade · {CULTIVATE_ENERGY} de energia
+                  </Button>
+                ))}
               {opened.equipped && (
                 <p className="text-sm text-muted-foreground">Item equipado: a entrega exige tirar do corpo.</p>
               )}

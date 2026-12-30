@@ -72,6 +72,9 @@ import {
   perkMove,
   shellReady,
 } from "@/lib/fungus-tree";
+import { ignoresCover, talentLevel } from "@/lib/talents";
+import { BLOOD_HP, bloodReload, modEffects, reloadName } from "@/lib/weapon-mods";
+import { drinkBlood } from "@/lib/weapon-mod-actions";
 import { NetworkButton } from "@/components/rpg/FungusTree";
 import {
   fungalEffectOf,
@@ -110,6 +113,7 @@ import { useBattleMap } from "@/hooks/use-battle-map";
 import { supabase } from "@/integrations/supabase/client";
 import {
   ATTACK_SKILLS,
+  awakeWeapon,
   BODY_TARGETS,
   armorPartForTarget,
   armorReductionForTarget,
@@ -210,6 +214,7 @@ import {
   type CombatGroupData,
   type Character,
   type BattleMapItem,
+  type Weapon,
 } from "@/lib/rpg-queries";
 import { BODY_PARTS, DIFFICULTIES, roll2d6, rollD6 } from "@/lib/skills";
 import { openSide, REGARD_BONUS, regardFor } from "@/lib/sides";
@@ -562,7 +567,13 @@ function CombatPage() {
       skillKey,
     );
     const roll = roll2d6(
-      skillValueFor(group, characterId, skillKey) - conditionPenalty(attacker.conditions) + extra,
+      skillValueFor(group, characterId, skillKey) - conditionPenalty(attacker.conditions) +
+        // Só Convencer e Intimidar passam por aqui.
+        talentLevel(
+          group.characters.find((ch) => ch.id === characterId),
+          "leitura",
+        ) +
+        extra,
       Math.max(
         2,
         RESIST_BASE +
@@ -923,8 +934,14 @@ function CombatPage() {
       : gridDistance(a.pos_x, a.pos_y, b.pos_x, b.pos_y);
 
   /** Defesa a mais do alvo contra tiro, pelo que há entre os dois no mapa. */
+  const sheetOf = (x: Combatant) =>
+    x.character_id ? group.characters.find((ch) => ch.id === x.character_id) : undefined;
   const coverOf = (attacker: Combatant, target: Combatant) =>
-    attacker.pos_x == null || attacker.pos_y == null || target.pos_x == null || target.pos_y == null
+    attacker.pos_x == null ||
+    attacker.pos_y == null ||
+    target.pos_x == null ||
+    target.pos_y == null ||
+    ignoresCover(sheetOf(attacker))
       ? 0
       : coverBonus(
           terrain,
@@ -1297,6 +1314,12 @@ function CombatPage() {
       : versusDodge && target.character_id
         ? RESIST_BASE + skillValueFor(group, target.character_id, DODGE_SKILL)
         : target.defense;
+    const seesHead =
+      !!option.findsInfected &&
+      bodyTarget === "head" &&
+      (target.conditions.includes("Infectado") ||
+        isFungal(monsterOf(target)) ||
+        infectionOf(sheetOf(target) ?? {}) > 0);
     // Tronco ferido baixa a defesa do corpo, não a resistência por perícia.
     const woundDefense =
       versusWill || (versusDodge && target.character_id) ? 0 : penaltiesOf(target).defense;
@@ -1310,7 +1333,7 @@ function CombatPage() {
           targetPenalty -
           woundDefense +
           masterBonus +
-          (versusWill ? 0 : bodyTargetDefenseModifier(bodyTarget)),
+          (versusWill || seesHead ? 0 : bodyTargetDefenseModifier(bodyTarget)),
         );
     // Explosão que pega alguém escondido na névoa não avisa nem registra nada para os jogadores.
     const tell = visibleToMe(target);
@@ -2141,6 +2164,48 @@ function CombatPage() {
       );
     } finally {
       breathing.current = false;
+    }
+  };
+
+  /** Em combate, recarregar ou consertar gasta o turno. */
+  const reloadWeapon = async (combatant: Combatant, weapon: Weapon) => {
+    if (breathing.current) return;
+    breathing.current = true;
+    try {
+      await c.spendWeaponUse.mutateAsync({
+        id: weapon.id,
+        usesCurrent: modEffects(weapon).usesMax,
+      });
+      const text = `${combatant.name}: ${reloadName(weapon).toLowerCase()} ${weapon.name}.`;
+      toast.success(text);
+      void logCombatEvent(combatant, text);
+      if (state.active && state.current_combatant_id === combatant.id) advanceTurn();
+    } catch {
+      // useCombat já avisou o erro na tela.
+    } finally {
+      breathing.current = false;
+    }
+  };
+
+  /** Carregador de Sangue: PV vira munição, sem gastar o turno. */
+  const feedWeapon = async (combatant: Combatant, weapon: Weapon) => {
+    const hp = combatant.hp_current ?? 0;
+    const next = bloodReload(weapon, hp);
+    if (breathing.current || next === null) return;
+    breathing.current = true;
+    try {
+      await drinkBlood(combatant.id, hp, weapon, next);
+      const text = `${weapon.name} bebeu ${BLOOD_HP} PV de ${combatant.name}: +${next - weapon.uses_current} de munição.`;
+      toast.success(text);
+      void logCombatEvent(combatant, text);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível dar sangue à arma.");
+    } finally {
+      await Promise.all(
+        [["combat"], ["group"], ["combat_group"]].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      );
+      // O botão continua na tela: o toque duplo não pode custar sangue duas vezes.
+      setTimeout(() => (breathing.current = false), 400);
     }
   };
 
@@ -3127,6 +3192,22 @@ function CombatPage() {
                   onInvestigate={() => askMap("around")}
                   onUse={(item) => void consumeItemInCombat(myCombatant, item)}
                   onBreathe={() => acting && void recoverBreath(acting)}
+                  weapons={
+                    acting?.character_id
+                      ? group.weapons
+                          .filter(
+                            (w) =>
+                              w.character_id === acting.character_id &&
+                              w.hand_slot !== "ground" &&
+                              w.uses_max > 0 &&
+                              w.uses_current < modEffects(w).usesMax,
+                          )
+                          .map((w) => awakeWeapon(w, sheetOf(acting) ?? {}))
+                      : []
+                  }
+                  hp={acting?.hp_current ?? 0}
+                  onReload={(weapon) => acting && void reloadWeapon(acting, weapon)}
+                  onBlood={(weapon) => acting && void feedWeapon(acting, weapon)}
                   onIntimidate={(id) => acting && void resolveIntimidation(acting, id)}
                   onConvince={(id) => acting && void resolveConvince(acting, id)}
                   down={
@@ -3408,7 +3489,13 @@ function CombatPage() {
                     currentCombatantId={state.current_combatant_id}
                     onMove={moveCombatant}
                     people={group.characters}
-                    skillValue={(characterId, key) => skillValueFor(group, characterId, key)}
+                    skillValue={(characterId, key) =>
+                      skillValueFor(group, characterId, key) +
+                      talentLevel(
+                        group.characters.find((ch) => ch.id === characterId),
+                        "inspecionar",
+                      )
+                    }
                     request={mapRequest}
                     onRequestDone={clearMapRequest}
                     items={mapItemsWithIcons}

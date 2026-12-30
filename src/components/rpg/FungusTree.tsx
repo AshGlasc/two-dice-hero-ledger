@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Lock, Radio, Sprout } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { useOneAtATime, useSheetChange } from "@/hooks/use-sheet-change";
 import { appSettingsQuery } from "@/lib/difficulty";
 import { hasPerk, hasTree, perkBlock, PERK_BRANCHES, PERKS, type Perk } from "@/lib/fungus-tree";
 import {
@@ -23,57 +24,20 @@ import {
   wakePerk,
 } from "@/lib/fungus-tree-actions";
 import { isFungusFree } from "@/lib/infection";
-import { charactersQuery, sheetQueryKey, type Character } from "@/lib/rpg-queries";
+import { charactersQuery, type Character } from "@/lib/rpg-queries";
 import { cn } from "@/lib/utils";
 import { fungusUnlocked } from "@/lib/weapon-mods";
 
 const pointsText = (n: number) => (n === 1 ? "1 ponto" : `${n} pontos`);
 
-/** Um toque por vez: o segundo só vale depois que o banco respondeu. */
-function useOneAtATime() {
-  const running = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const run = async (action: () => Promise<void>) => {
-    if (running.current) return false;
-    running.current = true;
-    setBusy(true);
-    try {
-      await action();
-      return true;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível gravar.");
-      return false;
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
-  };
-  return { busy, run };
-}
-
 /** Ficha: pontos de nível trocados por melhorias. Escondida até o mestre liberar o fungo. */
 export function FungusTree({ character, isMaster }: { character: Character; isMaster: boolean }) {
-  const qc = useQueryClient();
   const { data: settings } = useQuery(appSettingsQuery);
-  const { busy, run } = useOneAtATime();
+  const { busy, change } = useSheetChange(character.id);
   if (!hasTree(character)) return null;
   const unlocked = fungusUnlocked(settings);
   const owned = character.fungus_perks;
   if (!unlocked && owned.length === 0) return null;
-
-  const change = (action: () => Promise<void>, done: string) =>
-    run(async () => {
-      try {
-        await action();
-        toast.success(done);
-      } finally {
-        await Promise.all(
-          [sheetQueryKey(character.id), ["group"], ["characters"]].map((queryKey) =>
-            qc.invalidateQueries({ queryKey }),
-          ),
-        );
-      }
-    });
 
   const card = (perk: Perk) => {
     const active = owned.includes(perk.key);
@@ -156,7 +120,7 @@ export function FungusTree({ character, isMaster }: { character: Character; isMa
         <p className="text-sm text-muted-foreground">
           {isFungusFree(character)
             ? "Corpo sem fungo: nada cria raiz aqui."
-            : "Cada nível dá 1 ponto: para uma perícia ou para o fungo."}
+            : "Cada nível dá 1 ponto: para perícia, talento ou fungo."}
         </p>
         {!isFungusFree(character) && (
           <p className="text-sm font-semibold text-primary">
@@ -167,7 +131,7 @@ export function FungusTree({ character, isMaster }: { character: Character; isMa
         )}
       </div>
       {(!isFungusFree(character) || (isMaster && owned.length > 0)) && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           {PERK_BRANCHES.map((branch) => (
             <div key={branch.key} className="space-y-2">
               <h3 className="label-caps text-primary">{branch.name}</h3>

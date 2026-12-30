@@ -7,10 +7,11 @@ import {
   type EffectCondition,
 } from "@/lib/custom-attacks";
 import { parseDamage } from "@/lib/damage";
-import type { CombatGroupData } from "@/lib/rpg-queries";
+import type { CombatGroupData, Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { isDead, parseDowned, runsOut, type Downed } from "@/lib/downed";
+import { eagleRange, talentLevel } from "@/lib/talents";
 import { perkBonus } from "@/lib/fungus-tree";
 import { fungusFreeHp, infectionBonus, isFungusFree, itemReacts } from "@/lib/infection";
 import { lowSanityPenalty, scarBonus } from "@/lib/sanity";
@@ -524,6 +525,8 @@ export type AttackOption = {
   critBonus?: number;
   /** Quem é atingido fica também Infectado, além do efeito do golpe. */
   infects?: boolean;
+  /** Mira Fúngica: a cabeça de um contaminado não é mais difícil de acertar. */
+  findsInfected?: boolean;
   /** Arma com peça de fungo: duplo 1 custa sanidade a quem ataca. */
   living?: boolean;
   /** Quantas casas o alvo é empurrado quando o ataque acerta. */
@@ -571,6 +574,12 @@ const isHeldBy = (w: { character_id: string; hand_slot: string } | undefined, id
   !!w && w.character_id === id && w.hand_slot !== "ground";
 const addDamage = (d: AttackOption["damage"], bonus: number) => ({ ...d, bonus: d.bonus + bonus });
 
+/** Peça viva não desperta na mão de quem não tem fungo. */
+export const awakeWeapon = (w: Weapon, owner: { fungus?: string | null }): Weapon =>
+  isFungusFree(owner) && w.mods
+    ? { ...w, mods: w.mods.filter((key) => !modByKey(key)?.fungal) }
+    : w;
+
 /**
  * Menu de ataques de um personagem: Soco e Chute (sempre), as armas do arsenal (acerto pela skill
  * ligada à arma, alcance e usos da própria arma) e os ataques especiais já aprovados pelo mestre.
@@ -586,14 +595,9 @@ export function attackOptionsForCharacter(
     skillValueFor(group, characterId, "ferramenta_fisica"),
     skillValueFor(group, characterId, "vigor"),
   );
-  // Peça viva não desperta na mão de quem não tem fungo.
   const weapons = (group.weapons ?? [])
     .filter((w) => w.character_id === characterId)
-    .map((w) =>
-      isFungusFree(character) && w.mods
-        ? { ...w, mods: w.mods.filter((key) => !modByKey(key)?.fungal) }
-        : w,
-    );
+    .map((w) => awakeWeapon(w, character));
   for (const w of weapons) {
     if (isCustomAttack(w)) {
       const attack = parseWeaponToAttack(w);
@@ -703,12 +707,30 @@ export function attackOptionsForCharacter(
     });
   }
   const levelBonus = levelDamageBonus(character.level);
-  if (levelBonus <= 0) return options;
-  return options.map((o) => ({
-    ...o,
-    damage: { ...o.damage, bonus: o.damage.bonus + levelBonus },
-    note: [o.note, `+${levelBonus} dano (nível ${character.level})`].filter(Boolean).join(" · "),
-  }));
+  const strength = talentLevel(character, "forca");
+  const eagle = eagleRange(character);
+  return options.map((o) => {
+    // Golpe especial ligado a uma arma segue o tipo dela.
+    const held = weapons.find((w) => w.id === o.weaponId);
+    const melee = o.kind === "basic" || (!!held && weaponKind(weaponTraits(held)) === "corpo");
+    const force = melee ? strength : 0;
+    const reach = !melee && isShot(o, 2) ? eagle : 0;
+    const bonus = levelBonus + force;
+    if (!bonus && !reach) return o;
+    return {
+      ...o,
+      range: o.range + reach,
+      damage: { ...o.damage, bonus: o.damage.bonus + bonus },
+      note: [
+        o.note,
+        levelBonus > 0 ? `+${levelBonus} dano (nível ${character.level})` : "",
+        force > 0 ? `+${force} dano (Força Bruta)` : "",
+        reach > 0 ? `+${reach} alcance (Olhos de Águia)` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  });
 }
 
 /** Dano escrito no texto do ataque do monstro ("Mordida (2d6+3)"). */

@@ -80,21 +80,25 @@ export function useCombat() {
         .eq("id", v.id);
       if (error) throw error;
     },
-    onMutate: (v) =>
-      qc.setQueryData<GroupData>(["group"], (old) =>
-        old
-          ? {
-              ...old,
-              weapons: old.weapons.map((w) =>
-                w.id === v.id ? { ...w, uses_current: v.usesCurrent } : w,
-              ),
-            }
-          : old,
-      ),
+    onMutate: (v) => {
+      // A tela de combate lê "combat_group"; as outras, "group".
+      for (const key of ["group", "combat_group"])
+        qc.setQueryData<GroupData>([key], (old) =>
+          old
+            ? {
+                ...old,
+                weapons: old.weapons.map((w) =>
+                  w.id === v.id ? { ...w, uses_current: v.usesCurrent } : w,
+                ),
+              }
+            : old,
+        );
+    },
     onError: (e) => {
       console.error(e);
-      toast.error("Não foi possível gastar a munição da arma.");
+      toast.error("Não foi possível gravar a munição da arma.");
       qc.invalidateQueries({ queryKey: ["group"] });
+      qc.invalidateQueries({ queryKey: ["combat_group"] });
     },
   });
 

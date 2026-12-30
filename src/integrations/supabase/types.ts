@@ -478,6 +478,7 @@ export type Database = {
           fisico: number
           fungus: string
           fungus_perks: string[]
+          talents: string[]
           hunger_state: string | null
           id: string
           infection: number
@@ -516,6 +517,7 @@ export type Database = {
           fisico?: number
           fungus?: string
           fungus_perks?: string[]
+          talents?: string[]
           hunger_state?: string | null
           id?: string
           infection?: number
@@ -553,6 +555,7 @@ export type Database = {
           fisico?: number
           fungus?: string
           fungus_perks?: string[]
+          talents?: string[]
           hunger_state?: string | null
           id?: string
           infection?: number

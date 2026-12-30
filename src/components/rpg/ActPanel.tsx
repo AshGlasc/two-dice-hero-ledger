@@ -2,12 +2,14 @@ import {
   ArrowLeft,
   Backpack,
   Dices,
+  Droplet,
   Ellipsis,
   Footprints,
   HeartPulse,
   Hourglass,
   MessageCircle,
   PawPrint,
+  RotateCw,
   Search,
   Shield,
   Skull,
@@ -24,7 +26,8 @@ import { QuickRollPanel } from "@/components/rpg/QuickRollPanel";
 import { Button } from "@/components/ui/button";
 import { isUsable, onlyHelpsInScene, usableText } from "@/lib/act";
 import { SAVE_DIFFICULTY } from "@/lib/downed";
-import type { BackpackItem, CombatGroupData } from "@/lib/rpg-queries";
+import type { BackpackItem, CombatGroupData, Weapon } from "@/lib/rpg-queries";
+import { BLOOD_HP, bloodReload, modEffects, reloadName } from "@/lib/weapon-mods";
 import { cn } from "@/lib/utils";
 
 type View = "" | "test" | "use" | "more" | "save";
@@ -108,6 +111,10 @@ export function ActPanel({
   onInvestigate,
   onUse,
   onBreathe,
+  weapons,
+  hp,
+  onReload,
+  onBlood,
   onIntimidate,
   onConvince,
   companion,
@@ -138,6 +145,12 @@ export function ActPanel({
   onInvestigate: () => void;
   onUse: (item: BackpackItem) => void;
   onBreathe: () => void;
+  /** Armas em mãos sem a carga cheia. */
+  weapons: Weapon[];
+  hp: number;
+  onReload: (weapon: Weapon) => void;
+  /** Carregador de Sangue: PV por munição. */
+  onBlood: (weapon: Weapon) => void;
   onIntimidate: (targetId: string) => void;
   onConvince: (targetId: string) => void;
   /** Companheiro do jogador, se ele tiver um. */
@@ -396,6 +409,32 @@ export function ActPanel({
               disabled={!!blocked}
               onClick={act(onBreathe)}
             />
+            {weapons.map((w) => (
+              <Row
+                key={w.id}
+                icon={RotateCw}
+                title={`${reloadName(w)} ${w.name}`}
+                hint={`${w.uses_current}/${modEffects(w).usesMax} · consome o turno`}
+                disabled={!!blocked}
+                onClick={act(() => onReload(w))}
+              />
+            ))}
+            {weapons
+              .filter((w) => bloodReload(w, Infinity) !== null)
+              .map((w) => (
+                <Row
+                  key={w.id}
+                  icon={Droplet}
+                  title={`Dar sangue a ${w.name}`}
+                  hint={
+                    bloodReload(w, hp) === null
+                      ? "PV no limite: a arma passaria do ponto"
+                      : `−${BLOOD_HP} PV · +${bloodReload(w, hp)! - w.uses_current} de munição · não gasta o turno`
+                  }
+                  disabled={!!blocked || bloodReload(w, hp) === null}
+                  onClick={() => onBlood(w)}
+                />
+              ))}
             <IntimidateDialog
               attackerName={actor.name}
               targets={intimidationTargets}

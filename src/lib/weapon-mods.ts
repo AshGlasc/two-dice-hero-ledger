@@ -76,9 +76,43 @@ export const WEAPON_MODS = [
     description: "Ela cresce em volta dos dedos. Soltar é uma decisão dos dois.",
     fungal: true,
   },
+  {
+    key: "mira_viva",
+    name: "Mira Fúngica",
+    text: "a cabeça de contaminados deixa de ser mais difícil de acertar",
+    fits: "armas de fogo",
+    description: "Um olho pálido no lugar da lente. Ele reconhece os seus.",
+    fungal: true,
+  },
+  {
+    key: "sangue",
+    name: "Carregador de Sangue",
+    text: "em combate, 2 PV viram até 3 munições, sem gastar a vez",
+    fits: "armas de fogo com munição",
+    description: "Raízes finas do pente até o pulso. A arma bebe antes de atirar.",
+    fungal: true,
+  },
 ] as const;
 export type WeaponMod = (typeof WEAPON_MODS)[number];
 export type ModKey = WeaponMod["key"];
+
+/** Enxertos crescem na própria arma, por quem despertou Enxertar Armas, e morrem ao ser tirados. */
+export const GRAFTS: ModKey[] = ["mira_viva", "sangue"];
+export const isGraft = (key: ModKey) => GRAFTS.includes(key);
+
+export const BLOOD_HP = 2;
+export const BLOOD_AMMO = 3;
+
+/** Arma de perto não tem pente: o que se gasta é a durabilidade. */
+export const reloadName = (w: { range: number }) => (w.range > 1 ? "Recarregar" : "Consertar");
+
+/** Munição depois de beber sangue; null = não dá (pente cheio, PV no fim, sem o enxerto). */
+export function bloodReload(w: Moddable & { uses_current: number }, hp: number): number | null {
+  if (!modsOf(w).some((m) => m.key === "sangue") || !modFits(w, "sangue")) return null;
+  const max = modEffects(w).usesMax;
+  if (w.uses_current >= max || hp <= BLOOD_HP) return null;
+  return Math.min(max, w.uses_current + BLOOD_AMMO);
+}
 
 export const MOD_SLOTS = 2;
 /** Sanidade que custa instalar uma peça de fungo, e tirar duplo 1 com a arma viva. */
@@ -123,7 +157,10 @@ export function modFits(w: Moddable, key: ModKey): boolean {
       return kind === "corpo";
     case "balistica":
     case "mira":
+    case "mira_viva":
       return kind === "fogo";
+    case "sangue":
+      return kind === "fogo" && w.uses_max > 0;
     case "supressor":
       return kind === "fogo" && !traits.includes("silenciosa");
     case "pente":
@@ -159,6 +196,7 @@ export function modEffects(w: Moddable) {
     /** O que só a arma viva faz. */
     living: {
       ...(has("esporos") ? { infects: true } : {}),
+      ...(has("mira_viva") ? { findsInfected: true } : {}),
       ...(active.some((m) => m.fungal) ? { living: true } : {}),
     },
   };

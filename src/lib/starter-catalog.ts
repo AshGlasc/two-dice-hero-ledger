@@ -1,4 +1,4 @@
-import { WEAPON_MODS } from "@/lib/weapon-mods";
+import { isGraft, WEAPON_MODS } from "@/lib/weapon-mods";
 import type { WeaponTrait } from "@/lib/weapon-traits";
 
 const weapon = (
@@ -25,7 +25,7 @@ const weapon = (
 });
 
 /** Peças de melhoria. As mesmas entram no banco pela migração 0035. */
-export const MOD_PIECES = WEAPON_MODS.map((m) => ({
+export const MOD_PIECES = WEAPON_MODS.filter((m) => !isGraft(m.key)).map((m) => ({
   name: m.name,
   category: "equipment",
   description: `${m.description} Efeito: ${m.text}. Serve em ${m.fits}.`,

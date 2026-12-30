@@ -364,6 +364,11 @@ export function AttackDialog({
           selectedOption.damageType === "Social/Moral"
         }
       />
+      {selectedOption.findsInfected && selectedBodyTarget === "head" && (
+        <p className="text-sm text-primary">
+          Mira Fúngica: em contaminados, a cabeça perde a dificuldade extra.
+        </p>
+      )}
     </div>
   );
   const attackButton = selectedOption && selectedTarget && (

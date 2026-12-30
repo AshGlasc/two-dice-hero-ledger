@@ -9,10 +9,19 @@ export const PERK_BRANCHES = [
   { key: "mente", name: "Mente" },
   { key: "corpo", name: "Corpo" },
   { key: "vinculo", name: "Vínculo" },
+  { key: "cultivo", name: "Cultivo" },
 ] as const;
 
 export type PerkKey =
-  "rede" | "memoria" | "casca" | "tendao" | "carne" | "elo" | "casca_companheiro";
+  | "rede"
+  | "memoria"
+  | "casca"
+  | "tendao"
+  | "carne"
+  | "elo"
+  | "casca_companheiro"
+  | "mantimentos"
+  | "enxerto";
 
 export type Perk = {
   key: PerkKey;
@@ -85,6 +94,22 @@ export const PERKS: Perk[] = [
     level: COMPANION_LEVEL,
     text: "O companheiro também aguenta o primeiro golpe físico de cada combate.",
     flavor: "O que cobre um, cobre o outro.",
+  },
+  {
+    key: "mantimentos",
+    branch: "cultivo",
+    name: "Cultivar Mantimentos",
+    cost: 1,
+    text: "Na mochila, comida, água e remédio já analisados viram versão de micélio, mais forte. 1 de energia por unidade.",
+    flavor: "Cresce no escuro, em silêncio, com fome.",
+  },
+  {
+    key: "enxerto",
+    branch: "cultivo",
+    name: "Enxertar Armas",
+    cost: 2,
+    text: "Nas armas de fogo, cresce uma Mira Fúngica ou um Carregador de Sangue. 1 de sanidade por enxerto.",
+    flavor: "O metal aceita. A mão demora um pouco mais.",
   },
 ];
 
