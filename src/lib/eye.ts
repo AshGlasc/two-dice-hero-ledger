@@ -1,4 +1,4 @@
-// Olho da Matriz: o quanto a corporação já percebeu o grupo. Vale para a mesa inteira.
+// Olho da ADB: o quanto a ADB já percebeu o grupo. Vale para a mesa inteira.
 
 export const EYE_MAX = 6;
 
@@ -13,7 +13,7 @@ const STEPS = [
   { text: "O grupo está sendo seguido.", idea: "A mesma van aparece em dois lugares diferentes." },
   { text: "Eles sabem o que o grupo procura.", idea: "Uma pista some antes de o grupo chegar." },
   { text: "Eles estão perto.", idea: "Alguém querido recebe uma visita educada." },
-  { text: "Eles chegaram.", idea: "A equipe da Matriz entra em cena agora." },
+  { text: "Eles chegaram.", idea: "A equipe da ADB entra em cena agora." },
 ] as const;
 
 /** Passo atual, ou null enquanto o banco ainda não tem o relógio. */

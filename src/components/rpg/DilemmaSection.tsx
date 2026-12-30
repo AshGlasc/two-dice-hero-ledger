@@ -455,7 +455,7 @@ function DilemmaEditor({
             <Textarea
               rows={3}
               value={situation}
-              placeholder="Ex.: O contador da corporação quer fugir com a família. Ele tem os documentos."
+              placeholder="Ex.: O contador da ADB quer fugir com a família. Ele tem os documentos."
               onChange={(e) => setSituation(e.target.value)}
             />
           </label>

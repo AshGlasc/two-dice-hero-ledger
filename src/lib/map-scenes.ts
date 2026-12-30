@@ -1,4 +1,5 @@
 import type { Terrain, TileImages } from "@/lib/combat";
+import type { CluePoint, CluePoints, ClueReading } from "@/lib/clues";
 import { LIGHT_KEY, PIECES, placePiece, type PieceId } from "@/lib/map-pieces";
 
 // Cenários prontos escritos como desenho: cada letra é uma peça, "." é só o piso.
@@ -9,7 +10,10 @@ type SceneDef = {
   light: "dia" | "tarde" | "noite" | "breu";
   legend: Record<string, PieceId | [PieceId, number]>;
   rows: string[];
+  /** Pontos de investigação que já vêm no cenário, por casa. */
+  clues?: Record<string, SceneClue>;
 };
+type SceneClue = Pick<CluePoint, "title" | "about"> & { readings: Omit<ClueReading, "id">[] };
 
 export const SCENES: SceneDef[] = [
   {
@@ -27,11 +31,67 @@ export const SCENES: SceneDef[] = [
       "#.c...c....c...#",
       "#cOc.cOc..cOcL.#",
       "#.c...c....c..R#",
-      "######D####N####",
-      "-C---------P--T-",
+      "######D#########",
+      "-C--------NP--T-",
       "---M-M------X---",
       "================",
     ],
+  },
+  {
+    name: "Bar na quarentena",
+    about: "Bar do porto com câmara fria trancada e bloqueio na rua",
+    floor: "piso_madeira",
+    light: "noite",
+    legend: { "#": "parede_tijolo", D: "porta", T: "porta_trancada", K: "caixote", s: "sangue", r: "rastro", E: "estante", G: "geladeira", F: "fogao", W: "pia", A: "armario", m: "mesa", B: "balcao", R: "radio", p: "telefone", c: "cadeira", O: "mesa_redonda", L: "luminaria", S: "sofa", j: "janela", N: "neon", "-": "piso_calcada", "=": "piso_asfalto", P: "poste", X: "arame", V: "viatura" },
+    rows: [
+      "################",
+      "#K.s#EGFW#..A..#",
+      "#..r#....#.m..K#",
+      "#.K.T....D...K.#",
+      "#####BBB.B######",
+      "#R...........p.#",
+      "#..c....c...c..#",
+      "#.cOc..cOc.cOcL#",
+      "#..c....c...c..#",
+      "#L..........SS.#",
+      "##j###DD###j####",
+      "-P----------NP--",
+      "-X-XX------XX-V-",
+      "================",
+    ],
+    clues: {
+      "1,5": {
+        title: "O rádio",
+        about: "O aviso da quarentena se repete. Entre uma vez e outra, há um chiado.",
+        readings: [
+          { skill: "enciclopedia", difficulty: 10, passive: true, text: "Não é chiado: é código militar. Uma lista de ruas. A desta noite é a do bar." },
+          { skill: "calafrios", difficulty: 10, passive: false, text: "O chiado sobe e desce como quem respira. Mais alguém no bar respira junto." },
+        ],
+      },
+      "13,5": {
+        title: "O telefone",
+        about: "Aparelho preto, fio remendado. O fone está morno.",
+        readings: [
+          { skill: "logica", difficulty: 10, passive: false, text: "O fio foi cortado na parede faz dias. E o telefone toca." },
+          { skill: "mao_leve", difficulty: 8, passive: false, text: "Atrás do aparelho, um cartão: 'W. Hale, ADB', com um número de três algarismos." },
+        ],
+      },
+      "4,3": {
+        title: "A câmara fria",
+        about: "Cadeado novo numa porta velha. O frio escapa por baixo, com cheiro de terra molhada.",
+        readings: [
+          { skill: "percepcao", difficulty: 8, passive: true, key: true, text: "Três batidas, pausa, três batidas. Há alguém vivo lá dentro.", extra: "As batidas param sempre que o rádio fica mais alto. Ele segue o som." },
+          { skill: "tecnica", difficulty: 10, passive: false, text: "O cadeado tranca por fora, mas a dobradiça está solta. Não aguenta mais uma noite." },
+        ],
+      },
+      "11,2": {
+        title: "A mesa do depósito",
+        about: "Notas de peixe, um copo virado e uma maleta que não combina com o lugar.",
+        readings: [
+          { skill: "percepcao", difficulty: 10, passive: false, key: true, text: "Uma ficha médica da ADB: 'Paciente 002. Transferido de Kalimantan.' O campo do óbito está em branco.", extra: "No verso, a lápis: 'Ele ainda responde quando os outros são tocados.'" },
+        ],
+      },
+    },
   },
   {
     name: "Galpão no porto",
@@ -55,7 +115,7 @@ export const SCENES: SceneDef[] = [
     ],
   },
   {
-    name: "Escritório da corporação",
+    name: "Escritório da ADB",
     about: "Sala do chefe, estações de trabalho e servidores",
     floor: "piso_carpete",
     light: "dia",
@@ -158,7 +218,20 @@ export type BuiltScene = {
   rows: number;
   terrain: Terrain;
   tile_images: TileImages;
+  clues: NonNullable<SceneDef["clues"]>;
 };
+
+/** Piso debaixo de uma peça: o mesmo da casa livre mais perto na linha. Poste na calçada, barco na água. */
+function floorUnder(s: SceneDef, row: string, x: number): PieceId {
+  for (const step of [-1, 1])
+    for (let i = x + step; row[i]; i += step) {
+      if (row[i] === ".") return s.floor;
+      const entry = s.legend[row[i]!];
+      const id = Array.isArray(entry) ? entry[0] : entry;
+      if (id && PIECES[id].group === "Piso") return id;
+    }
+  return s.floor;
+}
 
 export const READY_SCENES: BuiltScene[] = SCENES.map((s) => {
   const tiles = { terrain: {} as Terrain, tile_images: { [LIGHT_KEY]: s.light } as TileImages };
@@ -168,9 +241,36 @@ export const READY_SCENES: BuiltScene[] = SCENES.map((s) => {
       const entry = s.legend[letter];
       const [id, angle] = Array.isArray(entry) ? entry : [entry, 0];
       if (id && PIECES[id].group === "Piso") return placePiece(tiles, key, id);
-      placePiece(tiles, key, s.floor);
+      placePiece(tiles, key, floorUnder(s, row, x));
       if (id) placePiece(tiles, key, id, angle);
     }),
   );
-  return { name: s.name, about: s.about, cols: s.rows[0]!.length, rows: s.rows.length, ...tiles };
+  return { name: s.name, about: s.about, cols: s.rows[0]!.length, rows: s.rows.length, clues: s.clues ?? {}, ...tiles };
 });
+
+/** O que muda no mapa ao montar um cenário. Pontos com id novo: ninguém os descobriu ainda. */
+export function scenePatch(scene: BuiltScene) {
+  const clue_points: CluePoints = Object.fromEntries(
+    Object.entries(scene.clues).map(([cell, clue]) => [
+      cell,
+      {
+        id: crypto.randomUUID(),
+        title: clue.title,
+        about: clue.about,
+        visible: true,
+        range: 1,
+        readings: clue.readings.map((reading) => ({ id: crypto.randomUUID(), ...reading })),
+      },
+    ]),
+  );
+  return {
+    cols: scene.cols,
+    rows: scene.rows,
+    background_url: "",
+    terrain: scene.terrain,
+    tile_images: scene.tile_images,
+    fog: {},
+    gm_tile_notes: {},
+    clue_points,
+  };
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { canPush, eyeAfter, eyeIdea, eyeOf, eyeText, EYE_MAX } from "@/lib/eye";
 
-describe("Olho da Matriz", () => {
+describe("Olho da ADB", () => {
   it("fica fora do jogo enquanto o banco não tem o relógio", () => {
     expect(eyeOf(null)).toBeNull();
     expect(eyeOf({})).toBeNull();

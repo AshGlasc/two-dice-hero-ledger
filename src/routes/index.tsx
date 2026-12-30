@@ -65,7 +65,7 @@ function Index() {
             Eco dos Caídos
           </h1>
           <p className="mt-4 max-w-xl text-lg text-foreground/85">
-            Uma corporação americana, um porto na Indonésia e gente que sabe mais do que conta.
+            Indonésia, 1965. As cidades estão em quarentena, o fungo liga quem respira, e a ADB sabe mais do que conta.
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             <NewCharacterDialog />

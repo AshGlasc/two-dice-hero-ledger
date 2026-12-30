@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
+import { insertMonster } from "@/lib/insert-monster";
 import type { Monster } from "@/lib/rpg-queries";
 
 type MonsterPatch = Partial<Omit<Monster, "id" | "created_at">>;
@@ -12,14 +13,7 @@ export function useMonsters() {
   const qc = useQueryClient();
 
   const create = useMutation({
-    mutationFn: async (
-      monster: Pick<Monster, "name" | "body_type" | "body_parts"> &
-        Partial<Pick<Monster, "nature" | "traits">>,
-    ) => {
-      const { data, error } = await supabase.from("monsters").insert(monster).select().single();
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: insertMonster,
     onSuccess: (m) => {
       qc.setQueryData<Monster[]>(KEY, (old) => (old ? [...old, m] : [m]));
     },

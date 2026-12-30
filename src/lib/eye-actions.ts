@@ -8,7 +8,7 @@ const ownMoves = new Map<number, number>();
 export const movedEyeHere = (level: number) => Date.now() - (ownMoves.get(level) ?? 0) < 8000;
 
 /**
- * Move o Olho da Matriz a partir do valor que está no banco, para dois avanços ao mesmo tempo
+ * Move o Olho da ADB a partir do valor que está no banco, para dois avanços ao mesmo tempo
  * contarem os dois. Falha só avisa: nunca desfaz a descoberta ou o teste que a causou.
  */
 export async function moveEye(delta: number, reason: string): Promise<boolean> {
@@ -35,19 +35,19 @@ export async function moveEye(delta: number, reason: string): Promise<boolean> {
       if (saveError) throw saveError;
       if (!saved?.length) continue; // Outra tela moveu antes: lê de novo.
 
-      if (after > before) toast.warning(`Olho da Matriz: ${eyeText(after)}`);
+      if (after > before) toast.warning(`Olho da ADB: ${eyeText(after)}`);
       const { error: logError } = await supabase.from("combat_events").insert({
         character_id: null,
-        character_name: "Olho da Matriz",
+        character_name: "Olho da ADB",
         description: `${after > before ? "avançou" : "recuou"} para ${after} de 6: ${reason}.`,
       });
-      if (logError) console.error("Não foi possível registrar o Olho da Matriz.", logError);
+      if (logError) console.error("Não foi possível registrar o Olho da ADB.", logError);
       return true;
     }
     throw new Error("o relógio estava mudando em outra tela");
   } catch (error) {
     console.error(error);
-    toast.error("Não foi possível mover o Olho da Matriz. O mestre pode ajustar no painel.");
+    toast.error("Não foi possível mover o Olho da ADB. O mestre pode ajustar no painel.");
     return false;
   }
 }

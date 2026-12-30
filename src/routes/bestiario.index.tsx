@@ -19,6 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useMonsters } from "@/hooks/use-monsters";
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { READY_INFECTED } from "@/lib/infected";
 import { cn } from "@/lib/utils";
 import { monsterBodyLabel } from "@/lib/monster-body";
 import { hasNature, natureName, type Nature } from "@/lib/monster-nature";
@@ -68,28 +70,28 @@ function NewMonsterDialog() {
   const { create } = useMonsters();
   const navigate = useNavigate();
 
+  const make = (row: TablesInsert<"monsters">) =>
+    create.mutate(row, {
+      onSuccess: (m) => {
+        setOpen(false);
+        setName("");
+        setNature("human");
+        setTraits([]);
+        setBodyType("human");
+        setBodyParts(defaultMonsterBodyParts("human"));
+        navigate({ to: "/bestiario/$id", params: { id: m.id } });
+      },
+    });
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    create.mutate(
-      {
-        name: name.trim(),
-        body_type: bodyType,
-        body_parts: bodyParts,
-        ...(canChooseNature ? { nature, traits } : {}),
-      },
-      {
-        onSuccess: (m) => {
-          setOpen(false);
-          setName("");
-          setNature("human");
-          setTraits([]);
-          setBodyType("human");
-          setBodyParts(defaultMonsterBodyParts("human"));
-          navigate({ to: "/bestiario/$id", params: { id: m.id } });
-        },
-      },
-    );
+    make({
+      name: name.trim(),
+      body_type: bodyType,
+      body_parts: bodyParts,
+      ...(canChooseNature ? { nature, traits } : {}),
+    });
   };
 
   return (
@@ -104,9 +106,25 @@ function NewMonsterDialog() {
           <DialogHeader>
             <DialogTitle className="font-display text-3xl uppercase">Novo monstro</DialogTitle>
           </DialogHeader>
+          <div>
+            <p className="label-caps mb-2 text-muted-foreground">Prontos</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {READY_INFECTED.map(({ about, row }) => (
+                <button
+                  key={row.name}
+                  type="button"
+                  disabled={create.isPending}
+                  onClick={() => make({ ...row, traits: [...row.traits] })}
+                  className="min-h-10 rounded-md border border-border px-3 py-1.5 text-left text-sm transition-colors hover:border-primary/50 disabled:opacity-50"
+                >
+                  <span className="block font-semibold">{row.name}</span>
+                  <span className="text-xs text-muted-foreground">{about}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <Input
-            autoFocus
-            placeholder="Ex.: O Afogado do Cais"
+            placeholder="Do zero, ex.: O Afogado do Cais"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -171,7 +189,7 @@ function BestiaryPage() {
           </div>
           <h1 className="text-6xl font-bold uppercase leading-none md:text-7xl">Bestiário</h1>
           <p className="mt-2 max-w-xl text-muted-foreground">
-            Cada monstro já foi alguém. Aqui fica quem eram, o que viraram e como lutam.
+            Gente, bicho e fungo: quem eram, o que viraram e como lutam.
           </p>
         </div>
         {isMaster ? (

@@ -21,8 +21,8 @@ const PISTOL: NpcAttack = { name: "Pistola", dice: 1, damage: "1d8", range: 8 };
 export const NPC_ROLES: Record<string, Role> = {
   "Morador do bairro": {
     jobs: ["Dono|Dona de warung", "Condutor|Condutora de becak", "Costureiro|Costureira de batik", "Pescador|Pescadora sem barco", "Professor aposentado|Professora aposentada"],
-    wants: ["Que a filha volte para casa", "Paz e silêncio", "Vender o terreno antes que afunde", "Que alguém escute de verdade"],
-    secrets: ["Aluga o quarto dos fundos para a corporação", "Viu o corpo antes da polícia", "Esconde um parente doente", "Assinou um papel que não leu"],
+    wants: ["Que a filha volte para casa", "Um passe para sair da quarentena", "Vender o terreno antes que afunde", "Que alguém escute de verdade"],
+    secrets: ["Aluga o quarto dos fundos para a ADB", "Viu o corpo antes da polícia", "Esconde um parente doente", "Assinou um papel que não leu"],
     hp: 7, defense: 7, attack: 0, mental: 2, attacks: [FISTS],
   },
   Capanga: {
@@ -34,13 +34,13 @@ export const NPC_ROLES: Record<string, Role> = {
   Policial: {
     jobs: ["Investigador cansado|Investigadora cansada", "Guarda de trânsito", "Inspetor|Inspetora do porto", "Escrivão|Escrivã"],
     wants: ["Encerrar o caso rápido", "Provar que o parceiro é inocente", "Uma transferência para Bali", "Prender um peixe grande"],
-    secrets: ["Recebe da corporação todo mês", "Perdeu a prova principal", "Investiga um caso proibido por conta própria", "Reconheceu a vítima"],
+    secrets: ["Recebe da ADB todo mês", "Perdeu a prova principal", "Investiga um caso proibido por conta própria", "Reconheceu a vítima"],
     hp: 11, defense: 9, attack: 2, mental: 3, attacks: [PISTOL, { name: "Cassetete", dice: 1, damage: "1d6", range: 1, effect: "stunned" }],
   },
   "Executivo estrangeiro": {
-    jobs: ["Diretor|Diretora regional", "Advogado|Advogada da matriz", "Consultor|Consultora de crise", "Chefe de segurança"],
-    wants: ["Enterrar o relatório", "Voltar para casa com o emprego", "Comprar o silêncio de alguém", "Descobrir quem vazou os e-mails"],
-    secrets: ["Tem medo do próprio chefe", "Copiou os arquivos para se proteger", "Nunca aprovou o projeto", "Está doente e esconde da matriz"],
+    jobs: ["Diretor|Diretora regional", "Advogado|Advogada da ADB", "Consultor|Consultora de crise", "Chefe de segurança"],
+    wants: ["Enterrar o relatório", "Sair do país antes que fechem o porto", "Comprar o silêncio de alguém", "Descobrir quem vazou os telegramas"],
+    secrets: ["Tem medo do próprio chefe", "Copiou os arquivos para se proteger", "Nunca aprovou o projeto", "Está doente e esconde da ADB"],
     hp: 8, defense: 8, attack: 1, mental: 4, attacks: [{ name: "Ameaça velada", dice: 1, damage: "1d6", range: 4, effect: "fear" }, PISTOL],
   },
   Pesquisador: {
@@ -50,10 +50,28 @@ export const NPC_ROLES: Record<string, Role> = {
     hp: 7, defense: 8, attack: 1, mental: 4, attacks: [{ name: "Seringa com veneno", dice: 1, damage: "1d4", range: 1, effect: "poisoned" }],
   },
   "Vendedor de rua": {
-    jobs: ["Vendedor|Vendedora de satay", "Vendedor|Vendedora de celulares usados", "Vendedor|Vendedora de jamu", "Cambista"],
+    jobs: ["Vendedor|Vendedora de satay", "Vendedor|Vendedora de rádios usados", "Vendedor|Vendedora de jamu", "Cambista"],
     wants: ["Pagar o ponto este mês", "Proteger a filha", "Vender informação pelo preço certo", "Expulsar os capangas da rua"],
     secrets: ["Entrega recados entre os dois lados", "Guarda um pacote que não é seu", "Vende remédio falso", "Anota a placa de todo mundo"],
     hp: 8, defense: 8, attack: 1, mental: 3, attacks: [{ name: "Óleo quente", dice: 1, damage: "1d6", range: 2, effect: "burning" }, KNIFE],
+  },
+  "Soldado da quarentena": {
+    jobs: ["Guarda do portão", "Cabo do bloqueio", "Enfermeiro|Enfermeira de campanha", "Motorista de caminhão militar"],
+    wants: ["Cumprir o turno sem atirar", "Notícia da família do outro lado do cordão", "Uma ordem que faça sentido", "Trocar de posto antes da chuva"],
+    secrets: ["Vende passes falsos", "Já deixou um infectado passar", "Viu o que há nos caminhões", "Recebeu ordem de queimar o quarteirão"],
+    hp: 12, defense: 9, attack: 2, mental: 2, attacks: [{ name: "Fuzil de serviço", dice: 1, damage: "1d8", range: 10 }, { name: "Coronhada", dice: 1, damage: "1d6", range: 1, effect: "stunned" }],
+  },
+  "Agente infiltrado": {
+    jobs: ["Adido|Adida cultural", "Representante comercial", "Tradutor|Tradutora da embaixada", "Hóspede sem profissão"],
+    wants: ["Uma amostra viva", "O nome de quem fala com o outro lado", "Uma saída limpa", "Provar que a doença é arma"],
+    secrets: ["Trabalha para os dois lados", "O contato já morreu", "Carrega uma cápsula para não ser pego", "Conhece o paciente 002"],
+    hp: 10, defense: 10, attack: 2, mental: 5, attacks: [{ name: "Pistola com silenciador", dice: 1, damage: "1d8", range: 6 }, KNIFE],
+  },
+  "Conectado ao fungo": {
+    jobs: ["Telefonista sem telefone", "Médium|Médium da feira", "Músico|Musicista de rua", "Estudante de rádio"],
+    wants: ["Um minuto de silêncio na cabeça", "Convencer os céticos", "Achar de quem é a voz nova", "Desligar-se da rede"],
+    secrets: ["Ouve quem está longe demais", "Não sonha mais os próprios sonhos", "Alguém fala pela sua boca à noite", "A rede sabe onde o grupo está"],
+    hp: 8, defense: 8, attack: 1, mental: 5, attacks: [{ name: "Zumbido partilhado", dice: 1, damage: "1d6", range: 6, effect: "fear" }, FISTS],
   },
   Jornalista: {
     jobs: ["Repórter do Harian Nusantara", "Fotógrafo|Fotógrafa freelancer", "Radialista da madrugada", "Editor falido|Editora falida"],
@@ -83,7 +101,7 @@ const FOREIGN_FIRST = {
   f: ["Diane", "Karen", "Meredith", "Allison"],
 };
 const FOREIGN_LAST = ["Hale", "Whitmore", "Kessler", "Brandt", "Coleman", "Prescott"];
-const APPEARANCE = ["Dentes manchados de kretek", "Camisa de batik passada com cuidado demais", "Um olho que não acompanha o outro", "Unhas pretas de graxa e sorriso fácil", "Cicatriz de queimadura no pescoço", "Óculos presos com fita", "Sempre suado, mesmo no ar-condicionado", "Sandália trocada: uma de cada par", "Relógio caro que não combina com a roupa", "Mancha de mofo na barra da calça"];
+const APPEARANCE = ["Dentes manchados de kretek", "Camisa de batik passada com cuidado demais", "Um olho que não acompanha o outro", "Unhas pretas de graxa e sorriso fácil", "Cicatriz de queimadura no pescoço", "Óculos presos com fita", "Sempre suado, mesmo debaixo do ventilador", "Sandália trocada: uma de cada par", "Relógio caro que não combina com a roupa", "Mancha de mofo na barra da calça"];
 const TRAIT = ["Mente por reflexo, mesmo sem motivo", "Leal a quem pagar a próxima refeição", "Desconfia de qualquer uniforme", "Coleciona fofocas como moedas", "Ri quando está com medo", "Doce com crianças, cruel com adultos", "Não fica de costas para a porta", "Fala da mãe morta como se estivesse viva"];
 const VOICE = ["Sussurra e olha para os lados", "Responde com outra pergunta", "Fala rápido e engole o fim das frases", "Formal demais para o lugar", "Longas pausas, como se escolhesse o preço", "Usa apelidos para todo mundo", "Repete a última palavra que ouviu", "Alto demais, para os vizinhos ouvirem"];
 
@@ -180,7 +198,9 @@ export const isNpc = (description: string) => /^\s*como fala\s*:/im.test(descrip
 /** O que só o mestre pode ler na descrição salva do NPC. */
 export function publicDescription(text: string) {
   let hidden = false;
-  return text
+  // Ficha antiga começava com o papel ("Agente infiltrado: Tradutor"): para o jogador, só o ofício.
+  const role = ROLE_NAMES.find((name) => text.startsWith(`${name}: `));
+  return (role ? text.slice(role.length + 2) : text)
     .split("\n")
     .filter((line) => {
       // O segredo pode ter várias linhas: some tudo até o próximo campo conhecido.
@@ -218,5 +238,19 @@ export function npcAttacks(npc: Npc): string {
     })),
   );
 }
+
+/** Linha do bestiário para um NPC pronto. */
+export const npcRow = (npc: Npc) => ({
+  name: npc.name.trim(),
+  avatar_url: npc.avatarUrl,
+  description: `${npc.occupation}\nAparência: ${npc.appearance}\nJeito: ${npc.trait}\nComo fala: ${npc.voice}\nO que quer: ${npc.want}\nSegredo (mestre): ${npc.secret}\nPapel: ${npc.role}`,
+  hp_max: Math.max(1, npc.stats.hp),
+  defense: npc.stats.defense,
+  attack_bonus: npc.stats.attack,
+  // Mental 1 no banco quer dizer "não definido".
+  intelecto: Math.max(2, npc.stats.mental),
+  psique: Math.max(2, npc.stats.mental),
+  attacks: npcAttacks(npc),
+});
 
 export const npcAttackNames = (npc: Npc) => roleOf(npc).attacks.map((a) => a.name);

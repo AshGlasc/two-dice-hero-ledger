@@ -906,7 +906,6 @@ function News({
             const dateStr = new Date(clue.created_at).toLocaleDateString("pt-BR", {
               day: "2-digit",
               month: "short",
-              year: "numeric",
               hour: "2-digit",
               minute: "2-digit",
             });
@@ -1099,7 +1098,7 @@ function Gallery({
                 <figcaption className="p-2 text-xs">
                   <span className="block line-clamp-2">{photo.caption || "Sem legenda"}</span>
                   <time className="mt-1 block text-[10px] text-muted-foreground">
-                    {new Date(photo.created_at).toLocaleDateString("pt-BR")}
+                    {new Date(photo.created_at).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}
                   </time>
                 </figcaption>
               </figure>

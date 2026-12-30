@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { attackOptionsForMonster, commandedBy, sameSide } from "./combat";
-import { changeRole, emptyNpc, jobTitle, publicDescription, npcAttacks, NPC_ROLES, ROLE_NAMES, rollNpc, THREATS } from "./npc-generator";
+import { changeRole, emptyNpc, jobTitle, publicDescription, npcAttacks, npcRow, NPC_ROLES, ROLE_NAMES, rollNpc, THREATS } from "./npc-generator";
 import { npcPortrait } from "./npc-portrait";
 
 describe("gerador de NPC", () => {
@@ -42,7 +42,10 @@ describe("gerador de NPC", () => {
     expect(NPC_ROLES["Pesquisador"]!.wants).toContain(b.want);
   });
   it("jogador não lê o segredo nem o objetivo", () => {
-    expect(publicDescription("Capanga: Cobrador\nJeito: Calmo\nO que quer: Fugir\nSegredo (mestre): Mentiu\ne roubou o cofre")).toBe("Capanga: Cobrador\nJeito: Calmo");
+    expect(publicDescription("Capanga: Cobrador\nJeito: Calmo\nO que quer: Fugir\nSegredo (mestre): Mentiu\ne roubou o cofre")).toBe("Cobrador\nJeito: Calmo");
+    const agent = npcRow(rollNpc(emptyNpc("Agente infiltrado"), new Set())).description;
+    expect(agent).toContain("Agente infiltrado");
+    expect(publicDescription(agent)).not.toContain("infiltrado");
   });
   it("travar o nome mantém a mesma pessoa", () => {
     const first = rollNpc(emptyNpc(), new Set());

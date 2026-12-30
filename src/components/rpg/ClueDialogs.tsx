@@ -207,7 +207,7 @@ export function ClueEditor({
                 {r.key && (
                   <>
                     <p className="text-xs text-muted-foreground">
-                      Quem falha acha do mesmo jeito, mas o Olho da Matriz avança. Procurar em volta
+                      Quem falha acha do mesmo jeito, mas o Olho da ADB avança. Procurar em volta
                       também acha, com qualquer perícia.
                     </p>
                     <Textarea
@@ -290,7 +290,7 @@ export function InvestigateDialog({
   finds: MapClueFind[];
   skillValue: SkillValue;
   near: boolean;
-  /** Passo do Olho da Matriz (null = o banco ainda não tem). */
+  /** Passo do Olho da ADB (null = o banco ainda não tem). */
   eye: number | null;
   onRoll: (reading: ClueReading) => void;
   onPush: (reading: ClueReading) => void;

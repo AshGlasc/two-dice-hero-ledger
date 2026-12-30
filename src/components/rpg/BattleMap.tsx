@@ -93,7 +93,7 @@ import {
   SCENE_LIGHTS,
   sceneDarkness,
 } from "@/lib/map-pieces";
-import { READY_SCENES } from "@/lib/map-scenes";
+import { READY_SCENES, scenePatch } from "@/lib/map-scenes";
 import { toggleMapObject } from "@/lib/map-toggle";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { logRolls } from "@/lib/roll-log";
@@ -395,16 +395,7 @@ export function BattleMap({
     setHistory([]);
     setDraft(null);
     saveMap.mutate(
-      {
-        cols: scene.cols,
-        rows: scene.rows,
-        background_url: "",
-        terrain: scene.terrain,
-        tile_images: scene.tile_images,
-        fog: {},
-        gm_tile_notes: {},
-        clue_points: {},
-      },
+      scenePatch(scene),
       { onSuccess: () => toast.success(`Cenário "${scene.name}" montado.`) },
     );
   };
@@ -733,7 +724,7 @@ export function BattleMap({
     }
   };
 
-  /** Achou a pista importante sem passar no teste: a Matriz percebe. */
+  /** Achou a pista importante sem passar no teste: a ADB percebe. */
   const drawAttention = async (named: boolean) => {
     if (!explorer) return;
     if (canPush(eye)) toast("Pista encontrada, mas alguém percebeu.");

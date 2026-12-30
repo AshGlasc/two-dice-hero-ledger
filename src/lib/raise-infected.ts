@@ -2,6 +2,7 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { infectedMonster } from "@/lib/infected";
+import { insertMonster } from "@/lib/insert-monster";
 
 /**
  * O corpo tomado pelo fungo vira inimigo: ficha no bestiário e, se estava em cena, ocupa o lugar
@@ -39,22 +40,14 @@ export async function raiseInfected(who: {
     }
 
     const risen = infectedMonster(who.name, who.avatarUrl);
-    let made = await supabase
-      .from("monsters")
-      .insert({ ...risen, nature: "fungal" })
-      .select("id")
-      .single();
-    // Antes da migração 0039 não existe a coluna do tipo.
-    if (made.error?.code === "PGRST204")
-      made = await supabase.from("monsters").insert(risen).select("id").single();
-    if (made.error) throw new Error(made.error.message);
+    const monster = await insertMonster({ ...risen, nature: "fungal" });
 
     for (const x of bodies) {
       const { data: added, error: addError } = await supabase
         .from("combatants")
         .insert({
           kind: "monster",
-          monster_id: made.data.id,
+          monster_id: monster.id,
           name: risen.name,
           hp_current: risen.hp_max,
           hp_max: risen.hp_max,

@@ -11,7 +11,7 @@ import {
   changeRole,
   emptyNpc,
   npcAttackNames,
-  npcAttacks,
+  npcRow,
   ROLE_NAMES,
   rollNpc,
   rollNpcField,
@@ -20,6 +20,7 @@ import {
   type NpcField,
   type Threat,
 } from "@/lib/npc-generator";
+import { insertMonster } from "@/lib/insert-monster";
 import { cn } from "@/lib/utils";
 
 const FIELDS = [
@@ -73,18 +74,7 @@ export function NpcGenerator() {
     }
     setBusy(true);
     try {
-      const { error } = await supabase.from("monsters").insert({
-        name: npc.name.trim(),
-        avatar_url: npc.avatarUrl,
-        description: `${npc.role}: ${npc.occupation}\nAparência: ${npc.appearance}\nJeito: ${npc.trait}\nComo fala: ${npc.voice}\nO que quer: ${npc.want}\nSegredo (mestre): ${npc.secret}`,
-        hp_max: Math.max(MIN.hp, npc.stats.hp),
-        defense: npc.stats.defense,
-        attack_bonus: npc.stats.attack,
-        intelecto: Math.max(MIN.mental, npc.stats.mental),
-        psique: Math.max(MIN.mental, npc.stats.mental),
-        attacks: npcAttacks(npc),
-      });
-      if (error) throw new Error(error.message);
+      await insertMonster(npcRow(npc));
       void qc.invalidateQueries({ queryKey: ["monsters"] });
       toast.success(`${npc.name} está pronto. Entrada no mapa por Combate, "+ Monstro".`);
       if (contactToo) {

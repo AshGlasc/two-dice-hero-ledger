@@ -20,11 +20,11 @@ export function npcPortrait(role: string, female = false, rnd: () => number = Ma
   const skin = pick(role === "Executivo estrangeiro" ? PALE : SKIN, rnd);
   const hair = pick(HAIR, rnd);
   const cloth =
-    role === "Executivo estrangeiro" ? "#2b3440" : role === "Policial" ? "#5b5a3c" : role === "Pesquisador" ? "#e2e8e5" : pick(CLOTH, rnd);
+    role === "Executivo estrangeiro" ? "#2b3440" : role === "Policial" || role === "Soldado da quarentena" ? "#5b5a3c" : role === "Pesquisador" ? "#e2e8e5" : pick(CLOTH, rnd);
   const suit = role === "Executivo estrangeiro";
   const cover = rnd();
   const head =
-    role === "Policial"
+    role === "Policial" || role === "Soldado da quarentena"
       ? '<path d="M20 21Q22 7 36 7Q50 7 52 21Z" fill="#45442d"/><path d="M19 21H53L50 25H22Z" fill="#23231a"/><circle cx="36" cy="14" r="2.5" fill="#f0c04a"/>'
       : !suit && !female && cover < 0.3
         ? '<path d="M24 19L26 8H46L48 19Z" fill="#171b1c"/>' // peci

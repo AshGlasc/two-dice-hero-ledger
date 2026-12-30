@@ -15,7 +15,7 @@ export type ClueReading = {
   /** Quem tem valor passivo suficiente percebe sozinho, sem rolar. */
   passive: boolean;
   text: string;
-  /** Pista importante: quem falha acha do mesmo jeito, mas chama a atenção da Matriz. */
+  /** Pista importante: quem falha acha do mesmo jeito, mas chama a atenção da ADB. */
   key?: boolean;
   /** Detalhe a mais de uma pista importante, só para quem passa no teste. */
   extra?: string;

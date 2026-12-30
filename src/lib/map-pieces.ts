@@ -12,7 +12,7 @@ export type PieceGroup =
   | "Rua"
   | "Porto"
   | "Natureza"
-  | "Corporação"
+  | "ADB"
   | "Investigação";
 
 export type Piece = {
@@ -191,21 +191,21 @@ export const PIECES = {
   buraco: { name: "Buraco", group: "Natureza", terrain: "danger", art: p("M8 28Q8 10 28 9Q50 10 48 30Q46 48 27 48Q8 46 8 28Z", "#4a3524") + p("M14 29Q14 16 28 15Q43 16 42 30Q40 42 27 42Q14 41 14 29Z", "#0a0806"), tags: "cova" },
 
   // ---------- Corporação ----------
-  mesa_executiva: { name: "Mesa executiva", group: "Corporação", terrain: "cover", art: r(2, 14, 52, 28, "#3d2417", rx(2)) + r(6, 18, 44, 20, "#54331f") + r(20, 21, 16, 12, "#efe8d0") + c(44, 24, 3.5, "#d6453d"), tags: "chefe escritorio" },
-  poltrona: { name: "Cadeira de chefe", group: "Corporação", art: c(28, 30, 17, "#1f2528") + r(12, 8, 32, 12, "#2e373b", rx(5)) + c(28, 30, 10, "#39444a"), tags: "escritorio" },
-  pc: { name: "Computador", group: "Corporação", terrain: "cover", next: "pc_ligado", art: monitor("#24343a"), tags: "escritorio" },
-  pc_ligado: { name: "Computador ligado", group: "Corporação", state: true, terrain: "cover", next: "pc", light: 1, art: monitor("#7fd0b2") },
-  servidor: { name: "Servidor", group: "Corporação", terrain: "wall", art: r(12, 5, 32, 46, "#1f2a2e") + each([0, 1, 2, 3, 4], (i) => r(16, 9 + i * 8, 24, 5, "#36474d") + c(37, 11.5 + i * 8, 1.5, i % 2 ? "#7fc48b" : "#f0c04a")) },
-  arquivo: { name: "Arquivo de pastas", group: "Corporação", terrain: "cover", next: "arquivo_aberto", art: r(10, 10, 36, 36, "#7d8b86", rx(1)) + line("M10 22H46M10 34H46", "#55605c") + each([16, 28, 40], (y) => r(24, y - 2, 8, 3, "#3b4442")) },
-  arquivo_aberto: { name: "Arquivo aberto", group: "Corporação", state: true, terrain: "cover", next: "arquivo", art: r(10, 4, 36, 30, "#7d8b86") + r(12, 30, 32, 24, "#3b4442") + each([16, 22, 28, 34, 39], (x) => r(x, 32, 3, 19, "#e0cf98")) },
-  copiadora: { name: "Copiadora", group: "Corporação", terrain: "cover", art: r(6, 10, 44, 36, "#c4cdca", rx(3)) + r(11, 15, 26, 20, "#7f9b9c") + r(40, 15, 7, 12, "#3b4a4c") + c(43.5, 31, 2, "#7fc48b") },
-  cofre: { name: "Cofre", group: "Corporação", terrain: "cover", next: "cofre_aberto", locked: "O cofre pede uma senha.", art: safe },
-  cofre_aberto: { name: "Cofre aberto", group: "Corporação", state: true, terrain: "cover", next: "cofre", art: r(8, 8, 40, 40, "#0f1517", 'stroke="#48555b" stroke-width="5"') + r(15, 30, 13, 12, "#e0c25a") + r(30, 24, 12, 18, "#e6e0cc") + r(48, 6, 7, 44, "#59676d") },
-  camera: { name: "Câmera de segurança", group: "Corporação", next: "camera_desligada", art: p("M28 30L6 56H50Z", "#d6453d", 'opacity=".22"') + r(20, 8, 16, 24, "#dfe5e2", rx(3)) + c(28, 28, 5, "#1a2528") + c(33, 13, 2, "#ff4d42"), tags: "vigilancia" },
-  camera_desligada: { name: "Câmera desligada", group: "Corporação", state: true, next: "camera", art: r(20, 8, 16, 24, "#dfe5e2", rx(3)) + c(28, 28, 5, "#1a2528") + c(33, 13, 2, "#59656a") },
-  maca: { name: "Maca", group: "Corporação", terrain: "cover", art: r(12, 3, 32, 50, "#8d999c", rx(2)) + r(15, 6, 26, 44, "#dfe9e6") + r(18, 8, 20, 9, "#f7fbfa") + line("M15 26H41M15 38H41", "#5c4a36", 3), tags: "hospital laboratorio" },
-  tubo: { name: "Tanque de laboratório", group: "Corporação", terrain: "wall", light: 1, art: c(28, 28, 23, "#48555b") + c(28, 28, 18, "#6fd08a") + c(22, 23, 4, "#a9efbb") + c(33, 34, 3, "#a9efbb") + c(34, 21, 2, "#a9efbb"), tags: "experimento fungo" },
-  bancada: { name: "Bancada de laboratório", group: "Corporação", terrain: "cover", art: r(2, 14, 52, 28, "#c4cdca") + c(14, 27, 6, "#8fd8ff") + c(28, 25, 5, "#6fd08a") + r(38, 20, 5, 15, "#d6453d", rx(2)) + r(45, 20, 5, 15, "#f0c04a", rx(2)) },
+  mesa_executiva: { name: "Mesa executiva", group: "ADB", terrain: "cover", art: r(2, 14, 52, 28, "#3d2417", rx(2)) + r(6, 18, 44, 20, "#54331f") + r(20, 21, 16, 12, "#efe8d0") + c(44, 24, 3.5, "#d6453d"), tags: "chefe escritorio" },
+  poltrona: { name: "Cadeira de chefe", group: "ADB", art: c(28, 30, 17, "#1f2528") + r(12, 8, 32, 12, "#2e373b", rx(5)) + c(28, 30, 10, "#39444a"), tags: "escritorio" },
+  pc: { name: "Computador", group: "ADB", terrain: "cover", next: "pc_ligado", art: monitor("#24343a"), tags: "escritorio" },
+  pc_ligado: { name: "Computador ligado", group: "ADB", state: true, terrain: "cover", next: "pc", light: 1, art: monitor("#7fd0b2") },
+  servidor: { name: "Servidor", group: "ADB", terrain: "wall", art: r(12, 5, 32, 46, "#1f2a2e") + each([0, 1, 2, 3, 4], (i) => r(16, 9 + i * 8, 24, 5, "#36474d") + c(37, 11.5 + i * 8, 1.5, i % 2 ? "#7fc48b" : "#f0c04a")) },
+  arquivo: { name: "Arquivo de pastas", group: "ADB", terrain: "cover", next: "arquivo_aberto", art: r(10, 10, 36, 36, "#7d8b86", rx(1)) + line("M10 22H46M10 34H46", "#55605c") + each([16, 28, 40], (y) => r(24, y - 2, 8, 3, "#3b4442")) },
+  arquivo_aberto: { name: "Arquivo aberto", group: "ADB", state: true, terrain: "cover", next: "arquivo", art: r(10, 4, 36, 30, "#7d8b86") + r(12, 30, 32, 24, "#3b4442") + each([16, 22, 28, 34, 39], (x) => r(x, 32, 3, 19, "#e0cf98")) },
+  copiadora: { name: "Copiadora", group: "ADB", terrain: "cover", art: r(6, 10, 44, 36, "#c4cdca", rx(3)) + r(11, 15, 26, 20, "#7f9b9c") + r(40, 15, 7, 12, "#3b4a4c") + c(43.5, 31, 2, "#7fc48b") },
+  cofre: { name: "Cofre", group: "ADB", terrain: "cover", next: "cofre_aberto", locked: "O cofre pede uma senha.", art: safe },
+  cofre_aberto: { name: "Cofre aberto", group: "ADB", state: true, terrain: "cover", next: "cofre", art: r(8, 8, 40, 40, "#0f1517", 'stroke="#48555b" stroke-width="5"') + r(15, 30, 13, 12, "#e0c25a") + r(30, 24, 12, 18, "#e6e0cc") + r(48, 6, 7, 44, "#59676d") },
+  camera: { name: "Câmera de segurança", group: "ADB", next: "camera_desligada", art: p("M28 30L6 56H50Z", "#d6453d", 'opacity=".22"') + r(20, 8, 16, 24, "#dfe5e2", rx(3)) + c(28, 28, 5, "#1a2528") + c(33, 13, 2, "#ff4d42"), tags: "vigilancia" },
+  camera_desligada: { name: "Câmera desligada", group: "ADB", state: true, next: "camera", art: r(20, 8, 16, 24, "#dfe5e2", rx(3)) + c(28, 28, 5, "#1a2528") + c(33, 13, 2, "#59656a") },
+  maca: { name: "Maca", group: "ADB", terrain: "cover", art: r(12, 3, 32, 50, "#8d999c", rx(2)) + r(15, 6, 26, 44, "#dfe9e6") + r(18, 8, 20, 9, "#f7fbfa") + line("M15 26H41M15 38H41", "#5c4a36", 3), tags: "hospital laboratorio" },
+  tubo: { name: "Tanque de laboratório", group: "ADB", terrain: "wall", light: 1, art: c(28, 28, 23, "#48555b") + c(28, 28, 18, "#6fd08a") + c(22, 23, 4, "#a9efbb") + c(33, 34, 3, "#a9efbb") + c(34, 21, 2, "#a9efbb"), tags: "experimento fungo" },
+  bancada: { name: "Bancada de laboratório", group: "ADB", terrain: "cover", art: r(2, 14, 52, 28, "#c4cdca") + c(14, 27, 6, "#8fd8ff") + c(28, 25, 5, "#6fd08a") + r(38, 20, 5, 15, "#d6453d", rx(2)) + r(45, 20, 5, 15, "#f0c04a", rx(2)) },
 
   // ---------- Investigação ----------
   sangue: { name: "Sangue", group: "Investigação", art: p("M14 28Q16 12 30 18Q46 14 42 30Q46 44 28 40Q12 44 14 28Z", "#8f1f1c") + c(47, 16, 3, "#8f1f1c") + c(10, 43, 4, "#8f1f1c") },

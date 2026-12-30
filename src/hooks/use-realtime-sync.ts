@@ -135,11 +135,11 @@ export function useRealtimeSync() {
         queue(["rolls"], ["public_rolls"]);
       },
       app_settings: (p) => {
-        // A mesa toda sente quando a corporação chega mais perto.
+        // A mesa toda sente quando a ADB chega mais perto.
         const before = eyeOf(qc.getQueryData(["app_settings"]));
         const now = eyeOf(p.new);
         if (before !== null && now !== null && now > before && !movedEyeHere(now))
-          toast.warning(`Olho da Matriz: ${eyeText(now)}`);
+          toast.warning(`Olho da ADB: ${eyeText(now)}`);
         // Já guarda o passo novo: outro evento da mesma linha não repete o aviso.
         if (now !== null)
           qc.setQueryData(["app_settings"], (old: object | null | undefined) =>

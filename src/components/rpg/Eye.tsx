@@ -15,7 +15,7 @@ export function useEyeLevel() {
 
 function EyePips({ value }: { value: number }) {
   return (
-    <span className="flex gap-0.5" role="img" aria-label={`Olho da Matriz: ${value} de ${EYE_MAX}`}>
+    <span className="flex gap-0.5" role="img" aria-label={`Olho da ADB: ${value} de ${EYE_MAX}`}>
       {Array.from({ length: EYE_MAX }, (_, i) => (
         <span
           key={i}
@@ -26,14 +26,14 @@ function EyePips({ value }: { value: number }) {
   );
 }
 
-/** Na faixa do jogador: só aparece depois que a corporação repara no grupo. */
+/** Na faixa do jogador: só aparece depois que a ADB repara no grupo. */
 export function EyeLine() {
   const level = useEyeLevel();
   if (!level) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <span className="flex items-center gap-1 text-primary">
-        <Eye className="size-4 shrink-0" /> Olho da Matriz
+        <Eye className="size-4 shrink-0" /> Olho da ADB
       </span>
       <EyePips value={level} />
       <span className="text-muted-foreground">{eyeText(level)}</span>
@@ -53,11 +53,11 @@ export function MasterEye() {
   };
   return (
     <section
-      aria-label="Olho da Matriz"
+      aria-label="Olho da ADB"
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm"
     >
       <span className="flex items-center gap-2 font-semibold">
-        <Eye className="size-4 text-primary" /> Olho da Matriz <EyePips value={level} />
+        <Eye className="size-4 text-primary" /> Olho da ADB <EyePips value={level} />
       </span>
       <span className="min-w-0 flex-1 basis-48 text-muted-foreground">
         {eyeText(level)}
@@ -69,7 +69,7 @@ export function MasterEye() {
             type="button"
             size="sm"
             disabled={busy}
-            onClick={() => void move(-EYE_MAX, "a Matriz agiu e o relógio recomeça")}
+            onClick={() => void move(-EYE_MAX, "a ADB agiu e o relógio recomeça")}
           >
             Já agiram: recomeçar
           </Button>
@@ -79,7 +79,7 @@ export function MasterEye() {
             size="sm"
             variant="outline"
             disabled={busy}
-            onClick={() => void move(1, "a Matriz se mexeu")}
+            onClick={() => void move(1, "a ADB se mexeu")}
           >
             <Plus className="size-3.5" /> Avançar
           </Button>
@@ -89,7 +89,7 @@ export function MasterEye() {
           size="sm"
           variant="outline"
           disabled={busy || level === 0}
-          onClick={() => void move(-1, "o grupo despistou a Matriz")}
+          onClick={() => void move(-1, "o grupo despistou a ADB")}
         >
           <Minus className="size-3.5" /> Recuar
         </Button>
@@ -138,7 +138,7 @@ export function PushButton({
     >
       <span className="font-semibold">Forçar a barra</span>
       <span className="text-xs text-muted-foreground">
-        Rola de novo. Se falhar, o Olho da Matriz avança.
+        Rola de novo. Se falhar, o Olho da ADB avança.
       </span>
     </Button>
   );
