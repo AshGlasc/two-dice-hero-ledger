@@ -1047,10 +1047,9 @@ export type Database = {
           motor: number
           name: string
           nature: string
-          side: string
-          side_open: boolean
           psique: number
           side: string
+          side_open: boolean
           traits: string[]
         }
         ComputedFields: never
@@ -1079,10 +1078,9 @@ export type Database = {
           motor?: number
           name: string
           nature?: string
-          side?: string
-          side_open?: boolean
           psique?: number
           side?: string
+          side_open?: boolean
           traits?: string[]
         }
         Update: {
@@ -1110,10 +1108,9 @@ export type Database = {
           motor?: number
           name?: string
           nature?: string
-          side?: string
-          side_open?: boolean
           psique?: number
           side?: string
+          side_open?: boolean
           traits?: string[]
         }
         Relationships: []
