@@ -1,4 +1,5 @@
 import type { AttackOption } from "@/lib/combat";
+import { isDominated } from "@/lib/dominate";
 import type { Character, Monster } from "@/lib/rpg-queries";
 
 /** Nível em que o personagem pode ter um companheiro. */
@@ -18,10 +19,11 @@ export function companionOf(owner: Owner | null | undefined, monsters: Monster[]
 
 /** Dono do companheiro em cena. Aliado emprestado pelo mestre não conta: luta com a força toda. */
 export function companionOwner<T extends Owner>(
-  x: { monster_id: string | null; controller_id?: string | null },
+  x: { monster_id: string | null; controller_id?: string | null; conditions?: string[] | null },
   characters: T[],
 ): T | null {
-  if (!x.monster_id || !x.controller_id) return null;
+  // Dominado da mesma espécie do companheiro continua sendo só um monstro dominado.
+  if (!x.monster_id || !x.controller_id || isDominated(x)) return null;
   const owner = characters.find((c) => c.id === x.controller_id);
   return owner && owner.companion_id === x.monster_id ? owner : null;
 }

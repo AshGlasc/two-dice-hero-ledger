@@ -21,7 +21,8 @@ export type PerkKey =
   | "elo"
   | "casca_companheiro"
   | "mantimentos"
-  | "enxerto";
+  | "enxerto"
+  | "dominio";
 
 export type Perk = {
   key: PerkKey;
@@ -110,6 +111,14 @@ export const PERKS: Perk[] = [
     cost: 2,
     text: "Nas armas de fogo, cresce uma Mira Fúngica ou um Carregador de Sangue. 1 de sanidade por enxerto.",
     flavor: "O metal aceita. A mão demora um pouco mais.",
+  },
+  {
+    key: "dominio",
+    branch: "cultivo",
+    name: "Esporo Dominador",
+    cost: 3,
+    text: "Em qualquer arma, cresce um esporo que domina um monstro por um turno e libera golpes próprios. 1 de sanidade por enxerto.",
+    flavor: "Por um instante, dois corpos e uma vontade só.",
   },
 ];
 

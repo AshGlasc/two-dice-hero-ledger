@@ -75,6 +75,7 @@ import {
 import { ignoresCover, talentLevel } from "@/lib/talents";
 import { BLOOD_HP, bloodReload, modEffects, reloadName } from "@/lib/weapon-mods";
 import { drinkBlood } from "@/lib/weapon-mod-actions";
+import { DOMINATED, dominateBlock, dominatePatch, isDominated, SHUT_MIND } from "@/lib/dominate";
 import { NetworkButton } from "@/components/rpg/FungusTree";
 import {
   fungalEffectOf,
@@ -547,7 +548,8 @@ function CombatPage() {
       : monsterMental(monsterOf(x)) - penaltiesOf(x).mental - infectedPenalty(x.conditions);
   /** Números abertos à mesa: personagem, aliado ou inimigo revelado. Antes da 0038, tudo aberto. */
   const openNumbers = (x: Combatant) =>
-    x.kind === "character" || !!x.controller_id || x.revealed !== false;
+    // Dominado por um turno não entrega a ficha.
+    x.kind === "character" || (!!x.controller_id && !isDominated(x)) || x.revealed !== false;
   /** A rolagem vai para a mesa e o Discord: a dificuldade entregaria a defesa escondida. */
   const tableRoll = <T extends { difficulty: number | null }>(roll: T, target: Combatant): T =>
     openNumbers(target) ? roll : { ...roll, difficulty: null };
@@ -767,14 +769,14 @@ function CombatPage() {
     // Relê do banco: outro aparelho pode ter chamado agora há pouco.
     const { data: already, error: readError } = await supabase
       .from("combatants")
-      .select("id")
+      .select("id, conditions, controller_id")
       .eq("monster_id", m.id)
       .eq("controller_id", character.id);
     if (readError) {
       toast.error(`Não foi possível chamar ${m.name}. Repetir a ação.`);
       return;
     }
-    if (already.length > 0) {
+    if (already.some((x) => !isDominated(x))) {
       void qc.invalidateQueries({ queryKey: ["combat"] });
       return;
     }
@@ -832,6 +834,10 @@ function CombatPage() {
           patch: {
             initiative: r.total,
             moved_round: null,
+            // Luta nova: nenhum domínio sobra da anterior.
+            ...(isDominated(x)
+              ? { controller_id: null, conditions: x.conditions.filter((k) => k !== DOMINATED) }
+              : {}),
             // Casca Viva volta inteira a cada combate.
             ...("shell_used" in x ? { shell_used: false } : {}),
             // Já estava no chão quando a luta começou: o prazo conta a partir da rodada 1.
@@ -996,6 +1002,7 @@ function CombatPage() {
           tone: t.kind === "monster" ? "monster" : "player",
           distance: distanceBetween(x, t),
           cover: coverOf(x, t),
+          noDominate: dominateBlock(x, t, combat.combatants, state.active),
           wounds: woundsOf(t),
           shape: t.kind !== "monster" ? "human" : bodyType === "insect" || bodyType === "whale" || bodyType === "human"
                 ? bodyType
@@ -1191,13 +1198,19 @@ function CombatPage() {
   ) => {
     const target = combat.combatants.find((t) => t.id === targetId);
     if (!target || target.hp_current <= 0) return;
+    const mindBlock =
+      option.dominates && dominateBlock(attacker, target, combat.combatants, state.active);
+    if (mindBlock) {
+      toast.error(`${target.name}: ${mindBlock}.`);
+      return;
+    }
 
     // Explosão mirada num braço também pega quem não tem braço: aí conta como tronco.
     const monsterTargets = monsterTargetsOf(target);
     const hasPart = (part: BodyTarget) =>
       !monsterTargets || monsterTargets.some(({ target: key }) => key === part);
     // Contra Vontade é mental contra mental: mirar, braço ferido, escudo e guarda não contam.
-    const versusWill = option.kind === "custom" && option.resistanceType === "Vontade";
+    const versusWill = option.resistanceType === "Vontade";
     const versusDodge = option.kind === "custom" && option.resistanceType === "Esquiva";
     const bodyTarget: BodyTarget =
       !versusWill && aimedAt !== "general" && hasPart(aimedAt) ? aimedAt : hasPart("torso") ? "torso" : "general";
@@ -1538,7 +1551,9 @@ function CombatPage() {
       );
     }
 
+    const dominated = lands && !!option.dominates && !!attacker.character_id;
     const effectsSummary: string[] = [];
+    if (dominated) effectsSummary.push("dominou a mente por um turno");
     if (pushed)
       effectsSummary.push(`empurrou ${pushed.moved} casa${pushed.moved > 1 ? "s" : ""}`);
     else if (option.push && lands) effectsSummary.push("não havia espaço para empurrar");
@@ -1642,6 +1657,14 @@ function CombatPage() {
           temporary_shield: Math.max(0, target.temporary_shield - shieldAbsorbed),
           ...(shelled ? { shell_used: true } : {}),
           conditions: nextConditions.filter((condition) => condition !== "Hostilidade Quebrada"),
+          // Vai junto com as condições: uma tela atrasada desfaz o domínio inteiro, nunca metade.
+          controller_id: target.controller_id ?? null,
+          ...(dominated
+            ? dominatePatch(
+                attacker.character_id!,
+                nextConditions.filter((condition) => condition !== "Hostilidade Quebrada"),
+              )
+            : {}),
           condition_durations: durationMap,
           ...(defenseDebuffed > 0 ? { defense: nextDefense } : {}),
           ...(pushed ? { pos_x: pushed.x, pos_y: pushed.y } : {}),
@@ -1741,7 +1764,7 @@ function CombatPage() {
     // Quem caiu com o golpe de raspão não reage.
     if (target.hp_current - (damage - shieldAbsorbed) > 0) react();
     if (tell) toast.success(
-      shelled ? `${target.name}: a casca aguentou o golpe de ${attacker.name}.` : grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction && (isMaster || openNumbers(target)) ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
+      shelled ? `${target.name}: a casca aguentou o golpe de ${attacker.name}.` : grazed ? `${target.name} desviou em parte do golpe de ${attacker.name}: −${damage - shieldAbsorbed} PV${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}.` : dominated ? `${attacker.name} dominou ${target.name}: o próximo turno do monstro obedece.` : option.noDamage && option.effectCondition !== "fear" ? `${attacker.name} acertou ${target.name}, sem dano${effectsText}.` : option.noDamage ? `${attacker.name} assustou ${target.name}, sem dano${effectsText}.` : `${attacker.name} acertou ${target.name}${versusWill ? "" : ` (${partLabel})`}: −${damage - shieldAbsorbed} PV${armorReduction && (isMaster || openNumbers(target)) ? ` (${armorReduction} RD)` : ""}${shieldAbsorbed ? ` (${shieldAbsorbed} absorvido pelo escudo)` : ""}${effectsText}.`,
     );
     if (consumeAction && state.active && state.current_combatant_id === attacker.id) advanceTurn();
   };
@@ -1829,6 +1852,7 @@ function CombatPage() {
         id: target.id,
         patch: {
           conditions: nextConditions,
+          controller_id: target.controller_id ?? null,
           condition_durations: durations,
           ...(retreat ? { pos_x: retreat.x, pos_y: retreat.y } : {}),
         },
@@ -1900,7 +1924,13 @@ function CombatPage() {
       const appliedCondition = critical ? "Hostilidade Quebrada" : "Hesitante";
       if (!target.conditions.includes(appliedCondition)) {
         const saved = await saveCombatants([
-          { id: target.id, patch: { conditions: [...target.conditions, appliedCondition] } },
+          {
+            id: target.id,
+            patch: {
+              conditions: [...target.conditions, appliedCondition],
+              controller_id: target.controller_id ?? null,
+            },
+          },
         ]);
         if (!saved) return;
       }
@@ -2844,6 +2874,10 @@ function CombatPage() {
   /** Números do inimigo: só o mestre, até liberar a ficha. Aliado é livro aberto. */
   const knowsNumbers = (x: Combatant) => isMaster || openNumbers(x);
 
+  /** A mesa não vê a mente fechada: antes de o fungo ser liberado, seria uma pista dele. */
+  const shownConditions = (x: Combatant) =>
+    isMaster ? x.conditions : x.conditions.filter((name) => name !== SHUT_MIND);
+
   const tokens: MapToken[] = order.map((x) => ({
     id: x.id,
     characterId: x.kind === "character" ? x.character_id : null,
@@ -2856,7 +2890,7 @@ function CombatPage() {
     hpPct: x.hp_max && knowsNumbers(x) ? x.hp_current / x.hp_max : null,
     out: x.hp_current <= 0,
     current: x.id === state.current_combatant_id,
-    conditions: x.conditions,
+    conditions: shownConditions(x),
     moveRange: moveRangeOf(x),
     stepsLeft: stepsLeft(x, state.round, state.active, moveRangeOf(x)),
   }));
@@ -2981,7 +3015,8 @@ function CombatPage() {
   const myCompanionToken =
     me?.companion_id &&
     combat.combatants.find(
-      (x) => x.monster_id === me.companion_id && x.controller_id === me.id,
+      (x) =>
+        x.monster_id === me.companion_id && x.controller_id === me.id && !isDominated(x),
     );
   const onTurn = order.find((x) => x.id === state.current_combatant_id) ?? null;
   /** Em combate, quem está na vez (se for deste jogador); fora dele, o próprio personagem. */
@@ -3662,7 +3697,7 @@ function CombatPage() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-bold">
-                          {x.name} {x.conditions.map(conditionEmoji).join("")}
+                          {x.name} {shownConditions(x).map(conditionEmoji).join("")}
                         </span>
                         <span className="block text-xs text-muted-foreground">
                           {[order, downedOf(x) && downedText(downedOf(x)!, clock)]
@@ -3704,7 +3739,7 @@ function CombatPage() {
                     )}
                     <p className="truncate font-bold">
                       {x.name}{" "}
-                      {x.conditions.map((cd) => (
+                      {shownConditions(x).map((cd) => (
                         <span
                           key={cd}
                           title={CONDITION_TEXT[cd] ? `${cd}: ${CONDITION_TEXT[cd]}` : cd}
@@ -3755,9 +3790,11 @@ function CombatPage() {
                         {attackPenalty !== 0 && ` (${signedLoss(attackPenalty)})`}
                       </p>
                     )}
-                    {!isMaster && x.controller_id && (
+                    {(!isMaster || isDominated(x)) && x.controller_id && (
                       <p className="text-xs font-semibold text-success">
-                        {x.controller_id === myId
+                        {isDominated(x)
+                          ? `Dominado por ${nameOf(x.controller_id) ?? "outro jogador"} até o fim ${acting ? "deste" : "do próximo"} turno`
+                          : x.controller_id === myId
                           ? "Aliado sob comando"
                           : `Aliado de ${nameOf(x.controller_id) ?? "outro jogador"}`}
                       </p>
@@ -3876,6 +3913,8 @@ function CombatPage() {
                             key={cond}
                             title={CONDITION_TEXT[cond]}
                             type="button"
+                            // Aliado já não pode ser dominado; marcado, pareceria dominado.
+                            disabled={cond === SHUT_MIND && !!x.controller_id}
                             onClick={() =>
                               c.update.mutate([
                                 {
@@ -3884,12 +3923,13 @@ function CombatPage() {
                                     conditions: on
                                       ? x.conditions.filter((k) => k !== cond)
                                       : [...x.conditions, cond],
+                                    controller_id: x.controller_id ?? null,
                                   },
                                 },
                               ])
                             }
                             className={cn(
-                              "rounded-full border px-2 py-0.5 text-[11px]",
+                              "rounded-full border px-2 py-0.5 text-[11px] disabled:opacity-40",
                               on
                                 ? "border-destructive bg-destructive/20 text-destructive"
                                 : "border-border text-muted-foreground",
@@ -3909,7 +3949,7 @@ function CombatPage() {
                             onChange={(e) => {
                               const controller_id = e.target.value || null;
                               // Entregue ao dono, passa a lutar com a força de companheiro.
-                              const owner = companionOwner({ ...x, controller_id }, group.characters);
+                              const owner = companionOwner({ ...x, controller_id, conditions: [] }, group.characters);
                               const limits =
                                 owner &&
                                 companionStats(
@@ -3929,6 +3969,10 @@ function CombatPage() {
                                   id: x.id,
                                   patch: {
                                     controller_id,
+                                    // Escolha do mestre vale mais que o domínio passageiro.
+                                    conditions: x.conditions.filter(
+                                      (k) => k !== DOMINATED && (k !== SHUT_MIND || !controller_id),
+                                    ),
                                     ...(limits
                                       ? {
                                           hp_max: limits.hp,

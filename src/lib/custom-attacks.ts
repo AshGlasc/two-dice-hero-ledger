@@ -14,6 +14,7 @@ export type EffectCondition =
   | "hesitant"
   | "knocked_down"
   | "infected"
+  | "grabbed"
   | "none";
 
 export const EFFECT_CONDITIONS: { value: EffectCondition; label: string }[] = [
@@ -39,6 +40,8 @@ export const EFFECT_TO_CONDITION_NAME: Record<Exclude<EffectCondition, "none">, 
   knocked_down: "Caído",
   // Fora da lista de escolha: só inimigos infectados têm este efeito.
   infected: "Infectado",
+  // Só o golpe Raízes, do Esporo Dominador.
+  grabbed: "Agarrado",
 };
 
 export function slowActionAccuracyBonus(turnsCost: number) {

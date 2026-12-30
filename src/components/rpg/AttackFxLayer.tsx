@@ -211,10 +211,10 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
     };
 
     const label = async (fx: AttackFx, at: Point) => {
-      const words = { miss: "Errou", dodge: "Esquivou", hit: `-${fx.damage}`, crit: `-${fx.damage}!`, area: "" }[fx.outcome];
+      const words = { miss: "Errou", dodge: "Esquivou", hit: fx.damage > 0 ? `-${fx.damage}` : "Acertou", crit: fx.damage > 0 ? `-${fx.damage}!` : "Acertou", area: "" }[fx.outcome];
       if (!words) return;
       const missed = fx.outcome === "miss" || fx.outcome === "dodge";
-      const size = missed ? 18 : fx.outcome === "crit" ? 38 : 28;
+      const size = missed || fx.damage === 0 ? 18 : fx.outcome === "crit" ? 38 : 28;
       const part = add(
         `<text y="-16" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="${size}" fill="${missed ? "#e6ebe4" : COLOR[fx.kind]}" stroke="#0a1112" stroke-width="4" paint-order="stroke">${words}</text>`,
         // Na primeira linha do mapa o número sairia para fora.

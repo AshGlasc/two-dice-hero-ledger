@@ -7,6 +7,7 @@ import { needsScar } from "@/lib/sanity";
 import {
   BLOOD_HP,
   FUNGAL_SANITY,
+  graftPerk,
   installBlock,
   isGraft,
   modByKey,
@@ -160,7 +161,7 @@ export async function graftMod(weaponId: string, key: ModKey) {
     .eq("id", weapon.character_id)
     .single();
   if (error) throw new Error(error.message);
-  if (!isGraft(key) || !hasPerk(owner, "enxerto") || owner.died_at)
+  if (!isGraft(key) || !hasPerk(owner, graftPerk(key)) || owner.died_at)
     throw new Error("O enxerto não encontra onde crescer.");
   const block = installBlock(weapon, mod);
   if (block) throw new Error(`${weapon.name}: ${block}.`);

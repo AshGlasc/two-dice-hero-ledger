@@ -11,6 +11,7 @@ import type { CombatGroupData, Weapon } from "@/lib/rpg-queries";
 import { ALL_SKILLS, resolveRoll, rollD6, skillTotal, type RollResult } from "@/lib/skills";
 import { levelDamageBonus } from "@/lib/passives";
 import { isDead, parseDowned, runsOut, type Downed } from "@/lib/downed";
+import { DOMINATED, isDominated, SHUT_MIND } from "@/lib/dominate";
 import { eagleRange, talentLevel } from "@/lib/talents";
 import { perkBonus } from "@/lib/fungus-tree";
 import { fungusFreeHp, infectionBonus, isFungusFree, itemReacts } from "@/lib/infection";
@@ -34,6 +35,7 @@ export const CONDITIONS = [
   "Agarrado",
   "Infectado",
   "Invisível",
+  SHUT_MIND,
 ] as const;
 
 /** Emoji que aparece no rosto do jogador/monstro para cada efeito. */
@@ -50,6 +52,8 @@ export const CONDITION_EMOJI: Record<string, string> = {
   Agarrado: "🪢",
   Infectado: "🍄",
   Invisível: "👻",
+  [DOMINATED]: "🧠",
+  [SHUT_MIND]: "🔒",
 };
 
 export const conditionEmoji = (c: string) => CONDITION_EMOJI[c] ?? "❔";
@@ -124,6 +128,8 @@ export const CONDITION_TEXT: Record<string, string> = {
   Cego: "−2 em ataque e defesa, −4 em ataque à distância",
   Agarrado: "não sai do lugar",
   Infectado: "−2 na mente; morrer assim desperta o fungo",
+  [DOMINATED]: "obedece a quem o dominou até o fim do próximo turno",
+  [SHUT_MIND]: "não pode ser dominado",
   Invisível: "+2 em defesa e no próximo ataque, que revela a posição",
 };
 
@@ -189,6 +195,7 @@ type Orderable = {
   created_at: string;
   character_id?: string | null;
   controller_id?: string | null;
+  conditions?: string[] | null;
 };
 
 /**
@@ -197,7 +204,8 @@ type Orderable = {
  */
 export function sortByInitiative<T extends Orderable>(list: T[]): T[] {
   const leaderOf = (x: T) =>
-    x.controller_id
+    // Dominado não muda de lugar na fila: agiria duas vezes na mesma rodada.
+    x.controller_id && !isDominated(x)
       ? list.find((y) => y.character_id === x.controller_id && y.initiative === x.initiative)
       : undefined;
   const followers = new Map<string, T[]>();
@@ -274,6 +282,7 @@ export type TurnPatch = {
   conditions?: string[];
   condition_durations?: Record<string, number>;
   defending?: boolean;
+  controller_id?: null;
 };
 
 /**
@@ -313,6 +322,11 @@ export function planNextTurn(
       patch.condition_durations = Object.fromEntries(
         durations.filter(([, left]) => left > 1).map(([name, left]) => [name, left - 1]),
       );
+    }
+    // Agiu sob domínio, ou caiu: a mente volta a ser hostil.
+    if (isDominated(x) && (x.id === currentId || x.hp_current <= 0)) {
+      conditions = conditions.filter((c) => c !== DOMINATED);
+      patch.controller_id = null;
     }
     if (conditions.length !== x.conditions.length) patch.conditions = conditions;
     if (x.id === next.currentId && x.defending) patch.defending = false;
@@ -527,6 +541,12 @@ export type AttackOption = {
   infects?: boolean;
   /** Mira Fúngica: a cabeça de um contaminado não é mais difícil de acertar. */
   findsInfected?: boolean;
+  /** Esporo Dominador: libera os golpes que dominam. */
+  commands?: boolean;
+  /** Valor de Sugestão de quem ataca: dominar é mente contra mente. */
+  mindBonus?: number;
+  /** Se acertar, o monstro obedece a quem atacou no próximo turno dele. */
+  dominates?: boolean;
   /** Arma com peça de fungo: duplo 1 custa sanidade a quem ataca. */
   living?: boolean;
   /** Quantas casas o alvo é empurrado quando o ataque acerta. */
@@ -704,6 +724,9 @@ export function attackOptionsForCharacter(
         : {}),
       ...fx.crit,
       ...fx.living,
+      ...("commands" in fx.living
+        ? { mindBonus: skillValueFor(group, characterId, "sugestao") }
+        : {}),
     });
   }
   const levelBonus = levelDamageBonus(character.level);

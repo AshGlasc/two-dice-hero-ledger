@@ -27,6 +27,7 @@ import { hasPerk } from "@/lib/fungus-tree";
 import { graftMod, installMod, removeMod } from "@/lib/weapon-mod-actions";
 import {
   fungusUnlocked,
+  graftPerk,
   GRAFTS,
   hasMods,
   installBlock,
@@ -92,10 +93,11 @@ export function WeaponModSlots({
     const mod = modByKey(item.mod_key);
     return mod && !installBlock(weapon, mod) ? [{ item, mod }] : [];
   });
-  const grafts =
-    hasPerk(owner, "enxerto") && !owner.died_at
-      ? GRAFTS.map((key) => modByKey(key)!).filter((mod) => !installBlock(weapon, mod))
-      : [];
+  const grafts = owner.died_at
+    ? []
+    : GRAFTS.filter((key) => hasPerk(owner, graftPerk(key)))
+        .map((key) => modByKey(key)!)
+        .filter((mod) => !installBlock(weapon, mod));
   if (mods.length === 0 && pieces.length === 0 && grafts.length === 0) return null;
   return (
     <section

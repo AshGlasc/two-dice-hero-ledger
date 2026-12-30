@@ -17,6 +17,25 @@ type Maneuver = {
 
 const has = (o: AttackOption, trait: string) => !!o.traits?.some((t) => t === trait);
 
+const DOMINATE_ENERGY = 4;
+const DOMINATE_TEXT =
+  "Sem dano. Sugestão contra a mente do alvo: se vencer, o próximo turno do monstro obedece a quem atacou. Cada monstro só cede uma vez por combate.";
+/** Mente contra mente: a perícia da arma não conta, nem a característica de atordoar. */
+const dominate = (o: AttackOption): Partial<AttackOption> => ({
+  dominates: true,
+  hitBonus: o.mindBonus ?? 0,
+  skillKey: "sugestao",
+  resistanceType: "Vontade",
+  damageType: "Mental",
+  effectCondition: "none",
+  noDamage: true,
+  infects: false,
+  // Crítico da arma não vence mente: só o duplo 6.
+  critFrom: 12,
+  // Duplo 1 em Sugestão já cobra sanidade: não cobra duas vezes.
+  living: false,
+});
+
 /** Golpes opcionais de quem ataca com uma arma: um por ataque, pagos com energia. */
 export const MANEUVERS: Maneuver[] = [
   {
@@ -89,6 +108,60 @@ export const MANEUVERS: Maneuver[] = [
     change: () => ({
       noDamage: true,
       effectCondition: "fear",
+      durationRounds: MANEUVER_ROUNDS,
+    }),
+  },
+  // Golpes do Esporo Dominador: um para dominar e um para prender ou cegar, conforme a arma.
+  {
+    key: "corte_dominador",
+    name: "Corte Dominador",
+    energy: DOMINATE_ENERGY,
+    text: DOMINATE_TEXT,
+    fits: (o) => !!o.commands && has(o, "corpo") && has(o, "lamina"),
+    change: dominate,
+  },
+  {
+    key: "golpe_dominador",
+    name: "Golpe Dominador",
+    energy: DOMINATE_ENERGY,
+    text: DOMINATE_TEXT,
+    fits: (o) => !!o.commands && has(o, "corpo") && !has(o, "lamina"),
+    change: dominate,
+  },
+  {
+    key: "disparo_dominador",
+    name: "Disparo Dominador",
+    energy: DOMINATE_ENERGY,
+    text: DOMINATE_TEXT,
+    fits: (o) => !!o.commands && has(o, "fogo"),
+    change: dominate,
+  },
+  {
+    key: "arremesso_dominador",
+    name: "Arremesso Dominador",
+    energy: DOMINATE_ENERGY,
+    text: DOMINATE_TEXT,
+    fits: (o) => !!o.commands && has(o, "distancia"),
+    change: dominate,
+  },
+  {
+    key: "raizes",
+    name: "Raízes",
+    energy: 2,
+    text: "Dano normal. Se acertar, deixa Agarrado por até 2 rodadas.",
+    fits: (o) => !!o.commands && has(o, "corpo"),
+    change: () => ({ effectCondition: "grabbed", durationRounds: MANEUVER_ROUNDS }),
+  },
+  {
+    key: "nuvem_branca",
+    name: "Nuvem Branca",
+    energy: 3,
+    text: "Sem dano. Deixa Cego por até 2 rodadas o alvo e os inimigos a 1 casa dele.",
+    fits: (o) => !!o.commands && !has(o, "corpo"),
+    change: () => ({
+      noDamage: true,
+      reach: "area",
+      effectCondition: "blind",
       durationRounds: MANEUVER_ROUNDS,
     }),
   },

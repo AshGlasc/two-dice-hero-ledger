@@ -60,6 +60,7 @@ import {
 } from "@/lib/custom-attacks";
 import { changeHp, skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
+import { isDominated, SHUT_MIND } from "@/lib/dominate";
 import { changeSanity } from "@/lib/sanity-actions";
 import {
   gmNotesQuery,
@@ -439,11 +440,34 @@ function PartyRestButton({ group }: { group: GroupData }) {
         if (woundError) throw woundError;
       }
       // 4. Limpa condições temporárias dos combatentes
-      const { error } = await supabase
+      const { data: scene, error: sceneError } = await supabase
         .from("combatants")
-        .update({ conditions: [], condition_durations: {} })
-        .neq("id", "00000000-0000-0000-0000-000000000000");
-      if (error) throw error;
+        .select("id, conditions, controller_id");
+      if (sceneError) throw sceneError;
+      // Dominado volta a ser hostil, e chefe de mente fechada continua assim.
+      const special = scene.filter((x) => isDominated(x) || x.conditions.includes(SHUT_MIND));
+      const others = scene.filter((x) => !special.includes(x)).map((x) => x.id);
+      const results = await Promise.all([
+        ...special.map((x) =>
+          supabase
+            .from("combatants")
+            .update({
+              conditions: x.conditions.filter((c) => c === SHUT_MIND),
+              condition_durations: {},
+              ...(isDominated(x) ? { controller_id: null } : {}),
+            })
+            .eq("id", x.id),
+        ),
+        ...(others.length > 0
+          ? [
+              supabase
+                .from("combatants")
+                .update({ conditions: [], condition_durations: {} })
+                .in("id", others),
+            ]
+          : []),
+      ]);
+      for (const { error } of results) if (error) throw error;
       // 5. Por último: se algo acima falhar, repetir o descanso não devolve sanidade em dobro
       for (const ch of group.characters)
         await changeSanity(ch.id, 1, "Descanso da Cena", { quiet: true });

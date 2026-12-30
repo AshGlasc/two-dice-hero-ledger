@@ -32,6 +32,8 @@ export type AttackTarget = {
   side?: SideKey | "";
   /** Defesa a mais contra tiro, pela cobertura. */
   cover?: number;
+  /** Por que o Esporo Dominador não pega neste alvo. */
+  noDominate?: string | null;
   bodyTargets?: { target: BodyTarget; label: string }[];
   wounds?: Wounds;
   /** Desenho para mirar; null = só a lista de partes. */
@@ -141,10 +143,12 @@ export function AttackDialog({
     penalty > 0
       ? `−${penalty} no ataque por ferimento ou condição`
       : `+${-penalty} no ataque por condição`;
+  const mindBlock = selectedOption?.dominates ? selectedTarget?.noDominate : null;
   const canAttackSelected =
     !!selectedTarget &&
     !!selectedOption &&
     (inRange(selectedTarget) || canIgnoreRange || selectedTarget.distance === null) &&
+    !mindBlock &&
     !attackDisabledReason;
 
   /** Na tela Agir, armas vêm antes de soco e chute. */
@@ -458,10 +462,16 @@ export function AttackDialog({
                 <div className="sticky -bottom-6 z-10 -mx-1 space-y-2 border-t border-border bg-background px-1 py-3">
                   {selectedTarget && !canAttackSelected && !attackDisabledReason && (
                     <p className="text-sm text-warning" role="status">
-                      {selectedTarget.name} está longe demais para {selectedOption?.name}.{" "}
-                      {improvising
-                        ? "Exige mais alcance ou aproximação."
-                        : "Exige aproximação ou outra arma."}
+                      {mindBlock ? (
+                        `${selectedTarget.name}: ${mindBlock}.`
+                      ) : (
+                        <>
+                          {selectedTarget.name} está longe demais para {selectedOption?.name}.{" "}
+                          {improvising
+                            ? "Exige mais alcance ou aproximação."
+                            : "Exige aproximação ou outra arma."}
+                        </>
+                      )}
                     </p>
                   )}
                   {selectedOption && selectedTarget && canAttackSelected && (

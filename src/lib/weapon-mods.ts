@@ -92,13 +92,23 @@ export const WEAPON_MODS = [
     description: "Raízes finas do pente até o pulso. A arma bebe antes de atirar.",
     fungal: true,
   },
+  {
+    key: "dominador",
+    name: "Esporo Dominador",
+    text: "libera golpes que dominam um monstro por um turno, prendem ou cegam",
+    fits: "qualquer arma",
+    description: "Um botão pálido que pulsa junto com quem está do outro lado.",
+    fungal: true,
+  },
 ] as const;
 export type WeaponMod = (typeof WEAPON_MODS)[number];
 export type ModKey = WeaponMod["key"];
 
-/** Enxertos crescem na própria arma, por quem despertou Enxertar Armas, e morrem ao ser tirados. */
-export const GRAFTS: ModKey[] = ["mira_viva", "sangue"];
+/** Enxertos crescem na própria arma, por quem despertou a melhoria (`graftPerk`), e morrem ao ser tirados. */
+export const GRAFTS: ModKey[] = ["mira_viva", "sangue", "dominador"];
 export const isGraft = (key: ModKey) => GRAFTS.includes(key);
+/** Melhoria da árvore do fungo que faz cada enxerto crescer. */
+export const graftPerk = (key: ModKey) => (key === "dominador" ? "dominio" : "enxerto");
 
 export const BLOOD_HP = 2;
 export const BLOOD_AMMO = 3;
@@ -197,6 +207,7 @@ export function modEffects(w: Moddable) {
     living: {
       ...(has("esporos") ? { infects: true } : {}),
       ...(has("mira_viva") ? { findsInfected: true } : {}),
+      ...(has("dominador") ? { commands: true } : {}),
       ...(active.some((m) => m.fungal) ? { living: true } : {}),
     },
   };
