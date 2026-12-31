@@ -309,6 +309,7 @@ export type Database = {
       }
       catalog_items: {
         Row: {
+          lore_level: string
           ammo: string | null
           armor_part: string
           armor_reduction: number
@@ -341,6 +342,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          lore_level?: string
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -372,6 +374,7 @@ export type Database = {
           uses_max?: number | null
         }
         Update: {
+          lore_level?: string
           ammo?: string | null
           armor_part?: string
           armor_reduction?: number
@@ -466,6 +469,7 @@ export type Database = {
       }
       characters: {
         Row: {
+          known_items: Json
           auth_user_id: string | null
           avatar_url: string
           companion_id: string | null
@@ -505,6 +509,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          known_items?: Json
           auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null
@@ -543,6 +548,7 @@ export type Database = {
           vicio?: string | null
         }
         Update: {
+          known_items?: Json
           auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null

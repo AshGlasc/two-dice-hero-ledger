@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { CreatureArt } from "@/components/rpg/CreatureArt";
 import { MonsterBodyPicker } from "@/components/rpg/MonsterBodyPicker";
 import { Button } from "@/components/ui/button";
 import { monsterBodyType, type MonsterBodyType } from "@/lib/monster-body";
@@ -27,6 +28,7 @@ export function MonsterBodyEditor({ bodyType, bodyParts, isSaving, onSave }: Pro
 
   return (
     <div className="space-y-3">
+      <CreatureArt bodyType={draftType} bodyParts={draftParts} className="mx-auto max-w-md" />
       <MonsterBodyPicker
         bodyType={draftType}
         bodyParts={draftParts}

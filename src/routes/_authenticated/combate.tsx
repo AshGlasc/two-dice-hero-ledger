@@ -90,6 +90,9 @@ import { applyFungalItem, reviveHost } from "@/lib/infection-actions";
 import { addSequela, changeSanity } from "@/lib/sanity-actions";
 import { feedCharacter, refundUnit, spendUnit } from "@/lib/spend-item";
 import { BAG_ICON, changeLoot, deliverEntry, entryName, hasLoot, lootOf, lootWarning, newEntry } from "@/lib/loot";
+import { loreBlocksUse } from "@/lib/item-lore";
+import { monsterWeaponOptions } from "@/lib/monster-weapons";
+import { MapItemDialog } from "@/components/rpg/MapItemDialog";
 import { Avatar } from "@/components/rpg/AvatarUpload";
 import { BattleMap, type MapToken } from "@/components/rpg/BattleMap";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
@@ -328,6 +331,13 @@ function CombatPage() {
   );
   const clearMapRequest = useCallback(() => setMapRequest(null), []);
   const [selectedCatalogItemId, setSelectedCatalogItemId] = useState("");
+  const usingItem = useRef(false);
+  /** Item do chão aberto para ler. */
+  const [inspected, setInspected] = useState<{
+    itemId: string;
+    pick: (() => void) | null;
+    goNear: (() => void) | null;
+  } | null>(null);
   const [chestView, setChestView] = useState<{ itemId: string; tokenId: string | null } | null>(
     null,
   );
@@ -1081,15 +1091,21 @@ function CombatPage() {
     const options = fullAttackOptionsOf(x);
     return owner ? options.map((option) => companionAttack(option, companionLevel(owner))) : options;
   };
-  const fullAttackOptionsOf = (x: Combatant): AttackOption[] =>
-    x.kind === "character" && x.character_id
-      ? attackOptionsForCharacter(group, x.character_id)
-      : attackOptionsForMonster(
-        x.monster_id,
-        monsterOf(x)?.attacks,
-        x.attack_bonus,
-        monsterMental(monsterOf(x)),
-      ).map((option) => traitAttack(option, monsterOf(x)));
+  const fullAttackOptionsOf = (x: Combatant): AttackOption[] => {
+    if (x.kind === "character" && x.character_id)
+      return attackOptionsForCharacter(group, x.character_id);
+    const armed = monsterWeaponOptions(lootOf(x, monsterOf(x)), catalogItems, x.attack_bonus);
+    const natural = attackOptionsForMonster(
+      x.monster_id,
+      monsterOf(x)?.attacks,
+      x.attack_bonus,
+      monsterMental(monsterOf(x)),
+    );
+    // Quem tem arma não precisa do golpe genérico.
+    return [...armed, ...natural.filter((o) => armed.length === 0 || o.id !== "ataque")].map(
+      (option) => traitAttack(option, monsterOf(x)),
+    );
+  };
 
   /** Partes que dá para acertar num monstro; undefined = corpo humano completo. */
   const monsterTargetsOf = (x: Combatant) => {
@@ -1116,9 +1132,7 @@ function CombatPage() {
           cover: coverOf(x, t),
           noDominate: dominateBlock(x, t, combat.combatants, state.active),
           wounds: woundsOf(t),
-          shape: t.kind !== "monster" ? "human" : bodyType === "insect" || bodyType === "whale" || bodyType === "human"
-                ? bodyType
-                : null,
+          shape: t.kind !== "monster" ? "human" : bodyType === "custom" ? null : bodyType,
           ...(bodyTargets ? { bodyTargets } : {}),
         };
       });
@@ -2352,20 +2366,37 @@ function CombatPage() {
   };
 
   /** Sem combatente (personagem fora da cena), só valem comida, água e energia. */
+  /** Item difícil que o dono ainda não reconheceu. */
+  const unknownHardItem = (item: (typeof group.backpack)[number]) =>
+    loreBlocksUse(
+      group.characters.find((c) => c.id === item.character_id),
+      catalogItems.find((c) => c.id === item.catalog_item_id),
+    );
+
   const consumeItemInCombat = async (
     combatant: Combatant | null,
     item: (typeof group.backpack)[number],
+    /** Aliado ao lado que recebe o efeito; sem ele, quem usa é quem recebe. */
+    ally: Combatant | null = null,
   ) => {
     if ((combatant && combatant.character_id !== item.character_id) || item.quantity <= 0) return;
+    if (!isMaster && ((item.catalog_item_id && catalogItems.length === 0) || unknownHardItem(item))) {
+      toast(`${item.name} ainda não foi reconhecido: rolar Enciclopédia na Mochila.`);
+      return;
+    }
+    const receiver = ally ?? combatant;
     if (combatant && downedOf(combatant)) {
       if ((item.heal_hp ?? 0) > 0) await rescue(combatant, combatant, item);
       else toast(`${combatant.name} está no chão: só item que cura PV serve agora.`);
       return;
     }
-    const character = group.characters.find((entry) => entry.id === item.character_id);
-    if (!character) return;
+    const user = group.characters.find((entry) => entry.id === item.character_id);
+    const character = ally
+      ? group.characters.find((entry) => entry.id === ally.character_id)
+      : user;
+    if (!user || !character) return;
     const effect = survivalEffectOf(item);
-    const waste = fungalWasteText(item, character, combatant?.conditions);
+    const waste = fungalWasteText(item, character, receiver?.conditions);
     if (waste) {
       toast(waste);
       return;
@@ -2375,7 +2406,7 @@ function CombatPage() {
       !effect &&
       !item.restore_energy &&
       !item.temp_shield &&
-      (!combatant || (combatant.hp_current ?? 0) >= (combatant.hp_max ?? 0)) &&
+      (!receiver || (receiver.hp_current ?? 0) >= (receiver.hp_max ?? 0)) &&
       !worstWound(characterWounds(group.body, character.id))
     ) {
       toast(`${character.name} não tem PV nem ferimento para tratar. ${item.name} continua na mochila.`);
@@ -2421,7 +2452,7 @@ function CombatPage() {
       toast.error(`O efeito do consumível falhou: ${(characterError as Error).message}`);
       return;
     }
-    const fungalText = await applyFungalItem(item, character.id);
+    const fungalText = await applyFungalItem(item, character.id, ally ? character.name : undefined);
     // O turno seguinte copia as condições do cache: sem reler, "Infectado" voltaria.
     // Contaminação que toma o corpo troca o personagem pelo monstro na cena.
     if (fungalEffectOf(item) || item.tainted) {
@@ -2435,16 +2466,16 @@ function CombatPage() {
     }
     const shield = Math.max(0, item.temp_shield ?? 0);
     const saved =
-      !combatant ||
+      !receiver ||
       (await saveCombatants([
-      {
-        id: combatant.id,
-        patch: {
-          hp_current: changeHp(combatant.hp_current ?? 0, item.heal_hp ?? 0, combatant.hp_max ?? 0),
-          temporary_shield: combatant.temporary_shield + shield,
+        {
+          id: receiver.id,
+          patch: {
+            hp_current: changeHp(receiver.hp_current ?? 0, item.heal_hp ?? 0, receiver.hp_max ?? 0),
+            temporary_shield: receiver.temporary_shield + shield,
+          },
         },
-      },
-    ]));
+      ]));
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["sheet", character.id] });
     if (!saved) return;
@@ -2461,7 +2492,8 @@ function CombatPage() {
     const treatedText = treated
       ? ` Tratou: ${BODY_PARTS.find((p) => p.key === treated)!.name} (${woundName((wounds[treated] ?? 1) - 1)}).`
       : "";
-    toast.success(`${character.name} usou ${item.name}.${treatedText}`);
+    const used = ally ? `${user.name} usou ${item.name} em ${character.name}.` : `${user.name} usou ${item.name}.`;
+    toast.success(`${used}${treatedText}`);
     if (!combatant) return;
     const survivalEffect =
       effect === "Ração"
@@ -2469,7 +2501,7 @@ function CombatPage() {
         : effect === "Hidratação"
           ? " Sede saciada."
           : "";
-    void logCombatEvent(combatant, `${character.name} usou ${item.name}.${survivalEffect}${fungalText ?? ""}${treatedText}`);
+    void logCombatEvent(combatant, `${used}${survivalEffect}${fungalText ?? ""}${treatedText}`);
     if (state.active && state.current_combatant_id === combatant.id) advanceTurn();
   };
 
@@ -3123,6 +3155,17 @@ function CombatPage() {
           },
         ];
       });
+  /** Aliados de pé ao lado, que podem receber um curativo ou remédio. */
+  const itemAllies = !myCombatant
+    ? []
+    : combat.combatants.filter(
+        (x) =>
+          x.kind === "character" &&
+          !!x.character_id &&
+          x.id !== myCombatant.id &&
+          !downedOf(x) &&
+          (distanceBetween(myCombatant, x) ?? 0) <= 1,
+      );
   const myCompanion = companionOf(me, monsters);
   const myCompanionToken =
     me?.companion_id &&
@@ -3337,7 +3380,18 @@ function CombatPage() {
                   }
                   onMove={() => askMap("move")}
                   onInvestigate={() => askMap("around")}
-                  onUse={(item) => void consumeItemInCombat(myCombatant, item)}
+                  onUse={(item, allyId) => {
+                    // Toque duplo não tenta gastar a mesma unidade duas vezes.
+                    if (usingItem.current) return;
+                    usingItem.current = true;
+                    void consumeItemInCombat(
+                      myCombatant,
+                      item,
+                      combat.combatants.find((x) => x.id === allyId) ?? null,
+                    ).finally(() => (usingItem.current = false));
+                  }}
+                  catalog={catalogItems}
+                  allies={itemAllies}
                   onBreathe={() => acting && void recoverBreath(acting)}
                   weapons={
                     acting?.character_id
@@ -3648,6 +3702,7 @@ function CombatPage() {
                     items={mapItemsWithIcons}
                     onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
                     onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}
+                    onInspectItem={(itemId, actions) => setInspected({ itemId, ...actions })}
                     onOpenChest={openChest}
                     {...(isMaster
                       ? {
@@ -4541,6 +4596,16 @@ function CombatPage() {
             </section>
           </div>
         )}
+        <MapItemDialog
+          item={mapItemsWithIcons.find((x) => x.id === inspected?.itemId) ?? null}
+          catalog={catalogItems.find(
+            (c) => c.id === mapItems.find((x) => x.id === inspected?.itemId)?.catalog_item_id,
+          )}
+          character={me}
+          onPick={inspected?.pick ?? null}
+          onGoNear={inspected?.goNear ?? null}
+          onClose={() => setInspected(null)}
+        />
         {(() => {
           const chest = chestView ? (mapItemsWithIcons.find((x) => x.id === chestView.itemId) ?? null) : null;
           const tokenCharacterId =

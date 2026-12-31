@@ -132,8 +132,29 @@ export function QuickRollPanel({
   if (simple && rollers[0]) {
     const roller = rollers[0].id;
     const ranked = ATTRIBUTES.flatMap((a) =>
-      a.skills.map((s) => ({ ...s, value: skillValueFor(group, roller, s.key) })),
+      a.skills.map((s) => ({ ...s, value: skillValueFor(group, roller, s.key), attribute: a.key })),
     );
+    const skillButton = (s: (typeof ranked)[number]) => {
+      const theme = ATTRIBUTE_THEME[s.attribute];
+      return (
+        <button
+          key={s.key}
+          type="button"
+          onClick={() => roll(s.key, s.name)}
+          className={cn(
+            "flex min-h-11 items-center justify-between gap-2 rounded-md border-2 px-3 py-2 text-left hover:brightness-125",
+            theme.border,
+            theme.panel,
+          )}
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
+          <b className={cn("tabular-nums", theme.text)}>
+            {s.value >= 0 ? "+" : ""}
+            {s.value}
+          </b>
+        </button>
+      );
+    };
     const shown = showAll ? ranked : [...ranked].sort((a, b) => b.value - a.value).slice(0, 6);
     return (
       <section className="space-y-3 text-sm">
@@ -155,22 +176,18 @@ export function QuickRollPanel({
         <p className="text-muted-foreground">
           {showAll ? "Todas as perícias" : "Melhores perícias"}
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          {shown.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => roll(s.key, s.name)}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left hover:border-primary"
-            >
-              <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
-              <b className="tabular-nums">
-                {s.value >= 0 ? "+" : ""}
-                {s.value}
-              </b>
-            </button>
-          ))}
-        </div>
+        {showAll ? (
+          ATTRIBUTES.map((a) => (
+            <div key={a.key} className="space-y-2">
+              <p className={cn("font-bold uppercase", ATTRIBUTE_THEME[a.key].text)}>{a.name}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {shown.filter((s) => s.attribute === a.key).map(skillButton)}
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="grid grid-cols-2 gap-2">{shown.map(skillButton)}</div>
+        )}
         <button
           type="button"
           className="min-h-11 text-primary underline-offset-4 hover:underline"

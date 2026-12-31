@@ -799,11 +799,16 @@ export function attackOptionsForMonster(
       id: a.id,
       name: a.name,
       kind: "custom" as const,
-      hitBonus: (a.resistanceType === "Vontade" ? mental : attackBonus) + slowAccuracyBonus,
+      hitBonus:
+        (a.resistanceType === "Vontade" ? mental : attackBonus) +
+        slowAccuracyBonus +
+        (a.accuracy ?? 0),
       hitDice: 2,
       range: Math.max(1, a.range),
       turnsCost: a.turnsCost,
-      damage: parseDamage(a.description.match(DAMAGE_IN_TEXT)?.[0] || a.damageFormula),
+      damage: parseDamage(
+        (!a.ownDamage && a.description.match(DAMAGE_IN_TEXT)?.[0]) || a.damageFormula,
+      ),
       resistanceType: a.resistanceType,
       durationRounds: a.durationRounds,
       reach: a.reach,

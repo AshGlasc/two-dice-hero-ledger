@@ -1,3 +1,5 @@
+import { ItemArt } from "@/components/rpg/ItemArt";
+import { LORE_LEVELS, loreLevel } from "@/lib/item-lore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Camera, FileText, Package, Pencil, Plus, Send, Sprout, Trash2 } from "lucide-react";
@@ -75,6 +77,7 @@ type ItemForm = {
   temp_shield: string;
   survival_tag: string;
   taint_chance: string;
+  lore_level: string;
   skill_bonuses: Record<string, number>;
   armor_part: string;
   armor_reduction: string;
@@ -103,6 +106,7 @@ const emptyForm: ItemForm = {
   temp_shield: "0",
   survival_tag: "",
   taint_chance: "0",
+  lore_level: "",
   skill_bonuses: {},
   armor_part: "",
   armor_reduction: "0",
@@ -211,6 +215,10 @@ function ItemsPageContent() {
         // Sem a migração 0038 a coluna não existe.
         ...(Number(values.taint_chance) > 0 || items.some((item) => "taint_chance" in item)
           ? { taint_chance: Number(values.taint_chance) || 0 }
+          : {}),
+        // Sem a migração 0049 a coluna não existe.
+        ...(values.lore_level || items.some((item) => "lore_level" in item)
+          ? { lore_level: values.lore_level }
           : {}),
         skill_bonuses: values.skill_bonuses,
         armor_part: values.armor_part,
@@ -354,6 +362,7 @@ function ItemsPageContent() {
       temp_shield: String(item.temp_shield ?? 0),
       survival_tag: item.survival_tag ?? "",
       taint_chance: String(item.taint_chance ?? 0),
+      lore_level: item.lore_level ?? "",
       skill_bonuses:
         item.skill_bonuses &&
         typeof item.skill_bonuses === "object" &&
@@ -401,6 +410,35 @@ function ItemsPageContent() {
   };
 
   /** Cada tipo de item mostra primeiro o que importa para ele; o resto fica em "Mais opções". */
+  const automatic = loreLevel({
+    ...form,
+    id: "",
+    heal_hp: Number(form.heal_hp),
+    restore_energy: Number(form.restore_energy),
+    temp_shield: Number(form.temp_shield),
+    lore_level: "",
+    mod_key: items.find((item) => item.id === editingId)?.mod_key ?? null,
+  });
+  /** Quanto os jogadores precisam saber para entender o item. */
+  const loreField = items.some((item) => "lore_level" in item) && (
+    <label className="block space-y-1 pb-3">
+      <span className="label-caps text-muted-foreground">Reconhecer (Enciclopédia)</span>
+      <select
+        className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+        value={form.lore_level}
+        onChange={(event) => setForm({ ...form, lore_level: event.target.value })}
+      >
+        <option value="">Automático: {automatic.name}</option>
+        {LORE_LEVELS.map((level) => (
+          <option key={level.key} value={level.key}>
+            {level.name}
+            {level.dc !== null && ` (${level.dc})`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   const taintField = items.some((item) => "taint_chance" in item) && (
     <label className="space-y-1">
       <span className="label-caps text-muted-foreground">Contaminação</span>
@@ -769,13 +807,13 @@ function ItemsPageContent() {
                   }
                 }}
               />
-              {form.image_url && (
-                <img
-                  src={form.image_url}
-                  alt=""
-                  className="size-11 rounded-md border border-border object-cover"
-                />
-              )}
+              <span className="size-11 overflow-hidden rounded-md border border-border bg-muted">
+                {form.image_url ? (
+                  <img src={form.image_url} alt="" className="size-full object-cover" />
+                ) : (
+                  <ItemArt item={form} />
+                )}
+              </span>
               <Button type="button" variant="outline" onClick={() => photo.current?.click()}>
                 <Camera /> {form.image_url ? "Trocar ícone" : "Colocar ícone"}
               </Button>
@@ -790,6 +828,7 @@ function ItemsPageContent() {
               )}
             </div>
             {groups[form.category]}
+            {form.category !== "scenery" && loreField}
             {hasDocuments && form.category !== "weapon" && form.category !== "scenery" && (
               <DocumentFields
                 value={form.document}
@@ -877,13 +916,17 @@ function ItemsPageContent() {
                 key={item.id}
                 className="overflow-hidden rounded-lg border border-border bg-card shadow-paint"
               >
-                {item.image_url && (
+                {item.image_url ? (
                   <img
                     src={item.image_url}
                     alt=""
                     className="h-40 w-full object-cover"
                     loading="lazy"
                   />
+                ) : (
+                  <div className="flex h-28 justify-center bg-muted/40 py-3">
+                    <ItemArt item={item} className="h-full w-auto" />
+                  </div>
                 )}
                 <div className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-2">

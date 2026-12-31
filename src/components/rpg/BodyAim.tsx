@@ -5,7 +5,7 @@ import { bodyTargetDefenseModifier, type BodyTarget } from "@/lib/combat";
 import { cn } from "@/lib/utils";
 import { partEffects, partOfTarget, woundName, type Wounds } from "@/lib/wounds";
 
-export type AimShape = "human" | "insect" | "whale" | null;
+export type AimShape = "human" | "beast" | "insect" | "whale" | "fungus" | null;
 
 const HUMAN: Partial<Record<BodyTarget, ReactNode>> = {
   head: SHAPES.cabeca,
@@ -78,8 +78,80 @@ const WHALE_DETAILS = (
   </g>
 );
 
+/** De lado; a cauda conta junto com as patas traseiras. */
+const BEAST: Partial<Record<BodyTarget, ReactNode>> = {
+  left_leg: (
+    <path d="M150 112 L150 172 Q150 180 158 180 L172 180 L170 118 Z M178 108 L184 172 Q185 180 194 180 L206 180 L202 102 Z M188 82 Q224 86 214 40 Q212 32 220 30 Q234 34 232 66 Q228 108 192 106 Z" />
+  ),
+  left_arm: (
+    <path d="M80 112 L72 172 Q71 180 80 180 L94 180 L104 118 Z M108 118 L104 172 Q103 180 112 180 L126 180 L130 118 Z" />
+  ),
+  torso: <path d="M70 92 Q96 62 148 66 Q200 68 202 102 Q200 136 138 138 Q76 140 70 92 Z" />,
+  head: (
+    <path d="M26 56 L22 24 L46 42 Q58 38 70 42 L94 24 L90 58 Q100 100 58 106 Q16 100 26 56 Z" />
+  ),
+};
+
+/** Tentáculos (e partes sem região própria) contam como alvo geral. */
+const FUNGUS: Partial<Record<BodyTarget, ReactNode>> = {
+  general: (
+    <path d="M88 112 Q44 88 40 128 Q38 148 12 142 Q34 166 54 144 Q52 118 90 134 Z M148 112 Q192 88 196 128 Q198 148 224 142 Q202 166 182 144 Q184 118 146 134 Z" />
+  ),
+  left_leg: (
+    <path d="M94 150 Q88 170 56 182 L78 182 Q96 176 104 166 L100 184 L116 184 L118 168 L126 184 L142 184 L132 166 Q146 178 180 182 Q150 170 142 150 Z" />
+  ),
+  torso: <path d="M88 82 Q118 74 148 82 Q140 120 152 160 Q118 174 84 160 Q96 120 88 82 Z" />,
+  head: <path d="M34 82 Q38 10 118 8 Q198 10 202 82 Q160 98 118 92 Q76 98 34 82 Z" />,
+};
+
+/** Rosto e pintas por cima, sem receber toque. */
+const BEAST_DETAILS = (
+  <g className="pointer-events-none" strokeLinecap="round">
+    <g className="fill-foreground stroke-background">
+      <circle cx="44" cy="68" r="5" />
+      <circle cx="72" cy="68" r="5" />
+      <ellipse cx="58" cy="84" rx="7" ry="5" />
+    </g>
+    <path className="fill-none stroke-foreground stroke-2" d="M48 92 Q58 102 68 92" />
+  </g>
+);
+
+const FUNGUS_DETAILS = (
+  <g className="pointer-events-none" strokeLinecap="round">
+    <g className="fill-background/60 stroke-none">
+      <ellipse cx="72" cy="50" rx="11" ry="8" />
+      <ellipse cx="120" cy="30" rx="9" ry="7" />
+      <ellipse cx="166" cy="54" rx="12" ry="9" />
+    </g>
+    <g className="fill-foreground stroke-background">
+      <circle cx="106" cy="116" r="5" />
+      <circle cx="130" cy="116" r="5" />
+    </g>
+    <path className="fill-none stroke-foreground stroke-2" d="M108 130 Q118 139 128 130" />
+  </g>
+);
+
+/** Silhuetas largas, desenhadas do fundo para a frente. */
+const WIDE = {
+  beast: { shapes: BEAST, details: BEAST_DETAILS },
+  fungus: { shapes: FUNGUS, details: FUNGUS_DETAILS },
+  whale: { shapes: WHALE, details: WHALE_DETAILS },
+};
+
 /** A baleia-tigre inteira, só para ver na ficha. */
-export function WhaleBody({ className }: { className?: string }) {
+export function WhaleBody({
+  className,
+  hidden = [],
+  behind,
+  front,
+}: {
+  className?: string;
+  /** Partes tiradas da anatomia: ficam só no contorno. */
+  hidden?: BodyTarget[];
+  /** Partes a mais, desenhadas atrás e na frente do corpo. */
+  behind?: ReactNode;
+  front?: ReactNode;
+}) {
   return (
     <svg
       viewBox="0 0 236 188"
@@ -87,19 +159,26 @@ export function WhaleBody({ className }: { className?: string }) {
       role="img"
       aria-label="Corpo da baleia-tigre"
     >
-      {Object.entries(WHALE).map(([target, drawing]) => (
-        <g key={target}>
-          <g className="fill-card">{drawing}</g>
-          {drawing}
-        </g>
-      ))}
-      {WHALE_DETAILS}
+      {behind}
+      {(Object.keys(WHALE) as BodyTarget[]).map((target) =>
+        hidden.includes(target) ? (
+          <g key={target} className="fill-card stroke-border">
+            {WHALE[target]}
+          </g>
+        ) : (
+          <g key={target}>
+            <g className="fill-card">{WHALE[target]}</g>
+            {WHALE[target]}
+          </g>
+        ),
+      )}
+      {!hidden.includes("head") && WHALE_DETAILS}
+      {front}
     </svg>
   );
 }
 
 const DOT = ["bg-muted-foreground/40", "bg-warning", "bg-destructive"];
-const WHALE_ORDER = Object.keys(WHALE) as BodyTarget[];
 const FILL = ["fill-muted", "fill-warning/70", "fill-destructive/70"];
 
 /** Onde mirar: toque na silhueta ou no nome da parte. */
@@ -121,24 +200,24 @@ export function BodyAim({
   /** Ataque mental ou sem dano: não abre ferimento. */
   harmless: boolean;
 }) {
-  const shapes =
-    shape === "whale" ? WHALE : shape === "insect" ? INSECT : shape === "human" ? HUMAN : null;
+  const wide = shape === "whale" || shape === "beast" || shape === "fungus" ? WIDE[shape] : null;
+  const shapes = wide ? wide.shapes : shape === "insect" ? INSECT : shape === "human" ? HUMAN : null;
   const level = (target: BodyTarget) => wounds[partOfTarget(target)] ?? 0;
   const effects = partEffects(partOfTarget(value), isMonster);
   return (
     <div className="space-y-2">
-      <div className={cn("flex gap-3", shape === "whale" ? "flex-col" : "items-center")}>
+      <div className={cn("flex gap-3", wide ? "flex-col" : "items-center")}>
         {shapes && (
           // Quem usa teclado ou leitor de tela escolhe pela lista ao lado, que tem as mesmas partes.
           <svg
-            viewBox={shape === "whale" ? "0 0 236 188" : "0 0 120 232"}
-            className={cn(
-              "shrink-0",
-              shape === "whale" ? "mx-auto w-full max-w-72" : "h-52 w-auto",
-            )}
+            viewBox={wide ? "0 0 236 188" : "0 0 120 232"}
+            className={cn("shrink-0", wide ? "mx-auto w-full max-w-72" : "h-52 w-auto")}
             aria-hidden="true"
           >
-            {(shape === "whale" ? WHALE_ORDER : options.map((o) => o.target)).map((target) => {
+            {(wide
+              ? (Object.keys(wide.shapes) as BodyTarget[])
+              : options.map((o) => o.target)
+            ).map((target) => {
               const drawing = shapes[target];
               if (!drawing) return null;
               // Parte que o mestre tirou da lista continua no desenho, só não dá para mirar.
@@ -163,13 +242,13 @@ export function BodyAim({
                         ),
                   )}
                 >
-                  {/* Fundo opaco: as partes da baleia se cruzam. */}
-                  {shape === "whale" && <g className="fill-card">{drawing}</g>}
+                  {/* Fundo opaco: nas silhuetas largas as partes se cruzam. */}
+                  {wide && <g className="fill-card">{drawing}</g>}
                   {drawing}
                 </g>
               );
             })}
-            {shape === "whale" && WHALE_DETAILS}
+            {wide?.details}
           </svg>
         )}
         <div className="grid min-w-0 flex-1 gap-1" role="group" aria-label="Onde mirar">

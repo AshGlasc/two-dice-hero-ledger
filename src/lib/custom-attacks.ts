@@ -77,6 +77,8 @@ export type CustomAttack = {
   defenseDebuff?: number;
   /** Bônus de precisão comprado no orçamento (+1 para acertar por ponto). */
   accuracy?: number;
+  /** Monstro: o dano escolhido no formulário vale mais que um "2d6" escrito na descrição. */
+  ownDamage?: boolean;
   /** Arma a que o ataque está ligado: sem ela na mão, não dá para usar. */
   linkedWeaponId?: string;
 };
@@ -302,6 +304,8 @@ export function parseMonsterAttacks(
           durationRounds: a.durationRounds ?? 1,
           damageFormula: a.damageFormula ?? `${a.diceCount ?? 2}d6`,
           handSlot: a.handSlot ?? "none",
+          accuracy: a.accuracy ?? 0,
+          ...(a.ownDamage ? { ownDamage: true } : {}),
           ...(a.effectCondition !== undefined ? { effectCondition: a.effectCondition } : {}),
           ...(a.defenseDebuff !== undefined ? { defenseDebuff: a.defenseDebuff } : {}),
         }));

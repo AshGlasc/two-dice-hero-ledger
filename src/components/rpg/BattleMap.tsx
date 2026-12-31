@@ -1,3 +1,4 @@
+import { ItemArt } from "@/components/rpg/ItemArt";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Brush,
@@ -149,6 +150,7 @@ export function BattleMap({
   items = [],
   onPickItem,
   onPushItem,
+  onInspectItem,
   onOpenChest,
   placement = null,
   onSceneEvent,
@@ -173,6 +175,11 @@ export function BattleMap({
   items?: BattleMapItem[];
   onPickItem?: (itemId: string, tokenId: string) => void;
   onPushItem?: (itemId: string, tokenId: string) => void;
+  /** Toque num item: abre a descrição, com o que dá para fazer dali. */
+  onInspectItem?: (
+    itemId: string,
+    actions: { pick: (() => void) | null; goNear: (() => void) | null },
+  ) => void;
   /** Modo "clique numa casa para colocar" (personagem, monstro ou item). */
   placement?: {
     label: string;
@@ -1653,9 +1660,16 @@ export function BattleMap({
                         else toast("Abrir exige estar ao lado, no próprio turno.");
                         return;
                       }
-                      if (adjacent && item.collectible && sel) onPickItem?.(item.id, sel.id);
-                      else if (!adjacent && sel && !isMaster)
-                        approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1);
+                      const pick =
+                        adjacent && item.collectible && sel
+                          ? () => onPickItem?.(item.id, sel.id)
+                          : null;
+                      const goNear =
+                        !adjacent && sel && !isMaster
+                          ? () => approach((x, y) => gridDistance(x, y, item.x, item.y) <= 1)
+                          : null;
+                      if (onInspectItem) onInspectItem(item.id, { pick, goNear });
+                      else (pick ?? goNear)?.();
                     }}
                   >
                     {item.image_url ? (
@@ -1669,10 +1683,8 @@ export function BattleMap({
                       />
                     ) : item.is_chest ? (
                       item.icon === BAG_ICON ? BAG_ICON : "🧰"
-                    ) : item.icon && item.icon !== "📦" && item.icon !== "🎁" ? (
-                      item.icon
                     ) : (
-                      item.name.slice(0, 1).toLocaleUpperCase("pt-BR")
+                      <ItemArt item={item} className="p-0.5" />
                     )}
                   </button>
                   {adjacent && item.movable && sel?.characterId && (

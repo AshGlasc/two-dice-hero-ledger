@@ -1,3 +1,6 @@
+import { ItemArt } from "@/components/rpg/ItemArt";
+import { ItemLore } from "@/components/rpg/ItemLore";
+import { loreBlocksUse, loreState } from "@/lib/item-lore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Backpack,
@@ -49,6 +52,7 @@ import type { useSheetMutations } from "@/hooks/use-sheet-mutations";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  catalogQuery,
   charactersQuery,
   combatQuery,
   sheetQueryKey,
@@ -112,16 +116,12 @@ export function BackpackSection({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    if (!isMaster && survivalEffectOf({ name })) {
-      toast.error("Comida e água entram na mochila pelas mãos do mestre.");
-      return;
-    }
     mutations.addItem.mutate(
       {
         name: name.trim(),
-        quantity: isMaster ? quantity : 1,
+        quantity,
         notes: notes.trim(),
-        survival_tag: isMaster ? survivalTag : "",
+        survival_tag: survivalTag,
       },
       {
         onSuccess: () => {
@@ -248,6 +248,7 @@ export function BackpackSection({
   };
 
   const handleConsume = async (it: BackpackItem) => {
+    if (blocked(it)) return;
     const effect = survivalEffectOf(it);
     const isFood = effect === "Ração";
     const isWater = effect === "Hidratação";
@@ -316,7 +317,7 @@ export function BackpackSection({
   };
 
   const handleImproviseRoll = async () => {
-    if (!improviseItem) return;
+    if (!improviseItem || blocked(improviseItem)) return;
     if (!itemReacts(improviseItem, sheet.character)) {
       toast(`Corpo sem fungo: ${improviseItem.name} não reage e continua na mochila.`);
       return;
@@ -411,6 +412,16 @@ export function BackpackSection({
   const totalItems = sheet.backpack.reduce((sum, it) => sum + it.quantity, 0);
   const otherCharacters = characters?.filter((c) => c.id !== sheet.character.id) ?? [];
 
+  const { data: catalog = [], isPending: catalogPending } = useQuery(catalogQuery);
+  const catalogOf = (it: BackpackItem) => catalog.find((c) => c.id === it.catalog_item_id);
+  /** O jogador só vê o que o item faz depois de reconhecer; o mestre vê sempre. */
+  const hidden = (it: BackpackItem) =>
+    !isMaster && loreState(sheet.character, catalogOf(it)) !== "known";
+  const blocked = (it: BackpackItem) =>
+    !isMaster &&
+    // Sem o catálogo ainda não dá para saber se o item é difícil.
+    ((catalogPending && !!it.catalog_item_id) || loreBlocksUse(sheet.character, catalogOf(it)));
+
   const newItemForm = (
     <form
       onSubmit={submit}
@@ -464,6 +475,7 @@ export function BackpackSection({
 
   return (
     <div className="space-y-6">
+      {/* Item novo só nasce pelas mãos do mestre. */}
       {isMaster && newItemForm}
 
       {sheet.backpack.length === 0 ? (
@@ -508,7 +520,7 @@ export function BackpackSection({
                       {it.name}
                     </span>
                     <span className="line-clamp-1 text-sm text-muted-foreground">
-                      {effectText(it) || it.notes}
+                      {hidden(it) ? "Efeito desconhecido" : effectText(it) || it.notes}
                     </span>
                   </span>
                   {it.equipped && (
@@ -523,16 +535,6 @@ export function BackpackSection({
             ))}
           </ul>
         </div>
-      )}
-
-      {/* O jogador abre a Mochila para usar o que tem; guardar algo novo é mais raro. */}
-      {!isMaster && (
-        <details className="print:hidden">
-          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary">
-            Guardar um item novo
-          </summary>
-          <div className="mt-2">{newItemForm}</div>
-        </details>
       )}
 
       {/* O item aberto: o que é, o que faz e o que dá para fazer com ele. */}
@@ -551,11 +553,12 @@ export function BackpackSection({
                 {opened.notes || "Sem descrição."}
               </DialogDescription>
             </DialogHeader>
-            {effectText(opened) && (
+            {!hidden(opened) && effectText(opened) && (
               <p className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-semibold">
                 {effectText(opened)}
               </p>
             )}
+            <ItemLore item={catalogOf(opened)} characterId={sheet.character.id} />
             {analysisText(opened) && (
               <p
                 className={cn(
@@ -574,7 +577,7 @@ export function BackpackSection({
                   <FileText /> Abrir arquivo
                 </Button>
               )}
-              {modByKey(opened.mod_key) && (
+              {!blocked(opened) && modByKey(opened.mod_key) && (
                 <Button
                   className="h-11"
                   onClick={() => {
@@ -585,7 +588,7 @@ export function BackpackSection({
                   <Wrench /> Instalar numa arma
                 </Button>
               )}
-              {!sheet.character.died_at && isUsable(opened) && onlyHelpsInScene(opened) && (
+              {!sheet.character.died_at && !blocked(opened) && isUsable(opened) && onlyHelpsInScene(opened) && (
                 <Button asChild className="h-11">
                   <Link to="/combate">
                     <HeartPulse /> Usar pela tela Agir
@@ -595,7 +598,7 @@ export function BackpackSection({
               {sheet.character.died_at && isUsable(opened) && (
                 <p className="text-sm text-muted-foreground">Mortos não usam itens.</p>
               )}
-              {!sheet.character.died_at && isUsable(opened) && !onlyHelpsInScene(opened) && (
+              {!sheet.character.died_at && !blocked(opened) && isUsable(opened) && !onlyHelpsInScene(opened) && (
                 <Button
                   className="h-11"
                   onClick={() => {
@@ -611,7 +614,8 @@ export function BackpackSection({
                   Corpo sem fungo: a peça não reage.
                 </p>
               )}
-              {opened.armor_part && (opened.equipped || itemReacts(opened, sheet.character)) && (
+              {opened.armor_part &&
+                (opened.equipped || (!blocked(opened) && itemReacts(opened, sheet.character))) && (
                 <Button
                   className="h-11"
                   variant={opened.equipped ? "outline" : "default"}
@@ -656,7 +660,7 @@ export function BackpackSection({
               )}
               <div className="grid grid-cols-2 gap-2">
                 {/* Arquivo é pista: improvisar gastaria o item da história. */}
-                {!opened.document_id && !sheet.character.died_at && (
+                {!blocked(opened) && !opened.document_id && !sheet.character.died_at && (
                   <Button
                     variant="outline"
                     className="h-11"
@@ -685,10 +689,10 @@ export function BackpackSection({
             </div>
             <details className="border-t border-border pt-2">
               <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-muted-foreground">
-                Editar ou jogar fora
+                {isMaster ? "Editar ou jogar fora" : "Jogar fora"}
               </summary>
               <div className="space-y-3 pt-1">
-                {!modByKey(opened.mod_key) && (isMaster || !effectText(opened)) && (
+                {isMaster && !modByKey(opened.mod_key) && (
                   <label className="block space-y-1">
                     <span className="label-caps text-muted-foreground">Nome</span>
                     <InlineField
@@ -696,26 +700,24 @@ export function BackpackSection({
                       value={opened.name}
                       required
                       onSave={(v) => {
-                        if (!isMaster && survivalEffectOf({ name: v })) {
-                          toast.error("Comida e água entram na mochila pelas mãos do mestre.");
-                          return;
-                        }
                         mutations.updateItem.mutate({ id: opened.id, name: v });
                       }}
                       className="border-border"
                     />
                   </label>
                 )}
-                <label className="block space-y-1">
-                  <span className="label-caps text-muted-foreground">Descrição</span>
-                  <InlineField
-                    multiline
-                    label="Descrição do item"
-                    value={opened.notes}
-                    onSave={(v) => mutations.updateItem.mutate({ id: opened.id, notes: v })}
-                    className="border-border"
-                  />
-                </label>
+                {isMaster && (
+                  <label className="block space-y-1">
+                    <span className="label-caps text-muted-foreground">Descrição</span>
+                    <InlineField
+                      multiline
+                      label="Descrição do item"
+                      value={opened.notes}
+                      onSave={(v) => mutations.updateItem.mutate({ id: opened.id, notes: v })}
+                      className="border-border"
+                    />
+                  </label>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <span className="label-caps text-muted-foreground">Quantidade</span>
                   <Stepper
@@ -976,23 +978,13 @@ function effectText(it: BackpackItem) {
     .join(" · ");
 }
 
-const KIND_ICONS = {
-  document: FileText,
-  use: Utensils,
-  gear: Shield,
-  mod: Wrench,
-  other: Package,
-} as const;
-
 function ItemIcon({ item }: { item: BackpackItem }) {
-  const kind = kindOf(item);
-  const Icon = kind === "use" && (item.heal_hp ?? 0) > 0 ? HeartPulse : KIND_ICONS[kind];
   return (
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-muted">
       {item.image_url ? (
         <img src={item.image_url} alt="" className="size-full object-cover" />
       ) : (
-        <Icon className="size-5 text-primary" />
+        <ItemArt item={item} />
       )}
     </span>
   );

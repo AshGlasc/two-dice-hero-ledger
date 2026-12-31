@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Check,
+  ChevronDown,
+  Clapperboard,
   Clock,
   Crown,
   Dices,
   Eraser,
   Eye,
   LogOut,
+  Settings,
   ShieldAlert,
   Swords,
   Users,
@@ -24,7 +27,7 @@ import { NpcGenerator } from "@/components/rpg/NpcGenerator";
 import { MasterEye } from "@/components/rpg/Eye";
 import { DilemmaSection } from "@/components/rpg/DilemmaSection";
 import { RegionalMapViewer } from "@/components/rpg/RegionalMap";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +65,8 @@ import { changeHp, skillValueFor } from "@/lib/combat";
 import { logRolls } from "@/lib/roll-log";
 import { isDominated, SHUT_MIND } from "@/lib/dominate";
 import { changeSanity } from "@/lib/sanity-actions";
+import { needsScar, sanityMaxOf, sanityOf } from "@/lib/sanity";
+import { infectionStage } from "@/lib/infection";
 import {
   gmNotesQuery,
   groupQuery,
@@ -139,12 +144,81 @@ function GmPage() {
   return <GmPageContent onLock={lock} />;
 }
 
+const GM_TABS = [
+  { key: "grupo", label: "Grupo", icon: Users },
+  { key: "cena", label: "Cena", icon: Clapperboard },
+  { key: "testes", label: "Testes", icon: Dices },
+  { key: "ajustes", label: "Ajustes", icon: Settings },
+] as const;
+type GmTab = (typeof GM_TABS)[number]["key"];
+
+const GM_TAB_STORAGE = "gm-panel-tab";
+
+const isGmTab = (value: unknown): value is GmTab => GM_TABS.some((t) => t.key === value);
+
+/** Aba aberta do painel: lembrada na sessão; um link com âncora (#mapa-do-mundo) tem prioridade. */
+function useGmTab() {
+  const [tab, setTab] = useState<GmTab>("grupo");
+
+  const select = (next: GmTab) => {
+    setTab(next);
+    try {
+      sessionStorage.setItem(GM_TAB_STORAGE, next);
+    } catch {
+      // Armazenamento bloqueado: só não lembra da aba.
+    }
+  };
+
+  useEffect(() => {
+    // Lido depois de montar para o HTML do servidor não divergir do navegador.
+    const openHash = () => {
+      const target = document.getElementById(window.location.hash.slice(1));
+      const owner = target?.closest<HTMLElement>("[data-gm-tab]")?.dataset["gmTab"];
+      if (!target || !isGmTab(owner)) return false;
+      setTab(owner);
+      if (target instanceof HTMLDetailsElement) target.open = true;
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+      return true;
+    };
+    if (!openHash()) {
+      try {
+        const saved = sessionStorage.getItem(GM_TAB_STORAGE);
+        if (isGmTab(saved)) setTab(saved);
+      } catch {
+        // Armazenamento bloqueado: fica na aba do grupo.
+      }
+    }
+    window.addEventListener("hashchange", openHash);
+    return () => window.removeEventListener("hashchange", openHash);
+  }, []);
+
+  return [tab, select] as const;
+}
+
+/** Bloco alto que começa fechado. O conteúdo continua montado. */
+function Fold({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <details id={id} className="group/fold scroll-mt-32">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="font-display text-xl font-bold uppercase">{title}</span>
+        <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open/fold:rotate-180" />
+      </summary>
+      <div className="mt-3 space-y-3 [&_h2]:sr-only">{children}</div>
+    </details>
+  );
+}
+
 function GmPageContent({ onLock }: { onLock: () => void }) {
   const { data: group } = useSuspenseQuery(groupQuery);
+  const [tab, selectTab] = useGmTab();
+  const pendingCount = group.weapons
+    .filter(isCustomAttack)
+    .map(parseWeaponToAttack)
+    .filter((a) => a.status === "pending").length;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 md:px-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 md:px-6 md:py-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <span className="label-caps text-primary">Bastidores da mesa</span>
@@ -152,71 +226,136 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
               <Crown className="size-3" /> Mestre Ativo
             </span>
           </div>
-          <h1 className="mt-1 text-5xl font-bold uppercase leading-none md:text-6xl">
+          <h1 className="mt-1 text-3xl font-bold uppercase leading-none md:text-5xl">
             Painel do mestre
           </h1>
-          <p className="mt-2 text-muted-foreground">
-            Tudo aqui atualiza ao vivo quando qualquer jogador muda a ficha ou rola os dados.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PartyRestButton group={group} />
-          <ChangePinDialog />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onLock}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <LogOut className="mr-1.5 size-3.5" /> Bloquear Mestre
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onLock}
+          className="min-h-11 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        >
+          <LogOut className="mr-1.5 size-3.5" /> Bloquear Mestre
+        </Button>
       </header>
 
-      {/* Ouvinte de Pedidos de Vozes na Cabeça (Monólogo sob demanda) */}
+      {/* Fica presa logo abaixo da barra do topo (h-14). */}
+      <div
+        role="tablist"
+        aria-label="Seções do painel"
+        className="sticky top-14 z-30 -mx-4 grid grid-cols-4 gap-1 border-b border-border bg-background px-4 py-2 md:-mx-6 md:px-6"
+      >
+        {GM_TABS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`gm-tab-${key}`}
+            aria-selected={tab === key}
+            aria-controls={`gm-panel-${key}`}
+            onClick={() => selectTab(key)}
+            className={cn(
+              "relative flex min-h-11 flex-col items-center justify-center rounded-md border px-1 py-1 text-xs font-semibold uppercase sm:flex-row sm:gap-2 sm:text-sm",
+              tab === key
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground",
+            )}
+          >
+            <Icon className="size-4" />
+            {label}
+            {key === "grupo" && pendingCount > 0 && (
+              <span
+                aria-label={`${pendingCount} ${pendingCount === 1 ? "ataque pendente" : "ataques pendentes"}`}
+                className="absolute -right-1 -top-1 min-w-5 rounded-full bg-warning px-1 text-[11px] leading-5 text-background"
+              >
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Ouvinte de Pedidos de Vozes na Cabeça (Monólogo sob demanda): aparece em qualquer aba */}
       <VoiceRequestListener />
 
-      <MasterEye />
+      {/* As abas fechadas ficam montadas (hidden): áudio e ouvintes continuam ativos. */}
+      <div
+        role="tabpanel"
+        id="gm-panel-grupo"
+        aria-labelledby="gm-tab-grupo"
+        data-gm-tab="grupo"
+        hidden={tab !== "grupo"}
+        className="space-y-6"
+      >
+        {/* Ataques pendentes — seção de aprovação */}
+        <PendingAttacks group={group} />
+        <div className="flex justify-end">
+          <PartyRestButton group={group} />
+        </div>
+        <PartyOverview group={group} />
+        <PartySurvivalControls group={group} />
+        <MasterSides characters={group.characters} />
+      </div>
 
-      <MasterFungus />
-
-      <Scenes />
-
-      <DilemmaSection characters={group.characters} />
-
-      <MasterSides characters={group.characters} />
-
-      {/* Controle de Áudio, Clima e Trilhas da Mesa */}
-      <MasterAudioSection />
-
-      <section id="mapa-do-mundo" className="space-y-3">
-        <div>
-          <h2 className="font-display text-2xl font-bold uppercase">Mapa do Mundo</h2>
+      <div
+        role="tabpanel"
+        id="gm-panel-cena"
+        aria-labelledby="gm-tab-cena"
+        data-gm-tab="cena"
+        hidden={tab !== "cena"}
+        className="space-y-6"
+      >
+        <MasterEye />
+        <Scenes />
+        <DilemmaSection characters={group.characters} />
+        {/* Controle de Áudio, Clima e Trilhas da Mesa */}
+        <Fold title="Áudio e clima">
+          <MasterAudioSection />
+        </Fold>
+        <Fold id="mapa-do-mundo" title="Mapa do Mundo">
           <p className="text-sm text-muted-foreground">
             Mapa e locais da campanha. Jogadores veem apenas os pontos revelados.
           </p>
-        </div>
-        <RegionalMapViewer isMaster />
-      </section>
+          <RegionalMapViewer isMaster />
+        </Fold>
+        <NpcGenerator />
+        <GmNotes />
+      </div>
 
-      <DiscordWebhookSettings />
-      <DifficultyControl group={group} />
-      <PartySurvivalControls group={group} />
-
-      {/* Ataques pendentes — seção de aprovação */}
-      <PendingAttacks group={group} />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div
+        role="tabpanel"
+        id="gm-panel-testes"
+        aria-labelledby="gm-tab-testes"
+        data-gm-tab="testes"
+        hidden={tab !== "testes"}
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
+      >
         <div className="space-y-6">
-          <NpcGenerator />
-          <PassivePerceptions group={group} />
           <GroupTest group={group} />
-          <PartyOverview group={group} />
+          <Fold title="Percepções passivas">
+            <PassivePerceptions group={group} />
+          </Fold>
+          <Fold title="Dificuldade da mesa">
+            <DifficultyControl group={group} />
+          </Fold>
         </div>
-        <div className="space-y-6">
-          <RollFeed />
-          <GmNotes />
-          <BackupSection />
+        <RollFeed />
+      </div>
+
+      <div
+        role="tabpanel"
+        id="gm-panel-ajustes"
+        aria-labelledby="gm-tab-ajustes"
+        data-gm-tab="ajustes"
+        hidden={tab !== "ajustes"}
+        className="space-y-6"
+      >
+        <MasterFungus />
+        <DiscordWebhookSettings />
+        <BackupSection />
+        <div className="flex flex-wrap gap-2">
+          <ChangePinDialog />
         </div>
       </div>
     </main>
@@ -1110,6 +1249,7 @@ function VoiceRequestListener() {
 
 function PartyOverview({ group }: { group: GroupData }) {
   const qc = useQueryClient();
+  const [openIds, setOpenIds] = useState<string[]>([]);
 
   const concederAlivio = async (char: GroupData["characters"][number]) => {
     const cur = char.energia_atual ?? 0;
@@ -1162,13 +1302,15 @@ function PartyOverview({ group }: { group: GroupData }) {
         </p>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
-          {group.characters.map((c) => (
+          {group.characters.map((c) => {
+            const open = openIds.includes(c.id);
+            return (
             <li
               key={c.id}
-              className="rounded-lg border border-border bg-card p-4 shadow-paint"
+              className="self-start rounded-lg border border-border bg-card p-4 shadow-paint"
             >
-              <div className="mb-3 flex items-start justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <Link
                     to="/personagem/$id"
                     params={{ id: c.id }}
@@ -1197,6 +1339,22 @@ function PartyOverview({ group }: { group: GroupData }) {
                 </div>
               </div>
 
+              <CharacterStatusLine character={c} body={group.body} />
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2 min-h-11 w-full"
+                aria-expanded={open}
+                aria-controls={`gm-card-${c.id}`}
+                onClick={() =>
+                  setOpenIds((ids) => (open ? ids.filter((id) => id !== c.id) : [...ids, c.id]))
+                }
+              >
+                <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+                {open ? "Fechar detalhes" : "Abrir detalhes"}
+              </Button>
+
+              <div id={`gm-card-${c.id}`} hidden={!open} className="mt-3">
               {/* Vício & Conforto & Sobrevivência */}
               <div className="mb-3 space-y-1.5 rounded border border-border/70 bg-muted/20 p-2.5 text-xs">
                 <div className="flex items-center justify-between">
@@ -1232,12 +1390,40 @@ function PartyOverview({ group }: { group: GroupData }) {
                 skillPoints={c.skill_points ?? 0}
               />
               <MasterCompanion character={c} characters={group.characters} />
+              </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
   );
+}
+
+/** Resumo do cartão fechado: só o que pede atenção, além da sanidade. */
+function CharacterStatusLine({
+  character: c,
+  body,
+}: {
+  character: Character;
+  body: GroupData["body"];
+}) {
+  const stage = infectionStage(c);
+  const wounds = body.filter((part) => part.character_id === c.id && part.state > 0);
+  const serious = wounds.filter((part) => part.state > 1).length;
+  const items = [
+    c.hunger_state && c.hunger_state !== "satisfeito" ? `Fome: ${c.hunger_state}` : null,
+    c.thirst_state && c.thirst_state !== "satisfeito" ? `Sede: ${c.thirst_state}` : null,
+    stage ? `Infecção: ${stage.name}` : null,
+    `Sanidade ${sanityOf(c)}/${sanityMaxOf(c)}${needsScar(c) ? " (marca pendente)" : ""}`,
+    wounds.length > 0
+      ? `${wounds.length} ${wounds.length === 1 ? "ferimento" : "ferimentos"}${
+          serious > 0 ? ` (${serious} ${serious === 1 ? "grave" : "graves"})` : ""
+        }`
+      : null,
+  ].filter(Boolean);
+
+  return <p className="mt-2 text-sm text-muted-foreground">{items.join(" · ")}</p>;
 }
 
 function CharacterProgression({

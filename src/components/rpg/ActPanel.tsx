@@ -24,7 +24,10 @@ import { ConvinceDialog } from "@/components/rpg/ConvinceDialog";
 import { IntimidateDialog } from "@/components/rpg/IntimidateDialog";
 import { QuickRollPanel } from "@/components/rpg/QuickRollPanel";
 import { Button } from "@/components/ui/button";
+import { ItemLore } from "@/components/rpg/ItemLore";
 import { isUsable, onlyHelpsInScene, usableText } from "@/lib/act";
+import { ANTIFUNGAL, fungalEffectOf } from "@/lib/infection";
+import { loreBlocksUse, loreState, type LoreItem } from "@/lib/item-lore";
 import { SAVE_DIFFICULTY } from "@/lib/downed";
 import type { BackpackItem, CombatGroupData, Weapon } from "@/lib/rpg-queries";
 import { BLOOD_HP, bloodReload, modEffects, reloadName } from "@/lib/weapon-mods";
@@ -110,6 +113,8 @@ export function ActPanel({
   onMove,
   onInvestigate,
   onUse,
+  catalog,
+  allies,
   onBreathe,
   weapons,
   hp,
@@ -143,7 +148,10 @@ export function ActPanel({
   attack: Omit<ComponentProps<typeof AttackDialog>, "trigger" | "simple"> | null;
   onMove: () => void;
   onInvestigate: () => void;
-  onUse: (item: BackpackItem) => void;
+  onUse: (item: BackpackItem, allyId?: string) => void;
+  catalog: LoreItem[];
+  /** Aliados ao lado, que podem receber curativo ou remédio. */
+  allies: { id: string; name: string }[];
   onBreathe: () => void;
   /** Armas em mãos sem a carga cheia. */
   weapons: Weapon[];
@@ -189,7 +197,14 @@ export function ActPanel({
   }, [view]);
   // Na vez de um aliado comandado, quem age é ele: o dono no chão não atrapalha.
   const down = actor && !actor.isSelf ? null : ownDown;
-  const healing = backpack.filter((item) => isUsable(item) && (item.heal_hp ?? 0) > 0);
+  const me = group.characters.find((c) => c.id === characterId);
+  const catalogOf = (item: BackpackItem) => catalog.find((c) => c.id === item.catalog_item_id);
+  const unknown = (item: BackpackItem) => loreState(me, catalogOf(item)) !== "known";
+  const effectHint = (item: BackpackItem) =>
+    unknown(item) ? "Efeito desconhecido" : usableText(item);
+  const healing = backpack.filter(
+    (item) => isUsable(item) && (item.heal_hp ?? 0) > 0 && !loreBlocksUse(me, catalogOf(item)),
+  );
   // Caído só tem força para um curativo.
   const usable = down ? healing : backpack.filter(isUsable);
   // Quem está no chão tem as próprias ações, já limitadas.
@@ -249,15 +264,40 @@ export function ActPanel({
         {usable.map((item) => {
           const useless =
             !inScene && onlyHelpsInScene(item) && !(wounded && (item.heal_hp ?? 0) > 0);
+          const locked = loreBlocksUse(me, catalogOf(item));
+          // Curativo e antifúngico também servem em quem está ao lado.
+          const shareable =
+            !down && !locked && ((item.heal_hp ?? 0) > 0 || fungalEffectOf(item) === ANTIFUNGAL);
           return (
-            <Row
-              key={item.id}
-              icon={Backpack}
-              title={`${item.name} ×${item.quantity}`}
-              hint={useless ? `${usableText(item)} · só funciona em cena` : usableText(item)}
-              disabled={useless || !!blocked}
-              onClick={act(() => onUse(item))}
-            />
+            <div key={item.id} className="space-y-2">
+              <Row
+                icon={Backpack}
+                title={`${item.name} ×${item.quantity}`}
+                hint={
+                  locked
+                    ? "Item difícil: reconhecer antes de usar"
+                    : useless
+                      ? `${effectHint(item)} · só funciona em cena`
+                      : effectHint(item)
+                }
+                disabled={locked || useless || !!blocked}
+                onClick={act(() => onUse(item))}
+              />
+              {unknown(item) && <ItemLore item={catalogOf(item)} characterId={characterId} />}
+              {shareable &&
+                allies.map((ally) => (
+                  <Button
+                    key={ally.id}
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full"
+                    disabled={!!blocked}
+                    onClick={act(() => onUse(item, ally.id))}
+                  >
+                    <HeartPulse /> Usar em {ally.name}
+                  </Button>
+                ))}
+            </div>
           );
         })}
         {usable.length === 0 && (
@@ -287,7 +327,7 @@ export function ActPanel({
                 key={item.id}
                 icon={Backpack}
                 title={`${item.name} ×${item.quantity}`}
-                hint={`${usableText(item)} · sucesso garantido`}
+                hint={`${effectHint(item)} · sucesso garantido`}
                 disabled={!f.near || !!blocked}
                 onClick={act(() => onRescue(f.id, item))}
               />

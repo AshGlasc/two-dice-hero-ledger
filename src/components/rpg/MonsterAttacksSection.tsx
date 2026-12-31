@@ -1,7 +1,8 @@
-import { Check, Clock, Dices, Plus, Swords, Trash2, X } from "lucide-react";
+import { Check, Clock, Dices, Pencil, Plus, Swords, Trash2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { MonsterWeapons } from "@/components/rpg/MonsterWeapons";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,10 +18,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   COMBAT_SKILLS,
+  EFFECT_CONDITIONS,
   getSkillLabel,
   parseMonsterAttacks,
   serializeMonsterAttacks,
   type CustomAttack,
+  type EffectCondition,
   type HandSlot,
 } from "@/lib/custom-attacks";
 import { attackOptionsForMonster } from "@/lib/combat";
@@ -34,6 +37,16 @@ const EMPTY_FORM: {
   diceCount: number;
   description: string;
   handSlot: HandSlot;
+  damageBonus: number;
+  damageSides: number;
+  accuracy: number;
+  range: number;
+  reach: CustomAttack["reach"];
+  damageType: CustomAttack["damageType"];
+  resistanceType: CustomAttack["resistanceType"];
+  effectCondition: EffectCondition;
+  defenseDebuff: number;
+  durationRounds: number;
 } = {
   name: "",
   skillKey: "attack_bonus",
@@ -41,7 +54,25 @@ const EMPTY_FORM: {
   diceCount: 2,
   description: "",
   handSlot: "none",
+  damageBonus: 0,
+  damageSides: 6,
+  accuracy: 0,
+  range: 1,
+  reach: "corpo-a-corpo",
+  damageType: "Físico",
+  resistanceType: "Defesa",
+  effectCondition: "none",
+  defenseDebuff: 0,
+  durationRounds: 1,
 };
+
+const REACH = [
+  ["corpo-a-corpo", "Corpo a corpo"],
+  ["distancia", "À distância"],
+  ["adjacente", "Adjacente"],
+  ["area", "Área"],
+] as const;
+const FIELD = "h-10 w-full rounded-md border border-border bg-background px-3 text-sm";
 
 export function MonsterAttacksSection({
   monster,
@@ -55,13 +86,43 @@ export function MonsterAttacksSection({
   const options = attackOptionsForMonster(monster.id, monster.attacks, monster.attack_bonus);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const close = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+  };
+  const edit = (atk: CustomAttack, index: number) => {
+    const damage = options[index]?.damage;
+    setForm({
+      name: atk.name,
+      skillKey: atk.skillKey,
+      turnsCost: atk.turnsCost,
+      // Dado e bônus como estão (d8, -1, dano fixo): abrir e salvar não muda o golpe.
+      diceCount: damage?.count ?? atk.diceCount,
+      damageBonus: damage?.bonus ?? 0,
+      damageSides: damage?.sides ?? 6,
+      description: atk.description,
+      handSlot: atk.handSlot ?? "none",
+      accuracy: atk.accuracy ?? 0,
+      range: atk.range,
+      reach: atk.reach,
+      damageType: atk.damageType,
+      resistanceType: atk.resistanceType,
+      effectCondition: atk.effectCondition ?? "none",
+      defenseDebuff: atk.defenseDebuff ?? 0,
+      durationRounds: atk.durationRounds,
+    });
+    setEditingId(atk.id);
+    setShowForm(true);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
 
     const newAttack: CustomAttack = {
-      id: `monster-${monster.id}-atk-${Date.now()}`,
+      id: editingId ?? `monster-${monster.id}-atk-${Date.now()}`,
       ownerId: monster.id,
       ownerType: "monster",
       name: form.name.trim(),
@@ -72,20 +133,29 @@ export function MonsterAttacksSection({
       status: "approved",
       createdAt: new Date().toISOString(),
       energyCost: 0,
-      range: 1,
-      reach: "corpo-a-corpo",
-      resistanceType: "Defesa",
-      damageType: "Físico",
-      durationRounds: 1,
-      damageFormula: `${form.diceCount}d6`,
+      range: form.range,
+      reach: form.reach,
+      resistanceType: form.resistanceType,
+      damageType: form.damageType,
+      durationRounds: form.durationRounds,
+      damageFormula: damageText({
+        count: form.diceCount,
+        sides: form.damageSides,
+        bonus: form.damageBonus,
+      }),
+      ownDamage: true,
       handSlot: form.handSlot,
+      accuracy: form.accuracy,
+      defenseDebuff: form.defenseDebuff,
+      ...(form.effectCondition !== "none" ? { effectCondition: form.effectCondition } : {}),
     };
 
-    const updated = [...attacks, newAttack];
+    const updated = editingId
+      ? attacks.map((a) => (a.id === editingId ? newAttack : a))
+      : [...attacks, newAttack];
     onSave(serializeMonsterAttacks(updated));
-    setForm(EMPTY_FORM);
-    setShowForm(false);
-    toast.success(`Ataque "${newAttack.name}" adicionado!`);
+    toast.success(`Ataque "${newAttack.name}" ${editingId ? "salvo" : "adicionado"}.`);
+    close();
   };
 
   const removeAttack = (id: string) => {
@@ -105,7 +175,7 @@ export function MonsterAttacksSection({
         <Button
           variant={showForm ? "outline" : "paint"}
           size="sm"
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => (showForm ? close() : setShowForm(true))}
           className="gap-2"
         >
           {showForm ? <X className="size-4" /> : <Plus className="size-4" />}
@@ -199,18 +269,118 @@ export function MonsterAttacksSection({
 
             <div className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-background/40 p-3">
               <span className="label-caps flex items-center gap-1 text-muted-foreground">
-                <Dices className="size-3.5 text-destructive" /> Dados (d6)
+                <Dices className="size-3.5 text-destructive" /> Dados
               </span>
               <Stepper
                 label="dados"
                 value={form.diceCount}
-                min={1}
+                // Zero dados = dano fixo.
+                min={form.damageBonus > 0 ? 0 : 1}
                 max={8}
                 onChange={(v) => setForm({ ...form, diceCount: v })}
               />
-              <span className="text-[11px] text-muted-foreground">{form.diceCount}d6</span>
+              <span className="text-[11px] text-muted-foreground">{damageText({ count: form.diceCount, sides: form.damageSides, bonus: form.damageBonus })}</span>
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {(
+              [
+                ["damageBonus", "Dano extra", -5, 20],
+                ["accuracy", "Precisão", 0, 10],
+                ["range", "Alcance (casas)", 1, 20],
+                ["defenseDebuff", "Tira de defesa", 0, 10],
+              ] as const
+            ).map(([key, label, min, max]) => (
+              <div key={key} className="flex flex-col items-center gap-1 rounded-md border border-border p-2">
+                <span className="label-caps text-center text-muted-foreground">{label}</span>
+                <Stepper
+                  label={label}
+                  value={form[key]}
+                  min={min}
+                  max={max}
+                  onChange={(v) => setForm({ ...form, [key]: v })}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="label-caps text-muted-foreground">Tipo de golpe</span>
+              <select
+                className={FIELD}
+                value={form.reach}
+                onChange={(e) => setForm({ ...form, reach: e.target.value as CustomAttack["reach"] })}
+              >
+                {REACH.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="label-caps text-muted-foreground">Tipo de dano</span>
+              <select
+                className={FIELD}
+                value={form.damageType}
+                onChange={(e) =>
+                  setForm({ ...form, damageType: e.target.value as CustomAttack["damageType"] })
+                }
+              >
+                {["Físico", "Mágico", "Mental", "Social/Moral"].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="label-caps text-muted-foreground">Alvo resiste com</span>
+              <select
+                className={FIELD}
+                value={form.resistanceType}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    resistanceType: e.target.value as CustomAttack["resistanceType"],
+                  })
+                }
+              >
+                {["Defesa", "Vontade", "Esquiva"].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="label-caps text-muted-foreground">Efeito no acerto</span>
+              <select
+                className={FIELD}
+                value={form.effectCondition}
+                onChange={(e) =>
+                  setForm({ ...form, effectCondition: e.target.value as EffectCondition })
+                }
+              >
+                {EFFECT_CONDITIONS.map((effect) => (
+                  <option key={effect.value} value={effect.value}>
+                    {effect.label}
+                  </option>
+                ))}
+                {form.effectCondition === "infected" && <option value="infected">Infectado</option>}
+              </select>
+            </label>
+          </div>
+          {form.effectCondition !== "none" && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="label-caps text-muted-foreground">Duração (rodadas)</span>
+              <Stepper
+                label="rodadas"
+                value={form.durationRounds}
+                min={1}
+                max={10}
+                onChange={(v) => setForm({ ...form, durationRounds: v })}
+              />
+            </div>
+          )}
 
           <label className="block space-y-1.5">
             <span className="label-caps text-muted-foreground">Descrição / Efeito</span>
@@ -223,11 +393,12 @@ export function MonsterAttacksSection({
           </label>
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="outline" onClick={close}>
               Cancelar
             </Button>
             <Button type="submit" variant="destructive" disabled={!form.name.trim()}>
-              <Check className="mr-1.5 size-4" /> Adicionar Ataque
+              <Check className="mr-1.5 size-4" />
+              {editingId ? "Salvar Ataque" : "Adicionar Ataque"}
             </Button>
           </div>
         </form>
@@ -256,7 +427,17 @@ export function MonsterAttacksSection({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                    className="ml-auto size-9 shrink-0 text-muted-foreground"
+                    onClick={() => edit(atk, i)}
+                    aria-label={`Mudar ${atk.name}`}
+                    title="Mudar ataque"
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
                     onClick={() => removeAttack(atk.id)}
                     title="Remover ataque"
                   >
@@ -277,6 +458,19 @@ export function MonsterAttacksSection({
                           ? "Duas mãos"
                           : "Ataque natural"}
                 </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {[
+                    atk.range > 1 ? `alcance ${atk.range}` : "",
+                    atk.accuracy ? `+${atk.accuracy} para acertar` : "",
+                    atk.effectCondition && atk.effectCondition !== "none"
+                      ? (EFFECT_CONDITIONS.find((e) => e.value === atk.effectCondition)?.label ??
+                        "Infectado")
+                      : "",
+                    atk.resistanceType !== "Defesa" ? `contra ${atk.resistanceType}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
                 {atk.description && (
                   <p className="mt-1 text-xs italic text-foreground/70">{atk.description}</p>
                 )}
@@ -295,6 +489,7 @@ export function MonsterAttacksSection({
           ))}
         </div>
       )}
+      <MonsterWeapons monster={monster} />
     </div>
   );
 }

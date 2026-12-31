@@ -3,7 +3,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Crown, Dices, Lock, Swords, Trash2 } from "lucide-react";
 
-import { WhaleBody } from "@/components/rpg/BodyAim";
+import { CreatureArt } from "@/components/rpg/CreatureArt";
 import { AvatarUpload } from "@/components/rpg/AvatarUpload";
 import { InlineField } from "@/components/rpg/InlineField";
 import { SheetLootSection } from "@/components/rpg/Loot";
@@ -238,7 +238,6 @@ function MonsterPage() {
             {bodyParts.length === 1 ? "parte" : "partes"}
           </p>
         </div>
-        {monsterBodyType(bodyType) === "whale" && <WhaleBody className="mx-auto mb-4 max-w-md" />}
         {isMaster ? (
           <MonsterBodyEditor
             bodyType={bodyType}
@@ -248,6 +247,11 @@ function MonsterPage() {
           />
         ) : (
           <div className="flex flex-wrap gap-2">
+            <CreatureArt
+              bodyType={bodyType}
+              bodyParts={bodyParts}
+              className="mx-auto mb-2 w-full max-w-md"
+            />
             {bodyParts.map((part) => (
               <span
                 key={part}
