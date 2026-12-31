@@ -35,3 +35,28 @@ export async function toggleMapObject(key: string, isMaster: boolean) {
   }
   throw new Error("O mapa está sendo alterado por outra pessoa. Repetir em instantes.");
 }
+
+/** Troca só o tempo ou só a luz, sobre o mapa que está no banco agora. Usar por `useSceneKey`. */
+export async function setSceneKey(key: string, value: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data: map, error } = await supabase
+      .from("battle_map")
+      .select("tile_images, updated_at")
+      .eq("id", 1)
+      .single();
+    if (error) throw new Error(error.message);
+    const { data: saved, error: saveError } = await supabase
+      .from("battle_map")
+      .update({
+        tile_images: { ...((map.tile_images ?? {}) as TileImages), [key]: value },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", 1)
+      .eq("updated_at", map.updated_at)
+      .select("id")
+      .maybeSingle();
+    if (saveError) throw new Error(saveError.message);
+    if (saved) return;
+  }
+  throw new Error("O mapa está sendo alterado por outra pessoa. Repetir em instantes.");
+}

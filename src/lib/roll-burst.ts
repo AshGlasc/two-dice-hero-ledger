@@ -1,3 +1,5 @@
+import { getAudioPrefs } from "@/lib/audio";
+
 export type BurstRoll = {
   name: string;
   label: string;
@@ -43,10 +45,14 @@ export const setSoundEnabled = (on: boolean) => localStorage.setItem(SOUND_KEY, 
 
 /** Barulho curto de dados batendo na mesa (sintetizado, sem arquivo). */
 export function playDiceSound(dramatic: boolean) {
-  if (!soundEnabled()) return;
+  const { muted, volume } = getAudioPrefs();
+  if (!soundEnabled() || muted || volume <= 0) return;
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctx();
+    const out = ctx.createGain();
+    out.gain.value = volume;
+    out.connect(ctx.destination);
     const hit = (at: number, gain: number) => {
       const len = Math.floor(ctx.sampleRate * 0.05);
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -56,7 +62,7 @@ export function playDiceSound(dramatic: boolean) {
       src.buffer = buf;
       const g = ctx.createGain();
       g.gain.value = gain;
-      src.connect(g).connect(ctx.destination);
+      src.connect(g).connect(out);
       src.start(ctx.currentTime + at);
     };
     [0, 0.12, 0.2, 0.31, 0.38].forEach((t, i) => hit(t, 0.5 - i * 0.07));
@@ -67,7 +73,7 @@ export function playDiceSound(dramatic: boolean) {
       o.frequency.exponentialRampToValueAtTime(55, ctx.currentTime + 1.4);
       g.gain.setValueAtTime(0.25, ctx.currentTime + 0.65);
       g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.5);
-      o.connect(g).connect(ctx.destination);
+      o.connect(g).connect(out);
       o.start(ctx.currentTime + 0.65);
       o.stop(ctx.currentTime + 1.5);
     }

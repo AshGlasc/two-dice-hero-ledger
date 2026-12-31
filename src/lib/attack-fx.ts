@@ -3,6 +3,10 @@ import type { AttackOption } from "@/lib/combat";
 export type FxKind =
   | "corte" | "contusao" | "soco" | "mordida" | "tiro" | "rajada" | "escopeta" | "flecha"
   | "explosao" | "fogo" | "choque" | "veneno" | "mental" | "magico"
+  /** Golpes de arma com fungo. */
+  | "dominio" | "raizes" | "nuvem"
+  /** Acontecimentos que o mestre solta na cena. */
+  | "ruido" | "infectado"
   /** Só o número: alvos secundários de um ataque em área. */
   | "numero";
 
@@ -15,6 +19,8 @@ export type AttackFx = {
   /** "area" mostra só a explosão, antes dos números de cada alvo. */
   outcome: "hit" | "crit" | "miss" | "dodge" | "area";
   damage: number;
+  /** Solto pelo mestre, sem rolagem: aparece na hora. */
+  scene?: boolean;
 };
 
 const BY_NAME: [RegExp, FxKind][] = [
@@ -36,8 +42,11 @@ const BY_NAME: [RegExp, FxKind][] = [
 
 /** Escolhe o efeito pelo nome da arma; sem pista no nome, pelo tipo de dano e pelo alcance. */
 export function fxKindFor(
-  option: Pick<AttackOption, "name" | "range" | "damageType" | "effectCondition" | "reach" | "traits">,
+  option: Pick<AttackOption, "name" | "range" | "damageType" | "effectCondition" | "reach" | "traits" | "dominates" | "noDamage">,
 ): FxKind {
+  if (option.dominates) return "dominio";
+  if (option.effectCondition === "grabbed") return "raizes";
+  if (option.noDamage && option.effectCondition === "blind") return "nuvem";
   if (option.damageType === "Mental" || option.damageType === "Social/Moral") return "mental";
   const name = option.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   for (const [pattern, kind] of BY_NAME) if (pattern.test(name)) return kind;
@@ -65,6 +74,7 @@ export function readFx(raw: unknown): AttackFx | null {
     to: e.to,
     outcome: e.outcome!,
     damage: Number.isFinite(e.damage) ? Number(e.damage) : 0,
+    ...(e.scene === true ? { scene: true } : {}),
   };
 }
 

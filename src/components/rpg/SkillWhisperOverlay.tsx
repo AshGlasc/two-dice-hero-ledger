@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Sparkles, Brain, Eye, Zap, Flame, ChevronRight } from "lucide-react";
+import { getAudioPrefs } from "@/lib/audio";
 import { supabase } from "@/integrations/supabase/client";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { ALL_SKILLS, type AttributeKey } from "@/lib/skills";
@@ -16,6 +17,8 @@ export type SkillWhisper = {
 };
 
 function playWhisperSound() {
+  const { muted, volume } = getAudioPrefs();
+  if (muted || volume <= 0) return;
   try {
     const AudioContextClass =
       window.AudioContext ||
@@ -23,6 +26,9 @@ function playWhisperSound() {
     if (!AudioContextClass) return;
     const ctx = new AudioContextClass();
     const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = volume;
+    out.connect(ctx.destination);
 
     // Tom principal (voz interior mística)
     const osc1 = ctx.createOscillator();
@@ -48,9 +54,9 @@ function playWhisperSound() {
     gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
 
     osc1.connect(gain1);
-    gain1.connect(ctx.destination);
+    gain1.connect(out);
     osc2.connect(gain2);
-    gain2.connect(ctx.destination);
+    gain2.connect(out);
 
     osc1.start(now);
     osc2.start(now);

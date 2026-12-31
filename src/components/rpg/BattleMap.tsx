@@ -24,9 +24,11 @@ import { useEyeLevel } from "@/components/rpg/Eye";
 import { ClueEditor, InvestigateDialog, SearchDialog } from "@/components/rpg/ClueDialogs";
 import { AttackFxLayer } from "@/components/rpg/AttackFxLayer";
 import { Avatar } from "@/components/rpg/AvatarUpload";
+import { ClimatePanel } from "@/components/rpg/ClimatePanel";
 import { PieceArt } from "@/components/rpg/PieceArt";
 import { PieceCatalog } from "@/components/rpg/PieceCatalog";
 import { SceneDarkness } from "@/components/rpg/SceneDarkness";
+import { SceneWeather } from "@/components/rpg/SceneWeather";
 import { Stepper } from "@/components/rpg/Stepper";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +41,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
-import { useBattleMap } from "@/hooks/use-battle-map";
+import { useBattleMap, useSceneKey } from "@/hooks/use-battle-map";
 import { BAG_ICON } from "@/lib/loot";
 import {
   canMoveTo,
@@ -93,7 +95,9 @@ import {
   SCENE_LIGHTS,
   sceneDarkness,
 } from "@/lib/map-pieces";
+import { setWeatherAmbience } from "@/lib/audio";
 import { READY_SCENES, scenePatch } from "@/lib/map-scenes";
+import { WEATHER_KEY, weatherOf, type SceneEvent } from "@/lib/scene-effects";
 import { toggleMapObject } from "@/lib/map-toggle";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { logRolls } from "@/lib/roll-log";
@@ -147,6 +151,8 @@ export function BattleMap({
   onPushItem,
   onOpenChest,
   placement = null,
+  onSceneEvent,
+  infected = [],
   people = [],
   skillValue = () => 0,
   request = null,
@@ -168,9 +174,19 @@ export function BattleMap({
   onPickItem?: (itemId: string, tokenId: string) => void;
   onPushItem?: (itemId: string, tokenId: string) => void;
   /** Modo "clique numa casa para colocar" (personagem, monstro ou item). */
-  placement?: { label: string; onPlace: (x: number, y: number) => void; onCancel: () => void } | null;
+  placement?: {
+    label: string;
+    /** Vale em qualquer casa, mesmo ocupada ou com parede. */
+    anywhere?: boolean;
+    onPlace: (x: number, y: number) => void;
+    onCancel: () => void;
+  } | null;
+  /** Só na tela de combate do mestre: acontecimentos do painel Clima. */
+  onSceneEvent?: (event: SceneEvent) => void;
+  infected?: { id: string; name: string }[];
 }) {
   const saveMap = useBattleMap();
+  const sceneKey = useSceneKey();
   const qc = useQueryClient();
   const { isMaster } = useMasterAuth();
   const myCharacterId = usePlayerCharacterId();
@@ -331,18 +347,19 @@ export function BattleMap({
    */
   const pendingSaves = useRef(0);
   const strokeBase = useRef<Draft | null>(null);
+  const settleSave = async () => {
+    pendingSaves.current--;
+    // Relê o mapa gravado antes de soltar o rascunho.
+    if (pendingSaves.current === 0) await qc.invalidateQueries({ queryKey: ["battle_map"] });
+    if (pendingSaves.current === 0 && !painting.current) setDraft(null);
+  };
   const send = (patch: Partial<Draft>, base: Draft) => {
     setDraft({ ...base, ...patch });
     pendingSaves.current++;
     void saveMap
       .mutateAsync(patch)
       .catch(() => undefined) // o aviso de erro já aparece em useBattleMap
-      .finally(async () => {
-        pendingSaves.current--;
-        // Relê o mapa gravado antes de soltar o rascunho.
-        if (pendingSaves.current === 0) await qc.invalidateQueries({ queryKey: ["battle_map"] });
-        if (pendingSaves.current === 0 && !painting.current) setDraft(null);
-      });
+      .finally(settleSave);
   };
   /** Grava guardando o que havia antes, para "Desfazer". */
   const applyStep = (patch: Partial<Draft>, base: Draft = cur) => {
@@ -352,6 +369,26 @@ export function BattleMap({
     if (patch.fog) before.fog = base.fog;
     setHistory((h) => [...h.slice(-19), before]);
     send(patch, base);
+  };
+
+  /** Tempo e luz trocam só a própria chave: a porta que um jogador acabou de abrir fica aberta. */
+  const changeClimate = (key: string, value: string) => {
+    // "Desfazer" um desenho não mexe no clima escolhido depois dele.
+    const remember = (v: string) =>
+      setHistory((h) =>
+        h.map((step) =>
+          step.tile_images ? { ...step, tile_images: { ...step.tile_images, [key]: v } } : step,
+        ),
+      );
+    // Sem a chave, a cena está limpa e clara.
+    const before = cur.tile_images[key] ?? "";
+    remember(value);
+    setDraft({ ...cur, tile_images: { ...cur.tile_images, [key]: value } });
+    pendingSaves.current++;
+    void sceneKey
+      .mutateAsync({ key, value })
+      .catch(() => remember(before)) // o aviso de erro já aparece em useSceneKey
+      .finally(settleSave);
   };
 
   const commit = () => {
@@ -482,7 +519,7 @@ export function BattleMap({
     if (e.button !== 0) return;
     if (placement) {
       const { x, y } = cellAt(e);
-      if (!canMoveTo(x, y, map.cols, map.rows, terrain, occupied)) {
+      if (!placement.anywhere && !canMoveTo(x, y, map.cols, map.rows, terrain, occupied)) {
         toast.error("Casa bloqueada ou ocupada.");
         return;
       }
@@ -1095,6 +1132,11 @@ export function BattleMap({
   );
 
   const dark = sceneDarkness(images);
+  const weather = weatherOf(images);
+  useEffect(() => {
+    setWeatherAmbience(weather.sound);
+    return () => setWeatherAmbience("none");
+  }, [weather.sound]);
   const lights = useMemo(
     () => [
       // Luz escondida na névoa não aparece para o jogador.
@@ -1113,7 +1155,9 @@ export function BattleMap({
         <div>
           <p className={cn("text-sm", placement ? "font-semibold text-primary" : "text-muted-foreground")}>
             {placement
-              ? `Posicionar ${placement.label}: casa livre do mapa.`
+              ? placement.anywhere
+                ? `${placement.label}: marcar a casa no mapa.`
+                : `Posicionar ${placement.label}: casa livre do mapa.`
               : editing
               ? brush === "fog"
                 ? "Névoa: casas pintadas somem para os jogadores."
@@ -1261,6 +1305,16 @@ export function BattleMap({
                 ))}
             </select>
           )}
+          {isMaster && onSceneEvent && !viewAsPlayers && (
+            <ClimatePanel
+              weather={weather.key}
+              light={lightName}
+              infected={infected}
+              onWeather={(key) => changeClimate(WEATHER_KEY, key)}
+              onLight={(key) => changeClimate(LIGHT_KEY, key)}
+              onEvent={onSceneEvent}
+            />
+          )}
           {isMaster && (
             <Button
               variant={editing ? "paint" : "outline"}
@@ -1290,22 +1344,6 @@ export function BattleMap({
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-2 text-sm">
-              Luz
-              <select
-                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
-                value={lightName}
-                onChange={(e) =>
-                  applyStep({ tile_images: { ...cur.tile_images, [LIGHT_KEY]: e.target.value } })
-                }
-              >
-                {SCENE_LIGHTS.map((l) => (
-                  <option key={l.key} value={l.key}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
           <PieceCatalog
             selected={brush === "piece" ? pieceId : null}
@@ -1534,6 +1572,7 @@ export function BattleMap({
           >
             {cells}
           </div>
+          <SceneWeather weather={weather.key} />
           {/* O mestre vê a cena menos escura, para conseguir trabalhar nela. */}
           <SceneDarkness
             dark={viewerIsMaster ? dark * 0.55 : dark}

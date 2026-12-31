@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { onAttackFx, type AttackFx, type FxKind } from "@/lib/attack-fx";
+import { playSound } from "@/lib/audio";
 import { onBurstChange, isBurstOpen } from "@/lib/roll-burst";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -25,7 +26,10 @@ const COLOR: Record<FxKind, string> = {
   corte: "#ff8b80", contusao: "#ffd7a1", soco: "#ffd7a1", mordida: "#ff8b80", tiro: "#ffe7a3",
   rajada: "#ffe7a3", escopeta: "#ffe7a3", flecha: "#e9efe6", explosao: "#ffb35c", fogo: "#ffb35c",
   choque: "#a9e2ff", veneno: "#b6e36f", mental: "#d9b8ff", magico: "#9ff0dd", numero: "#ffb35c",
+  dominio: "#b9f0d0", raizes: "#a8c98a", nuvem: "#e6efe9", ruido: "#ffe7a3", infectado: "#b6e36f",
 };
+/** Tiro que erra faz barulho de tiro; faca que erra só corta o ar. */
+const LOUD = new Set<FxKind>(["tiro", "rajada", "escopeta", "explosao", "fogo", "choque"]);
 const BLEEDS = new Set<FxKind>(["corte", "mordida", "tiro", "rajada", "escopeta", "flecha"]);
 
 /** Camada de efeitos do mapa: desenha cada ataque por cima das casas, sem bloquear os toques. */
@@ -53,11 +57,17 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
         .animate(frames, { duration: calm ? 1 : ms, easing: "ease-out", fill: "forwards", ...more })
         .finished.then(() => {}, () => {});
     };
+    /** Sem animação, o desenho fica parado este tempo na tela, em vez de sumir na hora. */
+    const still = () => new Promise<void>((done) => setTimeout(done, 700));
     const fade = async (part: { g: Element; inner: Element }, ms: number, hold = 0) => {
-      if (hold) await wait(hold);
+      if (calm) await still();
+      else if (hold) await wait(hold);
       await anim(part.inner, [{ opacity: 1 }, { opacity: 0 }], ms);
       part.g.remove();
     };
+    /** Anel que cresce ou aperta e some. */
+    const pulse = (part: { g: Element; inner: Element }, frames: Keyframe[], ms: number) =>
+      void (calm ? still() : anim(part.inner, frames, ms)).then(() => part.g.remove());
     const shake = (n: number) => {
       if (calm) return;
       void anim(svg.current?.parentElement ?? null, [
@@ -99,6 +109,12 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
           void fade(part, 400, hold);
         }
       };
+
+      const sound = missed && !LOUD.has(fx.kind) ? "erro" : fx.kind;
+      // Granada e garrafa voam antes de estourar.
+      const flight = !a || calm ? 0 : fx.kind === "explosao" ? 420 : fx.kind === "fogo" ? 460 : 0;
+      if (flight) setTimeout(() => alive && playSound(sound), flight);
+      else playSound(sound);
 
       switch (fx.kind) {
         case "corte": {
@@ -167,7 +183,8 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
               d += `L${s.x + ((end.x - s.x) * j) / 8 + ((i * 29 + j * 47) % 22) - 11} ${s.y + ((end.y - s.y) * j) / 8 + ((i * 41 + j * 31) % 22) - 11}`;
             d += `L${end.x} ${end.y}`;
             const bolt = add(line(d, "#8fd8ff", 7, 'opacity=".35"') + line(d, "#f2fbff", 2.2));
-            await wait(75);
+            // Sem animação, só o último raio fica à mostra.
+            await (calm && i === 3 ? still() : wait(75));
             bolt.g.remove();
           }
           break;
@@ -185,14 +202,61 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
           for (let i = 0; i < 3; i++) {
             const ring = add(`<circle r="30" fill="none" stroke="${color}" stroke-width="3"/>`, end);
             // Mental aperta para dentro; mágico se espalha.
-            void anim(ring.inner, fx.kind === "mental"
+            pulse(ring, fx.kind === "mental"
               ? [{ transform: "scale(1.5)", opacity: 0 }, { transform: "scale(.2)", opacity: 1 }]
-              : [{ transform: "scale(.2)", opacity: 1 }, { transform: "scale(1.5)", opacity: 0 }], 420).then(() => ring.g.remove());
+              : [{ transform: "scale(.2)", opacity: 1 }, { transform: "scale(1.5)", opacity: 0 }], 420);
             await wait(110);
           }
           await wait(200);
           break;
         }
+        case "nuvem":
+          for (const [x, y] of [[0, 0], [-40, 14], [38, 20], [10, -40], [-26, -30], [30, -22]] as const) {
+            const part = add(`<circle r="30" fill="#e6efe9" opacity=".5"/>`, { x: end.x + x, y: end.y + y });
+            void anim(part.inner.firstElementChild, [{ transform: "scale(.2)" }, { transform: "scale(1.3)" }], 800);
+            void fade(part, 700, 1100);
+          }
+          await wait(260);
+          break;
+        case "raizes": {
+          const roots = add([0, 60, 120, 180, 240, 300]
+            .map((r) => `<g transform="rotate(${r})">${line("M30 0Q22 10 14 2T2 0", "#7c9a5c", 4)}</g>`).join(""), end);
+          await anim(roots.inner, [{ transform: "scale(1.6) rotate(-40deg)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], 260);
+          void fade(roots, 500, 900);
+          break;
+        }
+        case "dominio": {
+          // Um fio liga quem domina ao alvo.
+          if (a) void fade(add(line(`M${a.x} ${a.y}Q${(a.x + end.x) / 2} ${(a.y + end.y) / 2 - 40} ${end.x} ${end.y}`, COLOR.dominio, 2.5, 'stroke-dasharray="4 7"')), 500, 700);
+          for (let i = 0; i < 3; i++) {
+            const ring = add(`<circle r="30" fill="none" stroke="${COLOR.dominio}" stroke-width="3"/>`, end);
+            pulse(ring, [{ transform: "scale(1.7)", opacity: 0 }, { transform: "scale(.5)", opacity: 1 }], 520);
+            await wait(150);
+          }
+          await wait(200);
+          break;
+        }
+        case "ruido":
+          for (const pause of [0, 260, 160]) {
+            await wait(pause);
+            const ring = add(`<circle r="34" fill="none" stroke="${COLOR.ruido}" stroke-width="3"/>`, end);
+            pulse(ring, [{ transform: "scale(.2)", opacity: 1 }, { transform: "scale(1.9)", opacity: 0 }], 700);
+          }
+          // Fica um tempo na tela, com ou sem animação: o sinal é o aviso.
+          {
+            const mark = add(`<text text-anchor="middle" y="9" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="30" fill="${COLOR.ruido}" stroke="#0a1112" stroke-width="4" paint-order="stroke">?</text>`, end);
+            setTimeout(() => void fade(mark, 500), 3000);
+          }
+          break;
+        case "infectado":
+          shake(3);
+          for (const [x, y] of [[0, 0], [-20, 10], [18, 14], [4, -20]] as const) {
+            const part = add(`<circle r="20" fill="#7e9a3c" opacity=".5"/>`, { x: end.x + x, y: end.y + y });
+            void anim(part.inner.firstElementChild, [{ transform: "scale(.2)" }, { transform: "scale(1.5)" }], 900);
+            void fade(part, 700, 700);
+          }
+          await wait(300);
+          break;
         case "numero":
           break;
       }
@@ -237,7 +301,7 @@ export function AttackFxLayer({ width, height, cell }: { width: number; height: 
     const off = onAttackFx((fx) => {
       queue = queue.then(async () => {
         // O aviso dos dados cobre a tela: o golpe só aparece depois que ele fecha.
-        if (fx.kind !== "numero") await new Promise((done) => setTimeout(done, 900));
+        if (fx.kind !== "numero" && !fx.scene) await new Promise((done) => setTimeout(done, 900));
         await burstClosed();
         if (!alive || !svg.current) return;
         const to = center(fx.to);

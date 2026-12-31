@@ -40,6 +40,8 @@ import {
   removeChestEntry,
   type ChestEntry,
 } from "@/lib/passives";
+import { playSound } from "@/lib/audio";
+import { blastHits, type SceneEvent } from "@/lib/scene-effects";
 import { fxKindFor, playAttackFx, readFx, type AttackFx } from "@/lib/attack-fx";
 import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
@@ -235,6 +237,10 @@ import {
 } from "@/lib/wounds";
 import { MANEUVER_ROUNDS } from "@/lib/maneuvers";
 
+/** Último turno já avisado com som neste aparelho. */
+let turnHeard: string | null = null;
+const EVENT_NAMES = { explosao: "Explosão", ruido: "Ruído", infectado: "o infectado" } as const;
+
 export const Route = createFileRoute("/_authenticated/combate")({
   head: () => ({
     meta: [
@@ -325,6 +331,8 @@ function CombatPage() {
   const [chestView, setChestView] = useState<{ itemId: string; tokenId: string | null } | null>(
     null,
   );
+  /** Acontecimento do painel Clima à espera da casa. */
+  const [marking, setMarking] = useState<SceneEvent | null>(null);
   const [placing, setPlacing] = useState<{
     kind: "character" | "monster" | "item" | "chest";
     id: string;
@@ -421,6 +429,28 @@ function CombatPage() {
       })
       .catch((error: unknown) => console.error("Não foi possível mostrar o efeito na mesa.", error));
   };
+  /** Efeito solto pelo mestre: toda a mesa vê e ouve, mesmo dentro da névoa. */
+  const showSceneFx = (fx: Omit<AttackFx, "from">) => {
+    const full: AttackFx = { ...fx, from: null, scene: true };
+    playAttackFx(full);
+    void fxChannel.current
+      ?.send({ type: "broadcast", event: "ATTACK_FX", payload: full })
+      .catch((error: unknown) => console.error("Não foi possível mostrar o efeito na mesa.", error));
+  };
+
+  // Aviso sonoro quando chega a vez de quem este aparelho comanda.
+  const turnOf = combat.combatants.find((x) => x.id === state.current_combatant_id);
+  const myTurnKey =
+    state.active && !isMaster && turnOf && commandedBy(turnOf, myId)
+      ? `${state.round}:${turnOf.id}`
+      : null;
+  const othersTurn = !!turnOf && !myTurnKey;
+  useEffect(() => {
+    // Sair do Combate e voltar no mesmo turno não avisa de novo.
+    if (myTurnKey && myTurnKey !== turnHeard) playSound("turno");
+    if (myTurnKey || othersTurn) turnHeard = myTurnKey;
+  }, [myTurnKey, othersTurn]);
+
   const presenceContext = useRef({
     isMaster,
     myId,
@@ -723,7 +753,7 @@ function CombatPage() {
     ]);
   };
 
-  const addMonster = (id: string, cell: { x: number; y: number }) => {
+  const addMonster = (id: string, cell: { x: number; y: number }, onAdded?: () => void) => {
     const m = monsters.find((x) => x.id === id);
     if (!m) return;
     c.add.mutate([
@@ -742,7 +772,89 @@ function CombatPage() {
         pos_x: cell.x,
         pos_y: cell.y,
       },
-    ]);
+    ], onAdded ? { onSuccess: onAdded } : undefined);
+  };
+
+  const fungalMonsters = monsters.filter(isFungal);
+  const runSceneEvent = async (event: SceneEvent, cell: { x: number; y: number }) => {
+    if (event.kind === "infectado") {
+      addMonster(event.monsterId, cell, () =>
+        showSceneFx({ kind: "infectado", to: cell, outcome: "area", damage: 0 }),
+      );
+      return;
+    }
+    if (event.kind === "ruido") {
+      showSceneFx({ kind: "ruido", to: cell, outcome: "area", damage: 0 });
+      return;
+    }
+    const damage = event.dice > 0 ? rollDamage({ count: event.dice, sides: 6, bonus: 0 }) : 0;
+    let scene = combat.combatants;
+    if (damage > 0) {
+      // Relê do banco: um golpe de outro aparelho pode não ter chegado a esta tela.
+      const { data, error: readError } = await supabase.from("combatants").select("*");
+      if (readError) {
+        toast.error("A explosão não aconteceu: sem conexão com a mesa. Repetir a ação.");
+        return;
+      }
+      scene = data.map(withHp);
+    }
+    const hits = blastHits(scene, cell, damage, (x) =>
+      shellReady(
+        x,
+        group.characters.find((ch) => ch.id === x.character_id),
+        companionOwner(x, group.characters),
+      ),
+    );
+    if (hits.length > 0) {
+      const saved = await saveCombatants(
+        hits.map(({ target, patch }) => ({
+          id: target.id,
+          patch: {
+            ...patch,
+            // Sem a migração 0037 a coluna não existe: nada de prazo.
+            ...("hp_current" in patch &&
+            patch.hp_current <= 0 &&
+            target.kind === "character" &&
+            "downed" in target
+              ? {
+                  downed: {
+                    until: state.active ? state.round + DOWNED_ROUNDS : null,
+                    part: "tronco" as const,
+                    cause: "queimadura" as const,
+                  },
+                }
+              : {}),
+          },
+        })),
+      );
+      if (!saved) return;
+    }
+    showSceneFx({ kind: "explosao", to: cell, outcome: "area", damage: 0 });
+    for (const { target, damage: lost } of hits) {
+      if (lost === 0) continue;
+      const number = {
+        kind: "numero" as const,
+        to: { x: target.pos_x!, y: target.pos_y! },
+        outcome: "hit" as const,
+        damage: lost,
+      };
+      if (seenByPlayers(target)) showSceneFx(number);
+      else playAttackFx({ ...number, from: null, scene: true });
+    }
+    if (damage === 0) return;
+    const report = (list: typeof hits) =>
+      list
+        .map((h) => (h.damage > 0 ? `${h.target.name} −${h.damage}` : `${h.target.name} protegido`))
+        .join(", ");
+    toast.warning(`Explosão de ${damage}: ${report(hits) || "ninguém por perto"}.`);
+    const seen = hits.filter((h) => seenByPlayers(h.target));
+    const { error } = await supabase.from("combat_events").insert({
+      character_id: null,
+      character_name: "Explosão",
+      description: seen.length > 0 ? `${report(seen)}.` : "Estrondo na cena.",
+    });
+    if (error) console.error("Explosão sem registro no log de combate.", error);
+    void qc.invalidateQueries({ queryKey: ["combat_events"] });
   };
 
   /** Companheiro entra ao lado do dono, já com a força limitada pelo nível dele. */
@@ -3537,11 +3649,33 @@ function CombatPage() {
                     onPickItem={(itemId, tokenId) => void pickupMapItem(itemId, tokenId)}
                     onPushItem={(itemId, tokenId) => void pushMapItem(itemId, tokenId)}
                     onOpenChest={openChest}
+                    {...(isMaster
+                      ? {
+                          onSceneEvent: (event: SceneEvent) => {
+                            setPlacing(null);
+                            setMarking(event);
+                          },
+                        }
+                      : {})}
+                    infected={fungalMonsters}
                     placement={
-                      isMaster && placing
+                      isMaster && marking && !placing
+                        ? {
+                            label: EVENT_NAMES[marking.kind],
+                            anywhere: marking.kind !== "infectado",
+                            onCancel: () => setMarking(null),
+                            onPlace: (x, y) => {
+                              setMarking(null);
+                              void runSceneEvent(marking, { x, y });
+                            },
+                          }
+                        : isMaster && placing
                         ? {
                           label: placing.label,
-                          onCancel: () => setPlacing(null),
+                          onCancel: () => {
+                            setPlacing(null);
+                            setMarking(null);
+                          },
                           onPlace: (x, y) => {
                             const cell = { x, y };
                             if (placing.kind === "character") addCharacter(placing.id, cell);
@@ -3549,6 +3683,7 @@ function CombatPage() {
                             else if (placing.kind === "chest") void placeChest(cell);
                             else void placeCatalogItem(placing.id, cell);
                             setPlacing(null);
+                            setMarking(null);
                           },
                         }
                         : null

@@ -271,3 +271,80 @@
     transparent 2px 9px
   );
 }
+
+/* Tempo da cena: por cima do mapa e por baixo dos rostos. */
+.scene-weather {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.scene-weather-chuva {
+  background: rgb(14 32 44 / 0.2);
+}
+.scene-weather-tempestade {
+  background: rgb(8 18 30 / 0.36);
+}
+.scene-weather .rain {
+  position: absolute;
+  inset: -480px -25%;
+  rotate: 9deg;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='240'%3E%3Cg stroke='%23c4dbe4' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M12 20v26M47 92v30M83 8v22M104 150v28M28 178v24M66 206v26'/%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.32;
+  animation: rain-fall 0.75s linear infinite;
+}
+.scene-weather .rain-near {
+  background-position: 60px 90px;
+  opacity: 0.42;
+  animation-duration: 0.5s;
+}
+.scene-weather-tempestade .rain {
+  rotate: 16deg;
+  opacity: 0.5;
+}
+.scene-weather .lightning {
+  position: absolute;
+  inset: 0;
+  background: #dcebf5;
+  opacity: 0;
+  animation: lightning 13s linear infinite;
+}
+.scene-weather .mist {
+  position: absolute;
+  inset: 0 -900px;
+  background:
+    radial-gradient(closest-side, rgb(196 208 206 / 0.3), transparent) 0 0 / 450px 260px,
+    radial-gradient(closest-side, rgb(182 196 194 / 0.26), transparent) 190px 120px / 900px 340px;
+  animation: mist-drift 70s linear infinite;
+}
+.scene-weather .mist-back {
+  opacity: 0.7;
+  animation-duration: 110s;
+  animation-direction: reverse;
+}
+@keyframes rain-fall {
+  to {
+    transform: translateY(240px);
+  }
+}
+@keyframes mist-drift {
+  to {
+    transform: translateX(900px);
+  }
+}
+@keyframes lightning {
+  0%,
+  91%,
+  100% {
+    opacity: 0;
+  }
+  92% {
+    opacity: 0.34;
+  }
+  95% {
+    opacity: 0.05;
+  }
+  96% {
+    opacity: 0.16;
+  }
+}

@@ -1,5 +1,6 @@
 import type { Terrain, TileImages } from "@/lib/combat";
 import type { CluePoint, CluePoints, ClueReading } from "@/lib/clues";
+import { WEATHER_KEY, type Weather } from "@/lib/scene-effects";
 import { LIGHT_KEY, PIECES, placePiece, type PieceId } from "@/lib/map-pieces";
 
 // Cenários prontos escritos como desenho: cada letra é uma peça, "." é só o piso.
@@ -8,6 +9,7 @@ type SceneDef = {
   about: string;
   floor: PieceId;
   light: "dia" | "tarde" | "noite" | "breu";
+  weather?: Weather;
   legend: Record<string, PieceId | [PieceId, number]>;
   rows: string[];
   /** Pontos de investigação que já vêm no cenário, por casa. */
@@ -98,6 +100,7 @@ export const SCENES: SceneDef[] = [
     about: "Contêineres, caixotes e o cais do lado de fora",
     floor: "piso_concreto",
     light: "noite",
+    weather: "neblina",
     legend: { "#": "parede_zinco", D: "portao", K: "conteiner", k: "conteiner_azul", C: "caixote", P: "pilha_caixotes", b: "barril", t: "tambor", E: "empilhadeira", p: "palete", S: "sacos", L: "luminaria", m: "mesa", r: "corda", "=": "piso_deck", "~": "piso_agua", B: "barco", A: "ancora", O: "poste" },
     rows: [
       "################",
@@ -176,6 +179,7 @@ export const SCENES: SceneDef[] = [
     about: "Apartamento simples com pistas espalhadas",
     floor: "piso_azulejo",
     light: "tarde",
+    weather: "chuva",
     legend: { "#": "parede_tijolo", D: "porta", f: "fita", J: "janela_quebrada", C: "cama", A: "armario", c: "cadeira", m: "mesa", O: "contorno", s: "sangue", r: "rastro", p: "prova", d: "papeis", h: "fotos", a: "arma_caida", V: "vaso_sanitario", W: "pia", F: "fogao", G: "geladeira", t: "tv", Z: "sofa", L: "luminaria", M: "mala" },
     rows: [
       "####J#########",
@@ -234,7 +238,7 @@ function floorUnder(s: SceneDef, row: string, x: number): PieceId {
 }
 
 export const READY_SCENES: BuiltScene[] = SCENES.map((s) => {
-  const tiles = { terrain: {} as Terrain, tile_images: { [LIGHT_KEY]: s.light } as TileImages };
+  const tiles = { terrain: {} as Terrain, tile_images: { [LIGHT_KEY]: s.light, [WEATHER_KEY]: s.weather ?? "limpo" } as TileImages };
   s.rows.forEach((row, y) =>
     [...row].forEach((letter, x) => {
       const key = `${x},${y}`;

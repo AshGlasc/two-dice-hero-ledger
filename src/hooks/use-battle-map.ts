@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
+import { setSceneKey } from "@/lib/map-toggle";
 import type { BattleMap } from "@/lib/rpg-queries";
 
 type MapPatch = Partial<
@@ -55,6 +56,23 @@ export function useBattleMap() {
       console.error(e);
       toast.error("Não foi possível salvar o mapa.");
       qc.invalidateQueries({ queryKey: KEY });
+    },
+  });
+}
+
+/** Tempo e luz da cena, na mesma fila do pincel: um traço ainda salvando não desfaz o clima. */
+export function useSceneKey() {
+  const mark = () => {
+    lastSave = Date.now();
+  };
+  return useMutation({
+    scope: { id: "battle_map" },
+    mutationFn: (v: { key: string; value: string }) => setSceneKey(v.key, v.value),
+    onMutate: mark,
+    onSettled: mark,
+    onError: (e) => {
+      console.error(e);
+      toast.error("Não foi possível mudar o clima.");
     },
   });
 }

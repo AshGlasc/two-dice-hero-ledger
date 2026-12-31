@@ -54,101 +54,167 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+// O navegador só libera som depois do primeiro gesto na página.
+if (typeof window !== "undefined") {
+  // Já deixa o som pronto: o primeiro golpe não sai mudo.
+  const wake = () => void getAudioContext();
+  window.addEventListener("pointerdown", wake);
+  window.addEventListener("keydown", wake);
+}
+
 /* ==========================================================================
-   SONS DE AÇÃO
+   SONS CURTOS: golpes, acontecimentos da cena e aviso de turno
    ========================================================================== */
 
-export function playActionSound(type: "dice" | "critical" | "hit" | "turn") {
-  if (prefs.muted || prefs.volume <= 0) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+type Noise = {
+  at?: number;
+  ms: number;
+  gain: number;
+  type: BiquadFilterType;
+  freq: number;
+  to?: number;
+};
+type Tone = {
+  at?: number;
+  ms: number;
+  gain: number;
+  wave: OscillatorType;
+  from: number;
+  to: number;
+};
+type Sound = { noise?: Noise[]; tone?: Tone[] };
 
-  const now = ctx.currentTime;
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(prefs.volume, now);
-  masterGain.connect(ctx.destination);
+const shot = (at = 0, gain = 0.5): Sound => ({
+  noise: [{ at, ms: 170, gain, type: "lowpass", freq: 2600, to: 500 }],
+  tone: [{ at, ms: 130, gain: gain * 0.7, wave: "triangle", from: 170, to: 45 }],
+});
+const together = (parts: Sound[]): Sound => ({
+  noise: parts.flatMap((p) => p.noise ?? []),
+  tone: parts.flatMap((p) => p.tone ?? []),
+});
 
-  switch (type) {
-    case "dice": {
-      // 3 batidas rápidas imitando dados rolando e assentando
-      [0, 0.08, 0.17].forEach((delay, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(140 + i * 40, now + delay);
-        osc.frequency.exponentialRampToValueAtTime(80, now + delay + 0.06);
+const SOUNDS: Record<string, Sound> = {
+  erro: { noise: [{ ms: 160, gain: 0.16, type: "bandpass", freq: 900, to: 2400 }] },
+  corte: { noise: [{ ms: 150, gain: 0.32, type: "highpass", freq: 2200, to: 5200 }] },
+  contusao: {
+    noise: [{ ms: 80, gain: 0.3, type: "lowpass", freq: 900 }],
+    tone: [{ ms: 220, gain: 0.5, wave: "sine", from: 150, to: 45 }],
+  },
+  soco: { tone: [{ ms: 140, gain: 0.45, wave: "sine", from: 190, to: 60 }] },
+  mordida: {
+    noise: [
+      { ms: 60, gain: 0.34, type: "bandpass", freq: 1500 },
+      { at: 90, ms: 90, gain: 0.3, type: "lowpass", freq: 1000 },
+    ],
+  },
+  tiro: shot(),
+  rajada: together([0, 70, 140, 210, 280].map((at) => shot(at, 0.36))),
+  escopeta: {
+    noise: [{ ms: 340, gain: 0.7, type: "lowpass", freq: 1900, to: 250 }],
+    tone: [{ ms: 260, gain: 0.5, wave: "triangle", from: 120, to: 35 }],
+  },
+  flecha: { noise: [{ ms: 220, gain: 0.2, type: "bandpass", freq: 3200, to: 1100 }] },
+  explosao: {
+    noise: [{ ms: 1300, gain: 0.85, type: "lowpass", freq: 900, to: 90 }],
+    tone: [{ ms: 900, gain: 0.7, wave: "sine", from: 85, to: 26 }],
+  },
+  fogo: { noise: [{ ms: 900, gain: 0.4, type: "bandpass", freq: 500, to: 1300 }] },
+  choque: {
+    tone: [0, 75, 150, 225].map((at, i) => ({
+      at,
+      ms: 60,
+      gain: 0.16,
+      wave: "sawtooth",
+      from: i % 2 ? 900 : 1500,
+      to: 180,
+    })),
+  },
+  veneno: { noise: [{ ms: 700, gain: 0.16, type: "highpass", freq: 3500, to: 1800 }] },
+  nuvem: { noise: [{ ms: 900, gain: 0.22, type: "bandpass", freq: 700, to: 2200 }] },
+  raizes: {
+    noise: [0, 90, 170].map((at) => ({ at, ms: 60, gain: 0.3, type: "bandpass", freq: 600 })),
+    tone: [{ ms: 420, gain: 0.2, wave: "sawtooth", from: 60, to: 110 }],
+  },
+  mental: { tone: [{ ms: 650, gain: 0.2, wave: "sine", from: 720, to: 240 }] },
+  magico: { tone: [{ ms: 600, gain: 0.18, wave: "triangle", from: 330, to: 880 }] },
+  dominio: {
+    tone: [
+      { ms: 900, gain: 0.2, wave: "sine", from: 110, to: 330 },
+      { at: 60, ms: 840, gain: 0.16, wave: "sine", from: 116, to: 318 },
+    ],
+  },
+  ruido: {
+    noise: [0, 260, 420].map((at) => ({ at, ms: 90, gain: 0.45, type: "lowpass", freq: 700 })),
+    tone: [0, 260, 420].map((at) => ({ at, ms: 130, gain: 0.35, wave: "sine", from: 130, to: 70 })),
+  },
+  infectado: {
+    noise: [{ ms: 1100, gain: 0.3, type: "bandpass", freq: 380, to: 160 }],
+    tone: [
+      { ms: 1100, gain: 0.2, wave: "sawtooth", from: 95, to: 48 },
+      { at: 120, ms: 900, gain: 0.14, wave: "sawtooth", from: 71, to: 40 },
+    ],
+  },
+  turno: {
+    tone: [
+      { ms: 140, gain: 0.16, wave: "sine", from: 660, to: 660 },
+      { at: 150, ms: 220, gain: 0.16, wave: "sine", from: 990, to: 990 },
+    ],
+  },
+};
 
-        gain.gain.setValueAtTime(0.001, now + delay);
-        gain.gain.linearRampToValueAtTime(0.25 - i * 0.05, now + delay + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.08);
+let noiseCache: AudioBuffer | null = null;
+/** Dois segundos de chiado, feitos uma vez e reaproveitados por todos os sons. */
+function noiseBuffer(ctx: AudioContext) {
+  if (noiseCache) return noiseCache;
+  noiseCache = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = noiseCache.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return noiseCache;
+}
 
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start(now + delay);
-        osc.stop(now + delay + 0.09);
-      });
-      break;
+/** Toca um som curto no volume do jogo. Nome desconhecido, ou som ainda bloqueado: silêncio. */
+export function playSound(name: string) {
+  const sound = Object.hasOwn(SOUNDS, name) ? SOUNDS[name] : undefined;
+  if (!sound || prefs.muted || prefs.volume <= 0) return;
+  try {
+    const ctx = getAudioContext();
+    // Sem gesto na página, os sons ficariam na fila e sairiam todos juntos no primeiro toque.
+    if (!ctx || ctx.state !== "running") return;
+    const out = ctx.createGain();
+    out.gain.value = prefs.volume;
+    out.connect(ctx.destination);
+    const envelope = (at: number, ms: number, gain: number) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(gain, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + ms / 1000);
+      g.connect(out);
+      return g;
+    };
+    for (const n of sound.noise ?? []) {
+      const at = ctx.currentTime + (n.at ?? 0) / 1000;
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = n.type;
+      filter.frequency.setValueAtTime(n.freq, at);
+      if (n.to) filter.frequency.exponentialRampToValueAtTime(n.to, at + n.ms / 1000);
+      source.connect(filter).connect(envelope(at, n.ms, n.gain));
+      source.start(at);
+      source.stop(at + n.ms / 1000 + 0.02);
     }
-
-    case "critical": {
-      // Brilho metálico estrondoso e harmônico decisivo
-      const freqs = [587.33, 880, 1174.66, 1760]; // D5, A5, D6, A6
-      freqs.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = idx === 0 ? "sawtooth" : "sine";
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 1.02, now + 0.8);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.18 / (idx + 1), now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
-
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 1.25);
-      });
-      break;
-    }
-
-    case "hit": {
-      // Impacto pesado / abafado
+    for (const t of sound.tone ?? []) {
+      const at = ctx.currentTime + (t.at ?? 0) / 1000;
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(130, now);
-      osc.frequency.exponentialRampToValueAtTime(35, now + 0.35);
-
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start(now);
-      osc.stop(now + 0.42);
-      break;
+      osc.type = t.wave;
+      osc.frequency.setValueAtTime(t.from, at);
+      osc.frequency.exponentialRampToValueAtTime(t.to, at + t.ms / 1000);
+      osc.connect(envelope(at, t.ms, t.gain));
+      osc.start(at);
+      osc.stop(at + t.ms / 1000 + 0.02);
     }
-
-    case "turn": {
-      // Bipe tático duplo de notificação de turno
-      [0, 0.15].forEach((delay, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(idx === 0 ? 880 : 1320, now + delay);
-
-        gain.gain.setValueAtTime(0.001, now + delay);
-        gain.gain.linearRampToValueAtTime(0.16, now + delay + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.12);
-
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start(now + delay);
-        osc.stop(now + delay + 0.14);
-      });
-      break;
-    }
+  } catch {
+    // Som é enfeite: sem ele, o jogo segue.
   }
 }
 
@@ -160,9 +226,27 @@ export type AmbienceType = "none" | "rain" | "wind" | "fire" | "electricity";
 
 let activeAmbienceType: AmbienceType = "none";
 let ambienceGainNode: GainNode | null = null;
+let ambienceLevel = 0.5;
 let ambienceSources: { stop: () => void }[] = [];
 
+let masterAmbience: { type: AmbienceType; level: number } = { type: "none", level: 0.5 };
+let weatherAmbience: AmbienceType = "none";
+/** O som que o mestre liga no painel vale mais; sem ele, toca o do tempo da cena. */
+function applyAmbience() {
+  if (masterAmbience.type !== "none") startAmbience(masterAmbience.type, masterAmbience.level);
+  else startAmbience(weatherAmbience, 0.35);
+}
 export function setAmbience(type: AmbienceType, level = 0.5) {
+  masterAmbience = { type, level };
+  applyAmbience();
+}
+export function setWeatherAmbience(type: AmbienceType) {
+  weatherAmbience = type;
+  applyAmbience();
+}
+
+function startAmbience(type: AmbienceType, level: number) {
+  ambienceLevel = level;
   if (activeAmbienceType === type && ambienceGainNode) {
     const ctx = getAudioContext();
     if (ctx) {
@@ -193,16 +277,8 @@ export function setAmbience(type: AmbienceType, level = 0.5) {
   mainGain.connect(ctx.destination);
   ambienceGainNode = mainGain;
 
-  // Gerador de Ruído Branco
-  const bufferSize = ctx.sampleRate * 2;
-  const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const output = noiseBuffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) {
-    output[i] = Math.random() * 2 - 1;
-  }
-
   const whiteNoise = ctx.createBufferSource();
-  whiteNoise.buffer = noiseBuffer;
+  whiteNoise.buffer = noiseBuffer(ctx);
   whiteNoise.loop = true;
 
   switch (type) {
@@ -319,7 +395,7 @@ export function setMuted(muted: boolean) {
   prefs.muted = muted;
   notify();
   if (ambienceGainNode && audioCtx) {
-    ambienceGainNode.gain.setTargetAtTime(muted ? 0 : prefs.volume, audioCtx.currentTime, 0.1);
+    ambienceGainNode.gain.setTargetAtTime(muted ? 0 : prefs.volume * ambienceLevel, audioCtx.currentTime, 0.1);
   }
   if (bgAudio) {
     bgAudio.volume = muted ? 0 : prefs.volume;
@@ -330,7 +406,7 @@ export function setVolume(volume: number) {
   prefs.volume = Math.max(0, Math.min(1, volume));
   notify();
   if (ambienceGainNode && audioCtx && !prefs.muted) {
-    ambienceGainNode.gain.setTargetAtTime(prefs.volume, audioCtx.currentTime, 0.1);
+    ambienceGainNode.gain.setTargetAtTime(prefs.volume * ambienceLevel, audioCtx.currentTime, 0.1);
   }
   if (bgAudio && !prefs.muted) {
     bgAudio.volume = prefs.volume;
