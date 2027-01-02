@@ -422,7 +422,7 @@ export function ActPanel({
 
   if (view === "more" && attack)
     return page(
-      "Outras ações",
+      "Outras ações finais",
       <div className="space-y-2">
         <Row
           icon={Shield}
@@ -503,19 +503,6 @@ export function ActPanel({
                 />
               }
             />
-            <Row
-              icon={Search}
-              title="Investigar"
-              hint="Olhar o que há por perto"
-              disabled={!actor.onMap}
-              onClick={act(onInvestigate)}
-            />
-            <Row
-              icon={Dices}
-              title="Testar"
-              hint="Rolar uma perícia"
-              onClick={() => setView("test")}
-            />
           </>
         )}
       </div>,
@@ -547,6 +534,11 @@ export function ActPanel({
       </section>
     );
 
+  const turnGroup = (title: string, hint: string) => (
+    <h3 className="pt-1 font-display text-lg font-semibold">
+      {title} <span className="text-sm font-normal text-muted-foreground">· {hint}</span>
+    </h3>
+  );
   const move = (
     <BigButton
       icon={Footprints}
@@ -592,6 +584,7 @@ export function ActPanel({
           {companionHp}
           {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
         </div>
+        {turnGroup("Ação final", "encerra a vez")}
         {actor.isSelf && rescue}
         <div className="grid grid-cols-2 gap-2">
           <AttackDialog
@@ -610,7 +603,6 @@ export function ActPanel({
               />
             }
           />
-          {move}
           {actor.isSelf && use}
           <BigButton
             icon={Ellipsis}
@@ -618,6 +610,27 @@ export function ActPanel({
             hint={actor.isSelf ? "Defender, intimidar…" : "Defender"}
             onClick={() => setView("more")}
           />
+        </div>
+        {turnGroup("Ação contínua", "não gasta a vez")}
+        <div className="grid grid-cols-2 gap-2">
+          {move}
+          {actor.isSelf && (
+            <>
+              <BigButton
+                icon={Search}
+                title="Investigar"
+                hint={actor.onMap ? "O que há por perto" : "Precisa estar no mapa"}
+                disabled={!actor.onMap}
+                onClick={act(onInvestigate)}
+              />
+              <BigButton
+                icon={Dices}
+                title="Testar"
+                hint="Rolar uma perícia"
+                onClick={() => setView("test")}
+              />
+            </>
+          )}
         </div>
       </section>
     );

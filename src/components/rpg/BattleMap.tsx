@@ -1284,6 +1284,7 @@ export function BattleMap({
           </div>}
           {isMaster && (
             <Button
+              data-prep
               variant={viewAsPlayers ? "secondary" : "outline"}
               size="sm"
               onClick={() => {
@@ -1324,6 +1325,7 @@ export function BattleMap({
           )}
           {isMaster && (
             <Button
+              data-prep
               variant={editing ? "paint" : "outline"}
               size="sm"
               disabled={viewAsPlayers}
@@ -1336,7 +1338,7 @@ export function BattleMap({
       </div>
 
       {editing && (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-3">
+        <div data-prep className="space-y-3 rounded-lg border border-border bg-card p-3">
           <div className="flex flex-wrap items-center gap-2">
             <select
               className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-sm sm:w-auto"

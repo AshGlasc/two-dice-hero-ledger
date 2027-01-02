@@ -17,7 +17,8 @@ export type SkillWhisper = {
 };
 
 function playWhisperSound() {
-  const { muted, volume } = getAudioPrefs();
+  const { muted, volume: general, effects } = getAudioPrefs();
+  const volume = general * effects;
   if (muted || volume <= 0) return;
   try {
     const AudioContextClass =

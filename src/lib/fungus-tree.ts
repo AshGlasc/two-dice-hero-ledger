@@ -1,6 +1,9 @@
 import { COMPANION_LEVEL } from "@/lib/companion";
 import { isFungusFree } from "@/lib/infection";
 
+export const GRAFT_LEVEL = 5;
+export const DOMINATOR_LEVEL = 7;
+
 /**
  * Árvore do fungo: pontos de nível trocados por melhorias no corpo.
  * Ficam em `characters.fungus_perks`; tudo o que elas mudam sai daqui.
@@ -109,6 +112,7 @@ export const PERKS: Perk[] = [
     branch: "cultivo",
     name: "Enxertar Armas",
     cost: 2,
+    level: GRAFT_LEVEL,
     text: "Nas armas de fogo, cresce uma Mira Fúngica ou um Carregador de Sangue. 1 de sanidade por enxerto.",
     flavor: "O metal aceita. A mão demora um pouco mais.",
   },
@@ -117,10 +121,16 @@ export const PERKS: Perk[] = [
     branch: "cultivo",
     name: "Esporo Dominador",
     cost: 3,
+    level: DOMINATOR_LEVEL,
     text: "Em qualquer arma, cresce um esporo que domina um monstro por um turno e libera golpes próprios. 1 de sanidade por enxerto.",
     flavor: "Por um instante, dois corpos e uma vontade só.",
   },
 ];
+
+/** O que fica fora da vista do jogador até o nível chegar. */
+export const hiddenByLevel = (perk: string, level: number | null | undefined) =>
+  (perk === "enxerto" && (level ?? 1) < GRAFT_LEVEL) ||
+  (perk === "dominio" && (level ?? 1) < DOMINATOR_LEVEL);
 
 type Host = { fungus?: string | null; fungus_perks?: string[] | null };
 

@@ -7,6 +7,8 @@
 type AudioPrefs = {
   muted: boolean;
   volume: number; // 0.0 a 1.0
+  ambience: number; // 0.0 a 1.0, multiplica o som ambiente e a música
+  effects: number; // 0.0 a 1.0, multiplica os sons curtos
 };
 
 const PREFS_KEY = "eco_caidos_audio_prefs";
@@ -14,7 +16,12 @@ const PREFS_KEY = "eco_caidos_audio_prefs";
 let prefs: AudioPrefs = {
   muted: false,
   volume: 0.7,
+  // Baixo de fábrica: a mesa conversa pelo Discord e o ambiente não pode cobrir as vozes.
+  ambience: 0.4,
+  effects: 1,
 };
+
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 // Carrega preferências locais do jogador
 if (typeof window !== "undefined") {
@@ -23,7 +30,9 @@ if (typeof window !== "undefined") {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (typeof parsed.muted === "boolean") prefs.muted = parsed.muted;
-      if (typeof parsed.volume === "number") prefs.volume = Math.max(0, Math.min(1, parsed.volume));
+      for (const key of ["volume", "ambience", "effects"] as const) {
+        if (typeof parsed[key] === "number") prefs[key] = clamp(parsed[key]);
+      }
     }
   } catch {}
 }
@@ -57,7 +66,11 @@ function getAudioContext(): AudioContext | null {
 // O navegador só libera som depois do primeiro gesto na página.
 if (typeof window !== "undefined") {
   // Já deixa o som pronto: o primeiro golpe não sai mudo.
-  const wake = () => void getAudioContext();
+  const wake = () => {
+    void getAudioContext();
+    // A trilha barrada pelo navegador na abertura da página começa no primeiro gesto.
+    if (trackWanted && bgAudio?.paused) bgAudio.play().catch(() => {});
+  };
   window.addEventListener("pointerdown", wake);
   window.addEventListener("keydown", wake);
 }
@@ -175,13 +188,13 @@ function noiseBuffer(ctx: AudioContext) {
 /** Toca um som curto no volume do jogo. Nome desconhecido, ou som ainda bloqueado: silêncio. */
 export function playSound(name: string) {
   const sound = Object.hasOwn(SOUNDS, name) ? SOUNDS[name] : undefined;
-  if (!sound || prefs.muted || prefs.volume <= 0) return;
+  if (!sound || prefs.muted || prefs.volume <= 0 || prefs.effects <= 0) return;
   try {
     const ctx = getAudioContext();
     // Sem gesto na página, os sons ficariam na fila e sairiam todos juntos no primeiro toque.
     if (!ctx || ctx.state !== "running") return;
     const out = ctx.createGain();
-    out.gain.value = prefs.volume;
+    out.gain.value = prefs.volume * prefs.effects;
     out.connect(ctx.destination);
     const envelope = (at: number, ms: number, gain: number) => {
       const g = ctx.createGain();
@@ -218,6 +231,11 @@ export function playSound(name: string) {
   }
 }
 
+/** Volume final do som ambiente e da música, a partir do nível definido pelo mestre. */
+function backgroundVolume(level: number) {
+  return prefs.muted ? 0 : clamp(prefs.volume * prefs.ambience * level);
+}
+
 /* ==========================================================================
    AMBIÊNCIAS PROCEDURAIS EM LOOP
    ========================================================================== */
@@ -250,8 +268,7 @@ function startAmbience(type: AmbienceType, level: number) {
   if (activeAmbienceType === type && ambienceGainNode) {
     const ctx = getAudioContext();
     if (ctx) {
-      const vol = prefs.muted ? 0 : prefs.volume * level;
-      ambienceGainNode.gain.setTargetAtTime(vol, ctx.currentTime, 0.2);
+      ambienceGainNode.gain.setTargetAtTime(backgroundVolume(level), ctx.currentTime, 0.2);
     }
     return;
   }
@@ -271,9 +288,8 @@ function startAmbience(type: AmbienceType, level: number) {
 
   const now = ctx.currentTime;
   const mainGain = ctx.createGain();
-  const effectiveVol = prefs.muted ? 0 : prefs.volume * level;
   mainGain.gain.setValueAtTime(0.001, now);
-  mainGain.gain.linearRampToValueAtTime(effectiveVol, now + 0.5);
+  mainGain.gain.linearRampToValueAtTime(backgroundVolume(level), now + 0.5);
   mainGain.connect(ctx.destination);
   ambienceGainNode = mainGain;
 
@@ -357,6 +373,16 @@ function startAmbience(type: AmbienceType, level: number) {
 
 let bgAudio: HTMLAudioElement | null = null;
 let currentTrackUrl = "";
+let trackLevel = 0.5;
+let trackWanted = false;
+
+function applyTrackVolume() {
+  if (!bgAudio) return;
+  const vol = backgroundVolume(trackLevel);
+  bgAudio.volume = vol;
+  // No iPhone o volume do player é fixo: só o mudo silencia.
+  bgAudio.muted = vol === 0;
+}
 
 export function syncBackgroundMusic(url: string, playing: boolean, level = 0.5) {
   if (typeof window === "undefined") return;
@@ -367,8 +393,9 @@ export function syncBackgroundMusic(url: string, playing: boolean, level = 0.5) 
     bgAudio.crossOrigin = "anonymous";
   }
 
-  const effectiveVol = prefs.muted ? 0 : prefs.volume * level;
-  bgAudio.volume = effectiveVol;
+  trackLevel = level;
+  trackWanted = playing && Boolean(url);
+  applyTrackVolume();
 
   if (!playing || !url) {
     if (!bgAudio.paused) bgAudio.pause();
@@ -391,26 +418,38 @@ export function syncBackgroundMusic(url: string, playing: boolean, level = 0.5) 
    CONTROLES DO USUÁRIO
    ========================================================================== */
 
+function applyBackgroundPrefs() {
+  if (ambienceGainNode && audioCtx) {
+    ambienceGainNode.gain.setTargetAtTime(
+      backgroundVolume(ambienceLevel),
+      audioCtx.currentTime,
+      0.1,
+    );
+  }
+  applyTrackVolume();
+}
+
 export function setMuted(muted: boolean) {
   prefs.muted = muted;
   notify();
-  if (ambienceGainNode && audioCtx) {
-    ambienceGainNode.gain.setTargetAtTime(muted ? 0 : prefs.volume * ambienceLevel, audioCtx.currentTime, 0.1);
-  }
-  if (bgAudio) {
-    bgAudio.volume = muted ? 0 : prefs.volume;
-  }
+  applyBackgroundPrefs();
 }
 
 export function setVolume(volume: number) {
-  prefs.volume = Math.max(0, Math.min(1, volume));
+  prefs.volume = clamp(volume);
   notify();
-  if (ambienceGainNode && audioCtx && !prefs.muted) {
-    ambienceGainNode.gain.setTargetAtTime(prefs.volume * ambienceLevel, audioCtx.currentTime, 0.1);
-  }
-  if (bgAudio && !prefs.muted) {
-    bgAudio.volume = prefs.volume;
-  }
+  applyBackgroundPrefs();
+}
+
+export function setAmbienceVolume(ambience: number) {
+  prefs.ambience = clamp(ambience);
+  notify();
+  applyBackgroundPrefs();
+}
+
+export function setEffectsVolume(effects: number) {
+  prefs.effects = clamp(effects);
+  notify();
 }
 
 export function getAudioPrefs(): AudioPrefs {

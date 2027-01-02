@@ -20,6 +20,7 @@ import {
   openingCast,
   openingDilemma,
 } from "@/lib/opening";
+import { announceScene } from "@/lib/scenes";
 
 const failed = (what: string, error: { message: string } | null) => {
   if (error) throw new Error(`${what}: ${error.message}`);
@@ -86,6 +87,7 @@ export function StoryOpening() {
         toast("Elenco e dilema prontos. Falta o mapa: o mesmo botão tenta de novo.");
         return;
       }
+      await announceScene(scene.name, OPENING_READ.join("\n\n"), scenePatch(scene).background_url);
       toast.success("Bar montado. Elenco no Bestiário, dilema em Guardados.");
     });
   };

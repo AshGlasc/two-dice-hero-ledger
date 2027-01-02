@@ -5,6 +5,7 @@ import type { Json, TablesInsert } from "@/integrations/supabase/types";
 import { canMoveTo, cellKey, uniqueName, type Terrain } from "@/lib/combat";
 import type { Dilemma } from "@/lib/dilemmas";
 import { BAG_ICON } from "@/lib/loot";
+import type { SceneCardData } from "@/lib/scene-card";
 import { withTraits } from "@/lib/monster-nature";
 import type { BattleMap, Combatant, MapLayout, Monster } from "@/lib/rpg-queries";
 
@@ -235,6 +236,22 @@ export async function saveScene(
   if (!data?.length) throw new Error("Essa cena foi apagada em outra tela. Nada foi guardado.");
 }
 
+/** Avisa os jogadores do lugar novo. Nunca falha: sem a coluna da migração 0050, nada aparece. */
+export async function announceScene(name: string, text: string, background: string | null) {
+  const card: SceneCardData = {
+    id: crypto.randomUUID(),
+    name,
+    text,
+    image: background ? "map" : "",
+  };
+  try {
+    const { error } = await supabase.from("app_settings").update({ scene_card: card }).eq("id", 1);
+    if (error) console.warn("O cartão de cena não foi enviado.", error);
+  } catch (error) {
+    console.warn("O cartão de cena não foi enviado.", error);
+  }
+}
+
 /** Monta a cena no banco de uma vez só: ou troca tudo, ou nada muda na mesa. */
 export async function mountScene(layout: MapLayout) {
   const scene = parseScene(layout.scene);
@@ -300,6 +317,7 @@ export async function mountScene(layout: MapLayout) {
         : "Sem resposta do banco. Conferir a mesa antes de repetir.",
     );
   }
+  await announceScene(layout.name, scene.read, layout.background_url);
   return {
     map,
     missing: plan.missing,

@@ -3253,6 +3253,7 @@ function CombatPage() {
         {state.active && <span className="label-caps text-primary">Rodada {state.round}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
               <select
+                data-prep
                 className="h-9 rounded-md border border-border bg-card px-2 text-sm"
                 value=""
                 onChange={(e) => {
@@ -3270,6 +3271,7 @@ function CombatPage() {
                   ))}
               </select>
               <select
+                data-prep
                 className="h-9 rounded-md border border-border bg-card px-2 text-sm"
                 value=""
                 onChange={(e) => {
@@ -3319,6 +3321,7 @@ function CombatPage() {
               </Button>
               <SceneBar onMounted={() => setMounted((n) => n + 1)} />
               <Button
+                data-prep
                 size="sm"
                 variant="outline"
                 className="gap-1 text-xs border-amber-500/50 text-amber-300 hover:bg-amber-500/10"
@@ -3524,6 +3527,7 @@ function CombatPage() {
                       <div className="flex flex-wrap gap-2">
                         {isMaster && (
                           <Button
+                            data-prep
                             type="button"
                             variant="outline"
                             size="sm"
@@ -3751,7 +3755,7 @@ function CombatPage() {
 
           <aside className={cn("space-y-2", !isMaster && "lg:col-start-2 lg:row-start-2")}>
             {isMaster && (
-              <div className="flex gap-2 rounded border border-border bg-card p-2">
+              <div data-prep className="flex gap-2 rounded border border-border bg-card p-2">
                 <select
                   className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
                   value={selectedCatalogItemId}

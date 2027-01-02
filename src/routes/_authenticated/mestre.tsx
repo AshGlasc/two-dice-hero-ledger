@@ -252,6 +252,7 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
             type="button"
             role="tab"
             id={`gm-tab-${key}`}
+            data-prep={key === "ajustes" ? true : undefined}
             aria-selected={tab === key}
             aria-controls={`gm-panel-${key}`}
             onClick={() => selectTab(key)}

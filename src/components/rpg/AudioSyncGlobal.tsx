@@ -8,6 +8,8 @@ import {
   getAudioPrefs,
   setMuted,
   setVolume,
+  setAmbienceVolume,
+  setEffectsVolume,
   subscribeAudioPrefs,
   type AmbienceType,
 } from "@/lib/audio";
@@ -19,7 +21,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-const SERVER_PREFS = { muted: false, volume: 0.7 };
+const SERVER_PREFS = { muted: false, volume: 0.7, ambience: 0.4, effects: 1 };
 const getServerAudioPrefs = () => SERVER_PREFS;
 
 export function AudioSyncGlobal() {
@@ -53,6 +55,33 @@ export function AudioSyncGlobal() {
   return null;
 }
 
+function VolumeSlider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const percent = Math.round(value * 100);
+  return (
+    <div role="group" aria-label={label}>
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{label}</span>
+        <span className="font-mono text-[11px]">{percent}%</span>
+      </div>
+      <Slider
+        value={[percent]}
+        max={100}
+        step={5}
+        onValueChange={([val]) => onChange((val ?? 0) / 100)}
+        className="h-10 cursor-pointer [&_[role=slider]]:size-6"
+      />
+    </div>
+  );
+}
+
 export function AudioControlPill() {
   const audioPrefs = useSyncExternalStore(
     subscribeAudioPrefs,
@@ -77,37 +106,31 @@ export function AudioControlPill() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-56 p-3 shadow-lg">
-        <div className="space-y-3">
+      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1.5rem)] p-3 shadow-lg">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-display text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Volume do Jogo
+              Som do Jogo
             </span>
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-[10px] uppercase font-semibold text-primary"
+              className="h-10 px-3 text-xs uppercase font-semibold text-primary"
               onClick={() => setMuted(!audioPrefs.muted)}
             >
               {audioPrefs.muted ? "Desmutar" : "Mutar"}
             </Button>
           </div>
-          <div className="flex items-center gap-2.5">
-            <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <Slider
-              value={[audioPrefs.muted ? 0 : Math.round(audioPrefs.volume * 100)]}
-              max={100}
-              step={5}
-              onValueChange={([val]) => {
-                if (audioPrefs.muted) setMuted(false);
-                setVolume((val ?? 70) / 100);
-              }}
-              className="flex-1 cursor-pointer"
-            />
-            <span className="w-7 text-right font-mono text-[11px] text-muted-foreground">
-              {audioPrefs.muted ? "0%" : `${Math.round(audioPrefs.volume * 100)}%`}
-            </span>
-          </div>
+          <VolumeSlider
+            label="Volume geral"
+            value={audioPrefs.muted ? 0 : audioPrefs.volume}
+            onChange={(val) => {
+              if (audioPrefs.muted) setMuted(false);
+              setVolume(val);
+            }}
+          />
+          <VolumeSlider label="Ambiente" value={audioPrefs.ambience} onChange={setAmbienceVolume} />
+          <VolumeSlider label="Efeitos" value={audioPrefs.effects} onChange={setEffectsVolume} />
         </div>
       </PopoverContent>
     </Popover>

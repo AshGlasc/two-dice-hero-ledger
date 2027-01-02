@@ -45,7 +45,8 @@ export const setSoundEnabled = (on: boolean) => localStorage.setItem(SOUND_KEY, 
 
 /** Barulho curto de dados batendo na mesa (sintetizado, sem arquivo). */
 export function playDiceSound(dramatic: boolean) {
-  const { muted, volume } = getAudioPrefs();
+  const { muted, volume: general, effects } = getAudioPrefs();
+  const volume = general * effects;
   if (!soundEnabled() || muted || volume <= 0) return;
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

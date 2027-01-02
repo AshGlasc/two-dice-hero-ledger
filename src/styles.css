@@ -348,3 +348,8 @@
     opacity: 0.16;
   }
 }
+
+/* Modo Sessão do mestre: o preparo some da tela. */
+html[data-session] [data-prep] {
+  display: none !important;
+}

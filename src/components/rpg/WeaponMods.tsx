@@ -23,7 +23,7 @@ import {
   type Weapon,
 } from "@/lib/rpg-queries";
 import { isFungusFree } from "@/lib/infection";
-import { hasPerk } from "@/lib/fungus-tree";
+import { hasPerk, hiddenByLevel } from "@/lib/fungus-tree";
 import { graftMod, installMod, removeMod } from "@/lib/weapon-mod-actions";
 import {
   fungusUnlocked,
@@ -95,7 +95,9 @@ export function WeaponModSlots({
   });
   const grafts = owner.died_at
     ? []
-    : GRAFTS.filter((key) => hasPerk(owner, graftPerk(key)))
+    : GRAFTS.filter(
+        (key) => hasPerk(owner, graftPerk(key)) && !hiddenByLevel(graftPerk(key), owner.level),
+      )
         .map((key) => modByKey(key)!)
         .filter((mod) => !installBlock(weapon, mod));
   if (mods.length === 0 && pieces.length === 0 && grafts.length === 0) return null;

@@ -15,7 +15,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useOneAtATime, useSheetChange } from "@/hooks/use-sheet-change";
 import { appSettingsQuery } from "@/lib/difficulty";
-import { hasPerk, hasTree, perkBlock, PERK_BRANCHES, PERKS, type Perk } from "@/lib/fungus-tree";
+import {
+  hasPerk,
+  hasTree,
+  hiddenByLevel,
+  perkBlock,
+  PERK_BRANCHES,
+  PERKS,
+  type Perk,
+} from "@/lib/fungus-tree";
 import {
   NETWORK_KEY,
   NETWORK_MAX,
@@ -136,7 +144,11 @@ export function FungusTree({ character, isMaster }: { character: Character; isMa
             <div key={branch.key} className="space-y-2">
               <h3 className="label-caps text-primary">{branch.name}</h3>
               <ul className="space-y-2">
-                {PERKS.filter((p) => p.branch === branch.key).map(card)}
+                {PERKS.filter(
+                  (p) =>
+                    p.branch === branch.key &&
+                    (isMaster || owned.includes(p.key) || !hiddenByLevel(p.key, character.level)),
+                ).map(card)}
               </ul>
             </div>
           ))}

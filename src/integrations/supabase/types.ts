@@ -24,6 +24,7 @@ export type Database = {
           id: number
           master_user_id: string | null
           music_tracks: NonNullable<Json>
+          scene_card: Json | null
           updated_at: string
         }
         ComputedFields: never
@@ -36,6 +37,7 @@ export type Database = {
           id?: number
           master_user_id?: string | null
           music_tracks?: NonNullable<Json>
+          scene_card?: Json | null
           updated_at?: string
         }
         Update: {
@@ -47,6 +49,7 @@ export type Database = {
           id?: number
           master_user_id?: string | null
           music_tracks?: NonNullable<Json>
+          scene_card?: Json | null
           updated_at?: string
         }
         Relationships: []

@@ -6,6 +6,7 @@ import {
   LogOut,
   Map as MapIcon,
   Package,
+  Play,
   Radio,
   Skull,
   Smartphone,
@@ -33,6 +34,7 @@ import { messagesQuery } from "@/lib/rpg-queries";
 import { usePlayerCharacterId } from "@/lib/player-character";
 import { unreadPhoneMessages } from "@/lib/phone";
 import { cn } from "@/lib/utils";
+import { setSessionMode, useSessionMode } from "@/lib/session-mode";
 import { AudioControlPill } from "@/components/rpg/AudioSyncGlobal";
 
 const LINKS = [
@@ -90,6 +92,10 @@ export function TopNav() {
   const location = useLocation();
   const { data: messages } = useQuery(messagesQuery);
   const characterId = usePlayerCharacterId();
+  const session = useSessionMode() && isMaster;
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-session", session);
+  }, [session]);
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -155,6 +161,11 @@ export function TopNav() {
         { to: "/celular", active: location.pathname === "/celular", label: "Linha", short: "Linha", icon: Smartphone, exact: false, restricted: false },
       ];
 
+  // Bestiário e Itens são preparo: saem das duas barras no Modo Sessão.
+  const shownLinks = session
+    ? navLinks.filter((l) => l.to !== "/bestiario" && l.to !== "/itens")
+    : navLinks;
+
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-border bg-background">
@@ -164,7 +175,7 @@ export function TopNav() {
           </Link>
 
           <nav className="hidden items-center gap-5 md:flex">
-            {navLinks.map((l) => (
+            {shownLinks.map((l) => (
               <Link
                 key={l.label}
                 to={l.to}
@@ -187,6 +198,19 @@ export function TopNav() {
             {/* Controle de Volume Pessoal */}
             <AudioControlPill />
 
+            {isMaster && (
+              <Button
+                variant={session ? "default" : "outline"}
+                size="sm"
+                className="h-8 gap-1.5 text-xs font-semibold uppercase"
+                aria-pressed={session}
+                title="Modo Sessão: esconde o preparo durante o jogo"
+                onClick={() => setSessionMode(!session)}
+              >
+                <Play className="size-3.5" /> Sessão
+              </Button>
+            )}
+
             {/* Status do Mestre */}
             {isMaster ? (
               <DropdownMenu>
@@ -196,7 +220,8 @@ export function TopNav() {
                     size="sm"
                     className="h-8 gap-1.5 border-primary/40 bg-primary/10 text-xs font-semibold uppercase text-primary hover:bg-primary/20"
                   >
-                    <Crown className="size-3.5" /> Mestre <span className="hidden sm:inline">Ativo</span>
+                    <Crown className="size-3.5" />
+                    <span className="sr-only sm:not-sr-only">Mestre Ativo</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
@@ -261,10 +286,10 @@ export function TopNav() {
       <nav
         aria-label="Navegação"
         className={`fixed inset-x-0 bottom-0 z-40 grid ${
-          isMaster ? "grid-cols-6" : navLinks.length === 4 ? "grid-cols-4" : "grid-cols-3"
+          isMaster ? (session ? "grid-cols-4" : "grid-cols-6") : navLinks.length === 4 ? "grid-cols-4" : "grid-cols-3"
         } border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden`}
       >
-        {navLinks.map((l) => (
+        {shownLinks.map((l) => (
           <Link
             key={l.label}
             to={l.to}

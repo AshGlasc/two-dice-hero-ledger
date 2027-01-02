@@ -54,3 +54,10 @@
 - Item knowledge (`src/lib/item-lore.ts`, `ItemLore`, migration 0049): `catalog_items.lore_level` ('' = automatic: healing and fungus items are "dificil") and `characters.known_items` (true = recognised, false = failed, one try; only the master resets). A "dificil" item cannot be used until recognised: every place that lets a player use a backpack item checks `loreBlocksUse`, and every place that shows its effect checks `loreState`. Without the columns everything counts as known. Only the master creates or renames items. Why: the players discover what things do, and a renamed item would change its effect.
 - Monster weapons (`src/lib/monster-weapons.ts`): weapon entries in the monster's or combatant's `loot` are its attacks. Never copy them into `monsters.attacks`. Why: giving away, dropping or dying must remove the attack with the weapon.
 - Items without a picture draw `ItemArt` (`item-art.ts` picks shape and colour from the name and description); an uploaded image always wins.
+- Mounting a scene writes `app_settings.scene_card` (`announceScene`, migration 0050) and players' devices show it full screen (`SceneReveal`); the image is read from `battle_map`, and a failed write is ignored. Why: no second copy of a large image, and mounting still works before the migration.
+
+## Modo Sessão, ações do turno e liberação por nível
+
+- Modo Sessão (`src/lib/session-mode.ts`): só do mestre e do aparelho. Para esconder algo durante o jogo, marcar o elemento com `data-prep`.
+- Tela do turno (`ActPanel`): "Ação final" gasta a vez; "Ação contínua" não gasta. Ação nova entra no grupo certo.
+- Enxertos no nível 5 e Esporo Dominador no nível 7 (`hiddenByLevel` em `fungus-tree.ts`): o jogador só vê a partir do nível.
