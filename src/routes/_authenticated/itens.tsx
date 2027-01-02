@@ -42,6 +42,7 @@ import {
 import { fileToSmallImage } from "@/lib/image";
 import { canTurnFungal, FUNGAL_SUFFIX, fungalVersion } from "@/lib/fungal-items";
 import { giveCatalogItem } from "@/lib/give-item";
+import { warnOverLimit } from "@/lib/inventory";
 import { canDeliver, fungusUnlocked, modByKey } from "@/lib/weapon-mods";
 import { charactersQuery } from "@/lib/rpg-queries";
 import { ALL_SKILLS } from "@/lib/skills";
@@ -268,6 +269,7 @@ function ItemsPageContent() {
       void qc.invalidateQueries({ queryKey: ["group"] });
       void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
       toast.success(`${item.name} entregue.`);
+      void warnOverLimit(characterId);
     },
     onError: (deliveryError) =>
       toast.error(`Não foi possível entregar o item: ${deliveryError.message}`),

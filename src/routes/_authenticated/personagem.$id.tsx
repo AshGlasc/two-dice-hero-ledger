@@ -1,3 +1,4 @@
+import { ClassTags } from "@/components/rpg/ClassTags";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Backpack, Brain, ChevronDown, Printer, Skull, Swords, Trash2, Users } from "lucide-react";
@@ -272,6 +273,7 @@ function CharacterPage() {
                 </Badge>
               )}
               {isFungusFree(character) && <Badge variant="outline">Sem Fungo</Badge>}
+              <ClassTags character={character} />
             </div>
             <InlineField
               label="Nome do personagem"

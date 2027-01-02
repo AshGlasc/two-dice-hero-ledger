@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { assertRoom } from "@/lib/inventory";
 import { hasPerk } from "@/lib/fungus-tree";
 import { isFungusFree } from "@/lib/infection";
 import type { BackpackItem, Weapon } from "@/lib/rpg-queries";
@@ -205,11 +206,13 @@ export async function drinkBlood(combatantId: string, hp: number, weapon: Weapon
 }
 
 /** Tira a melhoria e devolve a peça para a mochila; enxerto morre ao sair. */
-export async function removeMod(weaponId: string, key: ModKey) {
+export async function removeMod(weaponId: string, key: ModKey, isMaster = false) {
   const weapon = await freshWeapon(weaponId);
   const mod = modByKey(key)!;
   if (!weapon.mods.includes(key)) throw new Error("Essa melhoria já foi tirada.");
   if (weapon.hand_slot === "ground") throw new Error("A arma está no chão.");
+  // A peça volta para a mochila: quem está sem espaço não tira (enxerto some, não volta).
+  if (!isMaster && !isGraft(key)) await assertRoom(weapon.character_id, { name: mod.name });
   try {
     await saveMods(
       weapon,

@@ -9,6 +9,7 @@ import {
   ImagePlus,
   LogOut,
   Move,
+  House,
   Paintbrush,
   Pencil,
   Ruler,
@@ -43,6 +44,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMasterAuth } from "@/context/MasterAuthContext";
 import { useBattleMap, useSceneKey } from "@/hooks/use-battle-map";
+import { baseCells, markBase } from "@/lib/base";
 import { BAG_ICON } from "@/lib/loot";
 import {
   canMoveTo,
@@ -128,7 +130,7 @@ export type MapToken = {
   stepsLeft?: number | null;
 };
 
-type BrushKey = TerrainKey | "piece" | "room" | "erase" | "image" | "fog" | "reveal" | "clue";
+type BrushKey = TerrainKey | "piece" | "room" | "erase" | "image" | "fog" | "reveal" | "clue" | "base";
 type Draft = { terrain: Terrain; tile_images: TileImages; fog: Fog };
 
 const CELL = 44;
@@ -237,6 +239,7 @@ export function BattleMap({
   );
   const cur = draft ?? saved;
   const { terrain, tile_images: images, fog } = cur;
+  const marked = useMemo(() => baseCells(images), [images]);
   const viewerIsMaster = isMaster && !viewAsPlayers;
   const viewerCharacterId = viewAsPlayers ? previewCharacterId : myCharacterId;
   const inside = useMemo(
@@ -305,6 +308,8 @@ export function BattleMap({
   };
 
   const lastPainted = useRef<string | null>(null);
+  /** O traço que começa numa casa marcada desmarca; em casa livre, marca. */
+  const baseAdding = useRef(true);
   const paint = (e: React.PointerEvent) => {
     const { x, y } = cellAt(e);
     if (x < 0 || y < 0 || x >= map.cols || y >= map.rows) return;
@@ -341,7 +346,8 @@ export function BattleMap({
         else delete next.terrain[k];
       } else if (brush === "image") {
         if (stamp) next.tile_images[k] = stamp;
-      } else if (brush === "fog") next.fog[k] = true;
+      } else if (brush === "base") markBase(next.tile_images, k, baseAdding.current);
+      else if (brush === "fog") next.fog[k] = true;
       else if (brush === "reveal") delete next.fog[k];
       else if (brush !== "clue") next.terrain[k] = brush;
       return next;
@@ -546,6 +552,10 @@ export function BattleMap({
       }
       painting.current = true;
       strokeBase.current = cur;
+      if (brush === "base") {
+        const { x, y } = cellAt(e);
+        baseAdding.current = !baseCells(cur.tile_images).has(cellKey(x, y));
+      }
       if (brush === "room") roomStart.current = cellAt(e);
       (e.target as Element).setPointerCapture?.(e.pointerId);
       paint(e);
@@ -1126,6 +1136,14 @@ export function BattleMap({
                 📌
               </button>
             )}
+            {marked.has(k) && (
+              <span
+                className="pointer-events-none absolute inset-0 z-10 flex items-end justify-start border-2 border-primary/80 bg-primary/10"
+                title="Base do grupo"
+              >
+                <House className="size-3 text-primary" />
+              </span>
+            )}
             {fogged && (
               <div
                 className="fog-cell absolute inset-0 opacity-60"
@@ -1135,7 +1153,7 @@ export function BattleMap({
           </div>
         );
       }),
-    [map.cols, map.rows, terrain, images, fog, viewerIsMaster, gmTileNotes, editing],
+    [map.cols, map.rows, terrain, images, fog, marked, viewerIsMaster, gmTileNotes, editing],
   );
 
   const dark = sceneDarkness(images);
@@ -1170,6 +1188,8 @@ export function BattleMap({
                 ? "Névoa: casas pintadas somem para os jogadores."
                 : brush === "reveal"
                   ? "Revelar: casas pintadas voltam à vista."
+                  : brush === "base"
+                    ? "Base do grupo: casas pintadas viram base; começar numa casa marcada desfaz."
                   : brush === "room"
                     ? `Sala, de canto a canto: ${pieceOf(roomWall)?.name.toLowerCase()}, piso de ${pieceOf(roomFloor)?.name.toLowerCase()}.`
                     : brush === "clue"
@@ -1384,6 +1404,14 @@ export function BattleMap({
               onClick={() => setBrush("clue")}
             >
               <Search /> Ponto de investigação
+            </Button>
+            <Button
+              size="sm"
+              variant={brush === "base" ? "default" : "outline"}
+              aria-pressed={brush === "base"}
+              onClick={() => setBrush("base")}
+            >
+              <House /> Base
             </Button>
             <Button size="sm" variant="outline" disabled={history.length === 0} onClick={undo}>
               <Undo2 /> Desfazer

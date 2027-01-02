@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { assertRoom } from "@/lib/inventory";
 import { canTurnFungal, FUNGAL_SUFFIX, improved } from "@/lib/fungal-items";
 import { hasPerk } from "@/lib/fungus-tree";
 import type { BackpackItem, Character } from "@/lib/rpg-queries";
@@ -49,6 +50,8 @@ export async function cultivate(itemId: string, characterId: string) {
   if (!item || !canCultivate(item, c)) throw new Error("Esse item não pode ser cultivado.");
   const block = cultivateBlock(item, c);
   if (block) throw new Error(block);
+  // Separar uma unidade de uma pilha cria um item novo na mochila: precisa de espaço.
+  if (item.quantity > 1) await assertRoom(characterId, { name: `${item.name}${FUNGAL_SUFFIX}` });
 
   if (!(await moveEnergy(c.id, c.energia_atual, -CULTIVATE_ENERGY)))
     throw new Error("A energia mudou em outra tela. Repetir a ação.");

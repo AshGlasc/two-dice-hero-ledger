@@ -1,4 +1,7 @@
+import { BaseButton } from "@/components/rpg/BaseDialog";
+import { InventorySpace } from "@/components/rpg/InventorySpace";
 import { ItemArt } from "@/components/rpg/ItemArt";
+import { assertRoom, overLimit } from "@/lib/inventory";
 import { ItemLore } from "@/components/rpg/ItemLore";
 import { loreBlocksUse, loreState } from "@/lib/item-lore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -376,7 +379,8 @@ export function BackpackSection({
     if (!transferItem || !transferTargetId) return;
     const target = characters?.find((c) => c.id === transferTargetId);
     try {
-      const { error } = await supabase
+      if (!isMaster) await assertRoom(transferTargetId, { name: transferItem.name });
+      const { data: moved, error } = await supabase
         .from("backpack_items")
         .update({
           character_id: transferTargetId,
@@ -384,8 +388,15 @@ export function BackpackSection({
           // Para quem recebe é novidade: o arquivo abre sozinho.
           ...(transferItem.document_id ? { document_seen: false } : {}),
         })
-        .eq("id", transferItem.id);
+        .eq("id", transferItem.id)
+        .eq("character_id", sheet.character.id)
+        .select("id");
       if (error) throw error;
+      if (!moved.length) throw new Error("A mochila mudou em outra tela.");
+      if (isMaster) {
+        const warning = await overLimit(transferTargetId);
+        if (warning) toast.warning(warning);
+      }
       await qc.invalidateQueries({ queryKey: sheetQueryKey(sheet.character.id) });
       await qc.invalidateQueries({ queryKey: sheetQueryKey(transferTargetId) });
       toast.success(`${transferItem.name} entregue para ${target?.name ?? "o aliado"}!`);
@@ -475,6 +486,11 @@ export function BackpackSection({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <InventorySpace sheet={sheet} />
+        <BaseButton />
+      </div>
+
       {/* Item novo só nasce pelas mãos do mestre. */}
       {isMaster && newItemForm}
 

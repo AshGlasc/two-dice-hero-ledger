@@ -48,6 +48,7 @@ import { ChestDialog } from "@/components/rpg/ChestDialog";
 import { NpcLootDialog } from "@/components/rpg/Loot";
 import { SceneBar } from "@/components/rpg/Scenes";
 import { giveCatalogItem } from "@/lib/give-item";
+import { assertRoom, warnOverLimit } from "@/lib/inventory";
 import {
   afterTry,
   causeOf,
@@ -2587,6 +2588,7 @@ function CombatPage() {
   const giveLoot = (npc: Combatant, entry: ChestEntry, characterId: string) =>
     moveLoot(npc, [entry], async () => {
       await deliverEntry(entry, characterId, catalogItems);
+      void warnOverLimit(characterId);
       const who = group.characters.find((x) => x.id === characterId)?.name ?? "Personagem";
       void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
       toast.success(`${npc.name} deu ${entryName(entry)} para ${who}.`);
@@ -2667,6 +2669,21 @@ function CombatPage() {
       }
       catalogItem = data ?? undefined;
     }
+    // Sem espaço o item fica no chão, antes de qualquer teste. A própria arma caída sempre volta.
+    const ownWeapon = group.weapons.some(
+      (w) => w.id === item.weapon_id && w.character_id === combatant.character_id,
+    );
+    if (!isMaster && !ownWeapon) {
+      try {
+        await assertRoom(combatant.character_id, {
+          name: catalogItem?.name ?? item.name,
+          weapon: !!item.weapon_id || catalogItem?.category === "weapon",
+        });
+      } catch (error) {
+        toast.error((error as Error).message);
+        return;
+      }
+    }
     if (item.collection_difficulty != null) {
       const skill = skillValueFor(
         group,
@@ -2739,6 +2756,7 @@ function CombatPage() {
       void qc.invalidateQueries({ queryKey: ["sheet", combatant.character_id] });
       if (previousOwnerId) void qc.invalidateQueries({ queryKey: ["sheet", previousOwnerId] });
       void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
+      if (isMaster) void warnOverLimit(combatant.character_id);
       toast.success(`${item.name} voltou para a mão principal de ${combatant.name}.`);
       void logCombatEvent(combatant, `${combatant.name} pegou ${item.name} do chão.`);
       return;
@@ -2769,6 +2787,7 @@ function CombatPage() {
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["battle_map_items"] });
     void qc.invalidateQueries({ queryKey: ["sheet", combatant.character_id] });
+    if (isMaster) void warnOverLimit(combatant.character_id);
     toast.success(`${item.name} foi para ${where === "weapon" ? "as armas" : "a mochila"}.`, {
       ...(catalogItem?.description ? { description: catalogItem.description } : {}),
     });
@@ -2873,6 +2892,18 @@ function CombatPage() {
     let where: Awaited<ReturnType<typeof deliverEntry>> = "backpack";
     try {
       for (const entry of entries) {
+        if (!isMaster && !entry.money) {
+          const known = catalogItems.find((x) => x.id === entry.catalog_item_id);
+          try {
+            await assertRoom(characterId, {
+              name: known?.name ?? entry.name,
+              weapon: known?.category === "weapon",
+            });
+          } catch (error) {
+            toast.error(`${entryName(entry)} ficou. ${(error as Error).message}`);
+            continue;
+          }
+        }
         // Primeiro tira do baú (só um jogador consegue), depois entrega.
         const taken = await changeChest(chestId, (list) =>
           list.some((x) => x.uid === entry.uid) ? removeChestEntry(list, entry.uid) : null,
@@ -2899,6 +2930,7 @@ function CombatPage() {
       toast.error(`Não foi possível pegar o item: ${(error as Error).message}`);
     }
     if (got.length === 0) return;
+    if (isMaster) void warnOverLimit(characterId);
     void qc.invalidateQueries({ queryKey: ["group"] });
     void qc.invalidateQueries({ queryKey: ["sheet", characterId] });
     const place = { money: "a carteira", weapon: "as armas", backpack: "a mochila" }[where];

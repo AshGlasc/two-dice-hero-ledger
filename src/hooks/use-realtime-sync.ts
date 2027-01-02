@@ -176,6 +176,7 @@ export function useRealtimeSync() {
       regional_map_pins: () => queue(["regional_map_pins"]),
       dilemmas: () => queue(["dilemmas"]),
       dilemma_votes: () => queue(["dilemma_votes"]),
+      group_base: () => queue(["group_base"]),
     };
 
     const reconnectQueries: Record<string, unknown[][]> = {
@@ -206,6 +207,7 @@ export function useRealtimeSync() {
       regional_map_pins: [["regional_map_pins"]],
       dilemmas: [["dilemmas"]],
       dilemma_votes: [["dilemma_votes"]],
+      group_base: [["group_base"]],
     };
 
     const suffix = Math.random().toString(36).slice(2);

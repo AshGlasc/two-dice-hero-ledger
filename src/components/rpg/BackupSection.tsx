@@ -13,7 +13,7 @@ const TABLES = [
   "combatants", "combat_state",
   "combat_events", "rolls", "phone_contacts", "messages", "phone_clues",
   "phone_gallery", "sanity_whispers", "whisper_presets",
-  "dilemmas", "dilemma_votes",
+  "dilemmas", "dilemma_votes", "group_base",
 ] as const;
 
 type Table = (typeof TABLES)[number];

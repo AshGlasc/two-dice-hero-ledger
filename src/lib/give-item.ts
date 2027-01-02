@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isScrapName } from "@/lib/base";
 import { rollTaint } from "@/lib/infection";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -43,7 +44,8 @@ export async function giveCatalogItem(item: CatalogItemRow, characterId: string)
   // Consumível repetido junta na mesma linha da mochila em vez de encher a lista.
   // Item que pode vir contaminado nunca junta: cada unidade tem a própria sorte.
   const risky = (item.taint_chance ?? 0) > 0;
-  if (item.category === "consumable" && !item.document_id && !risky) {
+  const stacks = item.category === "consumable" || isScrapName(item.name);
+  if (stacks && !item.document_id && !risky) {
     const { data: same } = await supabase
       .from("backpack_items")
       .select("*")

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { baseQuery } from "@/lib/base-actions";
 import { ChevronDown, Dices, MessageSquare, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,6 +64,7 @@ export function SkillsSection({
   const [openSkill, setOpenSkill] = useState<string | null>(null);
   const [rolls, setRolls] = useState<LoggedRoll[]>([]);
   const { data: appSettings } = useQuery(appSettingsQuery);
+  const { data: base } = useQuery(baseQuery);
   const { isMaster } = useMasterAuth();
   const eye = useEyeLevel();
   const { holding, tap } = useOneTap();
@@ -462,7 +464,9 @@ export function SkillsSection({
           <p className="mb-4 text-xs text-muted-foreground">
             {isMaster
               ? "Estado do membro: amarelo = ferido, vermelho = grave."
-              : "Golpes fortes ferem a parte atingida. Curativo e Descanso da Cena melhoram um nível."}
+              : `Golpes fortes ferem a parte atingida. Curativo e Descanso da Cena melhoram um nível.${
+                  base ? " Na Base, um Médico também." : ""
+                }`}
           </p>
           <BodyMap characterId={character.id} body={sheet.body} readOnly={!isMaster} />
         </div>

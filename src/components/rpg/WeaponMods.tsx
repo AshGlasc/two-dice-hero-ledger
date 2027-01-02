@@ -22,6 +22,7 @@ import {
   type CharacterSheet,
   type Weapon,
 } from "@/lib/rpg-queries";
+import { useMasterAuth } from "@/context/MasterAuthContext";
 import { isFungusFree } from "@/lib/infection";
 import { hasPerk, hiddenByLevel } from "@/lib/fungus-tree";
 import { graftMod, installMod, removeMod } from "@/lib/weapon-mod-actions";
@@ -87,6 +88,7 @@ export function WeaponModSlots({
   owner: Character;
 }) {
   const { busy, run } = useModAction(weapon.character_id);
+  const { isMaster } = useMasterAuth();
   if (!hasMods(weapon)) return null;
   const mods = modsOf(weapon);
   const pieces = backpack.flatMap((item) => {
@@ -131,7 +133,7 @@ export function WeaponModSlots({
                   const graft = isGraft(mod.key);
                   if (graft && !confirm(`Fora da arma, ${mod.name} morre. Arrancar?`)) return;
                   void run(async () => {
-                    await removeMod(weapon.id, mod.key);
+                    await removeMod(weapon.id, mod.key, isMaster);
                     return graft ? `${mod.name} secou.` : `${mod.name} voltou para a mochila.`;
                   });
                 }}

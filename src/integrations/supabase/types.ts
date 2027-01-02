@@ -476,6 +476,7 @@ export type Database = {
           auth_user_id: string | null
           avatar_url: string
           companion_id: string | null
+          classes: string[]
           concept: string
           conforto: string | null
           created_at: string
@@ -489,6 +490,7 @@ export type Database = {
           hunger_state: string | null
           id: string
           infection: number
+          inventory_size: number
           intelecto: number
           level: number
           marks: number
@@ -516,6 +518,7 @@ export type Database = {
           auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null
+          classes?: string[]
           concept?: string
           conforto?: string | null
           created_at?: string
@@ -529,6 +532,7 @@ export type Database = {
           hunger_state?: string | null
           id?: string
           infection?: number
+          inventory_size?: number
           intelecto?: number
           level?: number
           marks?: number
@@ -555,6 +559,7 @@ export type Database = {
           auth_user_id?: string | null
           avatar_url?: string
           companion_id?: string | null
+          classes?: string[]
           concept?: string
           conforto?: string | null
           created_at?: string
@@ -568,6 +573,7 @@ export type Database = {
           hunger_state?: string | null
           id?: string
           infection?: number
+          inventory_size?: number
           intelecto?: number
           level?: number
           marks?: number
@@ -926,6 +932,36 @@ export type Database = {
           content?: string
           id?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      group_base: {
+        Row: {
+          healed: NonNullable<Json>
+          id: number
+          log: NonNullable<Json>
+          money: number
+          stash: NonNullable<Json>
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          healed?: NonNullable<Json>
+          id?: number
+          log?: NonNullable<Json>
+          money?: number
+          stash?: NonNullable<Json>
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          healed?: NonNullable<Json>
+          id?: number
+          log?: NonNullable<Json>
+          money?: number
+          stash?: NonNullable<Json>
+          updated_at?: string
+          version?: number
         }
         Relationships: []
       }
