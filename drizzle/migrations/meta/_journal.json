@@ -365,6 +365,13 @@
       "when": 1798660000000,
       "tag": "0051_group_base",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798660100000,
+      "tag": "0052_story_tools",
+      "breakpoints": true
     }
   ]
 }

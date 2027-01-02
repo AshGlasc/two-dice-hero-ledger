@@ -6,6 +6,7 @@ import { usePlayerCharacterId } from "@/lib/player-character";
 import { ALL_SKILLS, type AttributeKey } from "@/lib/skills";
 import { SKILL_ICONS } from "@/lib/attribute-theme";
 import { NETWORK_KEY } from "@/lib/fungus-tree-actions";
+import { instinctSkillName, isInstinct } from "@/lib/instinct";
 import { Button } from "@/components/ui/button";
 
 export type SkillWhisper = {
@@ -130,7 +131,11 @@ const ATTRIBUTE_METAS: Record<
   },
 };
 
-/** Hora do último pensamento da rede já lido neste aparelho. */
+/** Pensamento da rede e instinto não se perdem: aparecem ao abrir o app. */
+const persisted = (w: { skill_key?: string | null; skill_name?: string | null }) =>
+  w.skill_key === NETWORK_KEY || isInstinct(w.skill_name);
+
+/** Hora do último pensamento guardado já lido neste aparelho. */
 const SEEN_KEY = "rede_lida_";
 
 export function SkillWhisperOverlay() {
@@ -199,41 +204,55 @@ export function SkillWhisperOverlay() {
     };
   }, [activeCharacterId]);
 
-  // Pensamento da rede que chegou com o app fechado aparece ao abrir.
+  // Pensamento da rede e instinto que chegaram com o app fechado (ou com a tela apagada) aparecem na volta.
   useEffect(() => {
     if (!activeCharacterId) return;
     let live = true;
     newestRead.current = "";
-    const since = localStorage.getItem(SEEN_KEY + activeCharacterId);
-    void supabase
-      .from("sanity_whispers")
-      .select("*")
-      .eq("character_id", activeCharacterId)
-      .eq("skill_key", NETWORK_KEY)
-      .gt("created_at", since ?? new Date(Date.now() - 86_400_000).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(10)
-      .then(({ data, error }) => {
-        if (error) console.error("Não foi possível buscar os pensamentos da rede.", error);
-        if (!live || !data) return;
-        setWhispers((prev) => [
-          ...prev,
-          ...data.filter((row) => !prev.some((w) => w.id === row.id)),
-        ]);
-      });
+    const load = () => {
+      const since = localStorage.getItem(SEEN_KEY + activeCharacterId);
+      void supabase
+        .from("sanity_whispers")
+        .select("*")
+        .eq("character_id", activeCharacterId)
+        .gt("created_at", since ?? new Date(Date.now() - 86_400_000).toISOString())
+        .order("created_at", { ascending: false })
+        .limit(30)
+        .then(({ data, error }) => {
+          if (error) console.error("Não foi possível buscar os pensamentos guardados.", error);
+          if (!live || !data) return;
+          setWhispers((prev) => [
+            ...prev,
+            ...data.filter(
+              (row) =>
+                persisted(row) &&
+                !dismissed.current.has(row.id) &&
+                !prev.some((w) => w.id === row.id),
+            ),
+          ]);
+        });
+    };
+    load();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [activeCharacterId]);
 
-  /** Só conta como lido quando não sobra pensamento da rede na tela: nenhum antigo se perde. */
+  const dismissed = useRef(new Set<string>());
+  /** Só conta como lido quando não sobra pensamento guardado na tela: nenhum antigo se perde. */
   const newestRead = useRef("");
   const markSeen = (seen: SkillWhisper[], left: SkillWhisper[]) => {
-    for (const w of seen)
-      if (w.skill_key === NETWORK_KEY && w.created_at > newestRead.current)
-        newestRead.current = w.created_at;
+    for (const w of seen) {
+      dismissed.current.add(w.id);
+      if (persisted(w) && w.created_at > newestRead.current) newestRead.current = w.created_at;
+    }
     if (!activeCharacterId || !newestRead.current) return;
-    if (left.some((w) => w.skill_key === NETWORK_KEY)) return;
+    if (left.some(persisted)) return;
     localStorage.setItem(SEEN_KEY + activeCharacterId, newestRead.current);
   };
 
@@ -271,7 +290,8 @@ export function SkillWhisperOverlay() {
   const attributeKey: AttributeKey | "default" = matchedSkill?.attribute ?? "default";
   const meta = ATTRIBUTE_METAS[attributeKey] ?? ATTRIBUTE_METAS.default;
   const portraitUrl = current.skill_key ? SKILL_ICONS[current.skill_key] : undefined;
-  const displayName = current.skill_name || matchedSkill?.name || "Voz Interior";
+  const displayName = instinctSkillName(current.skill_name) || matchedSkill?.name || "Voz Interior";
+  const fromInstinct = isInstinct(current.skill_name);
   const IconComponent = meta.icon;
   const fromNetwork = current.skill_key === NETWORK_KEY;
 
@@ -298,7 +318,11 @@ export function SkillWhisperOverlay() {
               <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
             </span>
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              {fromNetwork ? "Rede de Esporos" : "Sussurro do Inconsciente"}
+              {fromNetwork
+                ? "Rede de Esporos"
+                : fromInstinct
+                  ? "Instinto"
+                  : "Sussurro do Inconsciente"}
             </span>
           </div>
 

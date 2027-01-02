@@ -21,6 +21,9 @@ export type Scene = {
   notes: string;
   headline: string;
   news: string;
+  /** Mensagem que chega na Linha de todos quando a cena é montada. */
+  phone_from: string;
+  phone_text: string;
   npcs: SceneNpc[];
   dilemmas: SceneDilemma[];
   tile_notes: Data;
@@ -31,6 +34,8 @@ export const EMPTY_SCENE: Scene = {
   notes: "",
   headline: "",
   news: "",
+  phone_from: "",
+  phone_text: "",
   npcs: [],
   dilemmas: [],
   tile_notes: {},
@@ -52,6 +57,8 @@ export function parseScene(raw: unknown): Scene {
     notes: text(s["notes"]),
     headline: text(s["headline"]),
     news: text(s["news"]),
+    phone_from: text(s["phone_from"]),
+    phone_text: text(s["phone_text"]),
     npcs: list(s["npcs"]).flatMap((n) =>
       text(n["monster_id"])
         ? [
@@ -252,6 +259,58 @@ export async function announceScene(name: string, text: string, background: stri
   }
 }
 
+/**
+ * Entrega a mensagem da cena a todos, pelo contato com o nome do remetente. Montar de novo não repete
+ * a mensagem se ela ainda é a última desse contato para a mesa. Nunca lança: a cena já entrou.
+ */
+export async function sendScenePhone(scene: Pick<Scene, "phone_from" | "phone_text">) {
+  const from = scene.phone_from.trim();
+  const body = scene.phone_text.trim();
+  if (!from || !body) return "none";
+  try {
+    const found = await supabase
+      .from("phone_contacts")
+      .select("id")
+      .eq("name", from)
+      .is("target_character_id", null)
+      .limit(1);
+    if (found.error) throw found.error;
+    let contact = found.data[0]?.id;
+    if (!contact) {
+      const made = await supabase
+        .from("phone_contacts")
+        .insert({ name: from })
+        .select("id")
+        .single();
+      if (made.error) throw made.error;
+      contact = made.data.id;
+    }
+    const last = await supabase
+      .from("messages")
+      .select("body")
+      .eq("contact_id", contact)
+      .is("from_character_id", null)
+      .is("to_character_id", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (last.error) throw last.error;
+    if (last.data[0]?.body === body) return "repeated";
+    const { error } = await supabase.from("messages").insert({
+      from_character_id: null,
+      from_name: from,
+      to_character_id: null,
+      contact_id: contact,
+      kind: "text",
+      body,
+    });
+    if (error) throw error;
+    return "sent";
+  } catch (error) {
+    console.warn("A mensagem da cena não foi enviada.", error);
+    return "failed";
+  }
+}
+
 /** Monta a cena no banco de uma vez só: ou troca tudo, ou nada muda na mesa. */
 export async function mountScene(layout: MapLayout) {
   const scene = parseScene(layout.scene);
@@ -318,8 +377,10 @@ export async function mountScene(layout: MapLayout) {
     );
   }
   await announceScene(layout.name, scene.read, layout.background_url);
+  const phone = await sendScenePhone(scene);
   return {
     map,
+    phone,
     missing: plan.missing,
     friends: scene.npcs.filter((n) => friends.has(n.monster_id)).map((n) => n.name),
     outside: [

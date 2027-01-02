@@ -13,7 +13,7 @@ const TABLES = [
   "combatants", "combat_state",
   "combat_events", "rolls", "phone_contacts", "messages", "phone_clues",
   "phone_gallery", "sanity_whispers", "whisper_presets",
-  "dilemmas", "dilemma_votes", "group_base",
+  "dilemmas", "dilemma_votes", "group_base", "character_secrets",
 ] as const;
 
 type Table = (typeof TABLES)[number];
@@ -30,6 +30,7 @@ const CONFLICT_KEY: Partial<Record<Table, string>> = {
   body_parts: "character_id,part_key",
   dilemma_votes: "dilemma_id,character_id",
   map_clue_finds: "clue_id,character_id",
+  character_secrets: "character_id",
 };
 
 const PAGE = 1000;

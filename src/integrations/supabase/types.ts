@@ -17,6 +17,7 @@ export type Database = {
       app_settings: {
         Row: {
           audio_settings: NonNullable<Json>
+          danger_clock: Json | null
           difficulty_modifiers: NonNullable<Json>
           discord_webhook: string
           eye_level: number
@@ -30,6 +31,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           audio_settings?: NonNullable<Json>
+          danger_clock?: Json | null
           difficulty_modifiers?: NonNullable<Json>
           discord_webhook?: string
           eye_level?: number
@@ -42,6 +44,7 @@ export type Database = {
         }
         Update: {
           audio_settings?: NonNullable<Json>
+          danger_clock?: Json | null
           difficulty_modifiers?: NonNullable<Json>
           discord_webhook?: string
           eye_level?: number
@@ -436,6 +439,39 @@ export type Database = {
           pin_salt?: string
         }
         Relationships: []
+      }
+      character_secrets: {
+        Row: {
+          id: string
+          character_id: string
+          body: string
+          done: boolean
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          character_id: string
+          body?: string
+          done?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          character_id?: string
+          body?: string
+          done?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "character_secrets_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: true
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       character_skills: {
         Row: {

@@ -47,6 +47,7 @@ import { isSilentRoll } from "@/lib/silent-roll";
 import { ChestDialog } from "@/components/rpg/ChestDialog";
 import { NpcLootDialog } from "@/components/rpg/Loot";
 import { SceneBar } from "@/components/rpg/Scenes";
+import { DangerClock } from "@/components/rpg/DangerClock";
 import { giveCatalogItem } from "@/lib/give-item";
 import { assertRoom, warnOverLimit } from "@/lib/inventory";
 import {
@@ -3371,6 +3372,7 @@ function CombatPage() {
         </div>
       </header>}
       {isMaster && <MasterEye />}
+      <DangerClock isMaster={isMaster} />
 
       <div
         className={cn(

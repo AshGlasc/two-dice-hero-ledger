@@ -18,6 +18,7 @@ import { InlineField } from "@/components/rpg/InlineField";
 import { MoneyField } from "@/components/rpg/MoneyField";
 import { InfectionLine } from "@/components/rpg/Infection";
 import { SanityLine, ScarList } from "@/components/rpg/Sanity";
+import { SheetSecret } from "@/components/rpg/Secret";
 import { SkillsSection } from "@/components/rpg/SkillsSection";
 import { Stepper } from "@/components/rpg/Stepper";
 import { WeaponsSection } from "@/components/rpg/WeaponsSection";
@@ -426,6 +427,8 @@ function CharacterPage() {
         }
       />
       </div>
+
+      {!backpackView && <SheetSecret characterId={id} />}
 
       <Tabs
         value={tab}

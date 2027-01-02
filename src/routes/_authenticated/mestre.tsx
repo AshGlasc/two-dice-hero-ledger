@@ -40,6 +40,9 @@ import { MasterSides } from "@/components/rpg/Sides";
 import { MasterFungus } from "@/components/rpg/WeaponMods";
 import { MasterInfection } from "@/components/rpg/Infection";
 import { MasterSanity } from "@/components/rpg/Sanity";
+import { InstinctButton } from "@/components/rpg/Instinct";
+import { MasterSecret } from "@/components/rpg/Secret";
+import { DangerClock } from "@/components/rpg/DangerClock";
 import { SendWhisperDialog } from "@/components/rpg/SendWhisperDialog";
 import { InlineField } from "@/components/rpg/InlineField";
 import { MasterLockScreen } from "@/components/rpg/MasterLockScreen";
@@ -310,6 +313,8 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
         className="space-y-6"
       >
         <MasterEye />
+        <InstinctButton group={group} />
+        <DangerClock isMaster canCreate />
         <Scenes />
         <DilemmaSection characters={group.characters} />
         {/* Controle de Áudio, Clima e Trilhas da Mesa */}
@@ -1270,10 +1275,11 @@ function PartyOverview({ group }: { group: GroupData }) {
               </div>
 
               <CharacterStatusLine character={c} body={group.body} />
+              <div className="mt-2 flex gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className="mt-2 min-h-11 w-full"
+                className="min-h-11 flex-1"
                 aria-expanded={open}
                 aria-controls={`gm-card-${c.id}`}
                 onClick={() =>
@@ -1283,6 +1289,8 @@ function PartyOverview({ group }: { group: GroupData }) {
                 <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
                 {open ? "Fechar detalhes" : "Abrir detalhes"}
               </Button>
+              <InstinctButton group={group} characterId={c.id} />
+              </div>
 
               <div id={`gm-card-${c.id}`} hidden={!open} className="mt-3">
               {/* Vício & Conforto & Sobrevivência */}
@@ -1311,6 +1319,7 @@ function PartyOverview({ group }: { group: GroupData }) {
                 </div>
               </div>
 
+              <MasterSecret characterId={c.id} />
               <MasterSanity character={c} />
               <MasterInfection character={c} />
               <BodyMap characterId={c.id} body={group.body} compact />

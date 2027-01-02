@@ -101,12 +101,17 @@ function useMountScene(onMounted?: () => void) {
     // Na mesma fila dos salvamentos do mapa: um desenho atrasado não cai por cima da cena.
     scope: { id: "battle_map" },
     mutationFn: mountScene,
-    onSuccess: ({ map, missing, friends, outside }, layout) => {
+    onSuccess: ({ map, missing, friends, outside, phone }, layout) => {
       mapSavedElsewhere(qc, map);
       toast.success(`Cena "${layout.name}" montada.`);
       if (missing.length) toast.warning(`Fora do Bestiário, sem entrar: ${missing.join(", ")}.`);
       if (friends.length) toast(`Já acompanha um personagem: ${friends.join(", ")}.`);
       if (outside.length) toast.warning(`Sem lugar livre no mapa: ${outside.join(", ")}.`);
+      if (phone === "sent") toast.success("Mensagem entregue na Linha.");
+      if (phone === "failed") toast.warning("A mensagem da cena não chegou na Linha.");
+      if (phone === "repeated") toast("A mensagem já está na Linha: não foi repetida.");
+      void qc.invalidateQueries({ queryKey: ["messages"] });
+      void qc.invalidateQueries({ queryKey: ["phone_contacts"] });
       onMounted?.();
     },
     onError: (cause: Error) => toast.error(cause.message),
@@ -125,9 +130,14 @@ function useMountScene(onMounted?: () => void) {
       toast.error("Não foi possível ler a mesa.");
       return;
     }
+    const scene = parseScene(layout.scene);
+    const phone =
+      scene.phone_from && scene.phone_text
+        ? ` A mensagem de ${scene.phone_from} chega a todos na Linha.`
+        : "";
     if (
       confirm(
-        `Montar "${layout.name}"? Saem o mapa, os itens no chão, os post-its, os pontos de investigação e os NPCs de agora. Personagens, companheiros e armas caídas ficam.${lootWarning(data.filter(leavesScene))}`,
+        `Montar "${layout.name}"? Saem o mapa, os itens no chão, os post-its, os pontos de investigação e os NPCs de agora. Personagens, companheiros e armas caídas ficam.${phone}${lootWarning(data.filter(leavesScene))}`,
       )
     )
       run.mutate(layout);
@@ -379,6 +389,11 @@ function SceneCard({ layout, onEdit }: { layout: MapLayout; onEdit: () => void }
             ))}
           </ol>
         )}
+        {scene.phone_from && scene.phone_text && (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            Linha, de {scene.phone_from}: {scene.phone_text}
+          </p>
+        )}
         {scene.npcs.length > 0 && (
           <p className="max-w-prose text-sm text-muted-foreground">
             Elenco: {scene.npcs.map((n) => n.name).join(", ")}.
@@ -443,7 +458,7 @@ function SceneEditor({ layout, onClose }: { layout: MapLayout | null; onClose: (
     })),
   ];
 
-  const text = (key: "read" | "notes" | "headline" | "news") => ({
+  const text = (key: "read" | "notes" | "headline" | "news" | "phone_from" | "phone_text") => ({
     value: form[key],
     onChange: (e: { target: { value: string } }) =>
       setForm((f) => ({ ...f, [key]: e.target.value })),
@@ -491,12 +506,18 @@ function SceneEditor({ layout, onClose }: { layout: MapLayout | null; onClose: (
       toast.error("Falta a manchete da notícia.");
       return;
     }
+    if (!form.phone_from.trim() !== !form.phone_text.trim()) {
+      toast.error("A mensagem da Linha pede remetente e texto.");
+      return;
+    }
     setBusy(true);
     try {
       const part = await mapPart();
       const scene: Scene = {
         ...form,
         headline: form.headline.trim(),
+        phone_from: form.phone_from.trim(),
+        phone_text: form.phone_text.trim(),
         npcs: castIds.flatMap((id) => {
           const here = (part?.npcs ?? old.npcs).filter((n) => n.monster_id === id);
           if (here.length) return here;
@@ -634,6 +655,19 @@ function SceneEditor({ layout, onClose }: { layout: MapLayout | null; onClose: (
           <Field label="Roteiro do mestre" hint="Um passo por linha.">
             <Textarea rows={4} {...text("notes")} />
           </Field>
+          <details open={!!old.phone_text}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+              Mensagem na Linha (opcional)
+            </summary>
+            <div className="space-y-3 pt-1">
+              <Field label="Remetente">
+                <Input maxLength={60} placeholder="Ex.: Mang Asep" {...text("phone_from")} />
+              </Field>
+              <Field label="Mensagem" hint="Chega a todos quando a cena é montada.">
+                <Textarea rows={3} maxLength={600} {...text("phone_text")} />
+              </Field>
+            </div>
+          </details>
           <details open={!!old.headline}>
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
               Notícia no Kabar (opcional)
