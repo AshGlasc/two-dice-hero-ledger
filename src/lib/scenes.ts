@@ -377,6 +377,9 @@ export async function mountScene(layout: MapLayout) {
     );
   }
   await announceScene(layout.name, scene.read, layout.background_url);
+  void import("@/lib/discord-webhook")
+    .then((d) => d.postSceneStartToDiscord(layout.name, scene.read))
+    .catch((error: unknown) => console.error("Discord:", error));
   const phone = await sendScenePhone(scene);
   return {
     map,

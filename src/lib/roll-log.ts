@@ -38,6 +38,8 @@ export async function logRolls(
     masterBonus?: number;
     /** Perícia testada: duplo 1 em Psique abala a sanidade. */
     skillKey?: string;
+    /** Perícia usada num teste que não pode custar sanidade: conta só para o XP. */
+    usedSkill?: string;
   }[],
 ) {
   if (entries.length === 0) return;
@@ -74,10 +76,7 @@ export async function logRolls(
       ...(e.masterBonus !== undefined ? { masterBonus: e.masterBonus } : {}),
     });
   }
-  const insert = supabase
-    .from("rolls")
-    .insert(
-      entries.map((e) => {
+  const rows = entries.map((e) => {
         const displayLabel =
           e.masterBonus && e.result.difficulty !== null && !e.label.includes("Mestre")
             ? `${e.label} (Dificuldade ${e.result.difficulty} [${e.masterBonus > 0 ? `+${e.masterBonus}` : e.masterBonus} Mestre])`
@@ -94,11 +93,18 @@ export async function logRolls(
           difficulty: e.result.difficulty,
           outcome: e.result.outcome,
           hidden,
+          skill_key: e.skillKey ?? e.usedSkill ?? null,
         };
-      }),
-    );
+      });
   // Oculta: o jogador não pode ler de volta, e pedir a leitura faria o banco recusar a gravação.
-  const { data, error } = await (hidden ? insert : insert.select("*"));
+  const save = async (list: Omit<(typeof rows)[number], "skill_key">[]) => {
+    const insert = supabase.from("rolls").insert(list);
+    return hidden ? await insert : await insert.select("*");
+  };
+  let { data, error } = await save(rows);
+  // Sem a migração 0053 a coluna da perícia não existe.
+  if (error?.code === "PGRST204")
+    ({ data, error } = await save(rows.map(({ skill_key: _, ...row }) => row)));
   if (error) {
     console.error(error);
     return;

@@ -186,6 +186,17 @@ function MonsterPage() {
       {open && hasNature(m) && (
         <section className="space-y-3 rounded-lg border border-border bg-card p-5 shadow-paint">
           <h2 className="text-xl font-bold uppercase">Tipo e traços: {natureName(m)}</h2>
+          {"boss" in m && (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-5"
+                checked={m.boss}
+                onChange={(e) => save({ boss: e.target.checked })}
+              />
+              Chefe (XP maior ao cair)
+            </label>
+          )}
           {isMaster ? (
             <>
               <MonsterNaturePicker

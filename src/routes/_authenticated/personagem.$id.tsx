@@ -1,3 +1,4 @@
+import { XpBar } from "@/components/rpg/XpBar";
 import { ClassTags } from "@/components/rpg/ClassTags";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
@@ -301,6 +302,7 @@ function CharacterPage() {
             </>
           )}
         </div>
+        <XpBar level={character.level} xp={character.xp} />
         <button
           type="button"
           className="mt-3 flex min-h-11 items-center gap-2 px-1 font-semibold text-muted-foreground hover:text-foreground print:hidden"

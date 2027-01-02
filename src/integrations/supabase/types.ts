@@ -440,6 +440,56 @@ export type Database = {
         }
         Relationships: []
       }
+      scene_closes: {
+        Row: {
+          id: number
+          rows: Json
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          rows?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          rows?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      xp_events: {
+        Row: {
+          id: string
+          character_id: string
+          kind: string
+          ref: string
+          label: string
+          closed_scene: number | null
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          character_id: string
+          kind: string
+          ref: string
+          label?: string
+          closed_scene?: number | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          character_id?: string
+          kind?: string
+          ref?: string
+          label?: string
+          closed_scene?: number | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       character_secrets: {
         Row: {
           id: string
@@ -508,6 +558,7 @@ export type Database = {
       }
       characters: {
         Row: {
+          xp: number
           known_items: Json
           auth_user_id: string | null
           avatar_url: string
@@ -550,6 +601,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          xp?: number
           known_items?: Json
           auth_user_id?: string | null
           avatar_url?: string
@@ -591,6 +643,7 @@ export type Database = {
           vicio?: string | null
         }
         Update: {
+          xp?: number
           known_items?: Json
           auth_user_id?: string | null
           avatar_url?: string
@@ -1141,6 +1194,7 @@ export type Database = {
       }
       monsters: {
         Row: {
+          boss: boolean
           abilities: string
           armor_arms: number
           armor_head: number
@@ -1172,6 +1226,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          boss?: boolean
           abilities?: string
           armor_arms?: number
           armor_head?: number
@@ -1202,6 +1257,7 @@ export type Database = {
           traits?: string[]
         }
         Update: {
+          boss?: boolean
           abilities?: string
           armor_arms?: number
           armor_head?: number
@@ -1421,6 +1477,7 @@ export type Database = {
       }
       rolls: {
         Row: {
+          skill_key: string | null
           character_id: string | null
           character_name: string
           created_at: string
@@ -1436,6 +1493,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          skill_key?: string | null
           character_id?: string | null
           character_name?: string
           created_at?: string
@@ -1450,6 +1508,7 @@ export type Database = {
           total: number
         }
         Update: {
+          skill_key?: string | null
           character_id?: string | null
           character_name?: string
           created_at?: string
@@ -1624,6 +1683,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      close_scene: {
+        Args: {
+          _scene: number
+          _events: string[]
+          _rows: Json
+          _level_base: number
+          _level_step: number
+          _points: number
+        }
+        Returns: undefined
+      }
+      note_scene_action: {
+        Args: { _character: string; _ref: string; _label: string }
+        Returns: undefined
+      }
       add_side: {
         Args: { _delta: number; _side: string; _sides: Json }
         Returns: Json

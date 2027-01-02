@@ -196,6 +196,7 @@ import { getPlayerCharacterId } from "@/lib/player-character";
 import { postCombatStartToDiscord } from "@/lib/discord-webhook";
 import { updateChest } from "@/lib/chest";
 import { logRolls } from "@/lib/roll-log";
+import { noteSceneAction } from "@/lib/xp-actions";
 import {
   defaultMonsterBodyParts,
   monsterBodyTargetOptions,
@@ -1269,6 +1270,7 @@ function CombatPage() {
           characterId: character.id,
           characterName: character.name,
           label: `Presença Perturbadora: ${presenceSkill === "vigor" ? "Vigor" : "Compostura"} (CD ${dc})`,
+          usedSkill: presenceSkill,
           result: roll,
         },
       ]);
@@ -2063,6 +2065,7 @@ function CombatPage() {
         if (!saved) return;
       }
       toast.success(resultLabel);
+      noteSceneAction(attacker.character_id, `convencer:${target.id}`, `Convencer ${targetName}`);
     } else {
       toast(`${resultLabel} Ação e energia consumidas.`);
     }
@@ -2170,6 +2173,12 @@ function CombatPage() {
       : `\n\nAinda no chão: ${names.map((x) => x.name).join(", ")}. Fora da cena, o prazo acaba sem morte e sem sequela.`;
   };
 
+  /** Levantar outra pessoa é ação marcante; resistir sozinho no chão não. */
+  const noteRescue = (helper: Combatant, fallen: Combatant) => {
+    if (helper.character_id && helper.id !== fallen.id)
+      noteSceneAction(helper.character_id, `socorro:${fallen.id}`, `Socorrer ${fallen.name}`);
+  };
+
   /** Um socorro por vez: toque duplo não gasta dois itens nem rola duas vezes. */
   const rescuing = useRef(false);
   const rescue = async (
@@ -2199,6 +2208,7 @@ function CombatPage() {
           if (!raised) await refundUnit(item);
         }
         if (!raised) return;
+        noteRescue(helper, fallen);
         if (fallen.character_id) {
           const text = await applyFungalItem(
             item,
@@ -2232,6 +2242,7 @@ function CombatPage() {
         ]);
         if (r.outcome === "success" || r.outcome === "critical-success") {
           if (!(await raiseFallen(fallen, downed, 1))) return;
+          noteRescue(helper, fallen);
         } else {
           const next = afterTry(downed, state.round, r.outcome === "critical-failure");
           if (!(await changeFallen(fallen.id, { downed: next }))) return;

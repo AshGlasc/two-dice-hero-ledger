@@ -16,6 +16,8 @@ import { MasterAuthProvider } from "@/context/MasterAuthContext";
 import { SilentRollToggle } from "@/components/rpg/SilentRollToggle";
 import { RollBurst } from "@/components/rpg/RollBurst";
 import { SceneReveal } from "@/components/rpg/SceneReveal";
+import { XpCelebration } from "@/components/rpg/XpCelebration";
+import { FallWatcher } from "@/components/rpg/FallWatcher";
 import { DilemmaOverlay } from "@/components/rpg/DilemmaOverlay";
 import { DocumentOverlay } from "@/components/rpg/ItemDocument";
 import { SkillWhisperOverlay } from "@/components/rpg/SkillWhisperOverlay";
@@ -166,6 +168,8 @@ function RootComponent() {
         {!isAuthPage && (
           <>
             <SceneReveal />
+            <XpCelebration />
+            <FallWatcher />
             <RollBurst />
             <SkillWhisperOverlay />
             <DocumentOverlay />

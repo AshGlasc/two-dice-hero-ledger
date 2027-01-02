@@ -155,3 +155,36 @@ export async function postCombatStartToDiscord(
     },
   ]);
 }
+
+async function postNotice(title: string, description: string, color: number) {
+  if (!(await loadDiscordWebhookUrl())) return;
+  await postWebhook([
+    {
+      title: title.slice(0, 250),
+      ...(description ? { description: description.slice(0, 4000) } : {}),
+      color,
+      timestamp: new Date().toISOString(),
+    },
+  ]);
+}
+
+/** Cena montada: só o nome e a narração que os jogadores também veem. */
+export const postSceneStartToDiscord = (name: string, text: string) =>
+  postNotice(`🎬 ${name}`, text, 0x8a6d3b);
+
+export const postFallToDiscord = (name: string) =>
+  postNotice(`🩸 ${name} caiu`, "Sem socorro a tempo, não levanta.", 0xcc4455);
+
+export const postSceneEndToDiscord = (
+  rows: { name: string; xp: number; level_from: number; level_to: number }[],
+) =>
+  postNotice(
+    "🏁 Fim da cena",
+    rows
+      .map(
+        (r) =>
+          `**${r.name}** +${r.xp} XP${r.level_to > r.level_from ? ` — subiu para o nível ${r.level_to}!` : ""}`,
+      )
+      .join("\n"),
+    0xd49b34,
+  );

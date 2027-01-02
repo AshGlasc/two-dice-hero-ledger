@@ -24,6 +24,7 @@ import { MasterAudioSection } from "@/components/rpg/MasterAudioSection";
 import { BackupSection } from "@/components/rpg/BackupSection";
 import { BaseButton } from "@/components/rpg/BaseDialog";
 import { partyRest } from "@/lib/party-rest";
+import { CloseSceneButton } from "@/components/rpg/CloseScene";
 import { Scenes } from "@/components/rpg/Scenes";
 import { NpcGenerator } from "@/components/rpg/NpcGenerator";
 import { MasterEye } from "@/components/rpg/Eye";
@@ -312,6 +313,7 @@ function GmPageContent({ onLock }: { onLock: () => void }) {
         hidden={tab !== "cena"}
         className="space-y-6"
       >
+        <CloseSceneButton group={group} />
         <MasterEye />
         <InstinctButton group={group} />
         <DangerClock isMaster canCreate />
@@ -586,8 +588,8 @@ function DiscordWebhookSettings() {
         <p className="label-caps text-primary">Integração opcional</p>
         <h2 className="font-display text-xl font-bold uppercase">Webhook do Discord</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Envia rolagens públicas e início de combate. Rolagens ocultas nunca são enviadas. O
-          endereço fica salvo somente neste navegador.
+          Envia rolagens públicas, início de cena e de combate, quedas e fim de cena. Rolagens
+          ocultas nunca são enviadas.
         </p>
       </div>
       <form
