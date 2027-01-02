@@ -6,8 +6,8 @@ import { survivalEffectOf } from "@/lib/survival";
 export const LORE_LEVELS = [
   { key: "livre", name: "Todos sabem", dc: null },
   { key: "facil", name: "Fácil", dc: 6 },
-  { key: "medio", name: "Médio", dc: 9 },
-  { key: "dificil", name: "Difícil", dc: 12 },
+  { key: "medio", name: "Médio", dc: 8 },
+  { key: "dificil", name: "Difícil", dc: 10 },
 ] as const;
 export type LoreLevel = (typeof LORE_LEVELS)[number]["key"];
 
